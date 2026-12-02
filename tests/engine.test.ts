@@ -960,6 +960,13 @@ test('someone checked into today’s shift can still record sales on their past 
   assert.throws(() => sell(yesterday.id, false), /harus langsung dicatat sebagai lunas/);
   yesterday.employeeIds = [];
   assert.throws(() => sell(yesterday.id), /tidak dijadwalkan/);
+  // The till reads only this month: a past shift from last month is not in it. The order is
+  // refused (the server then reads the whole café again), never put on the running shift.
+  yesterday.employeeIds = [f.budi.employeeId];
+  const orders = f.s.orders.length;
+  f.s.shifts = f.s.shifts.filter((x) => x.id !== yesterday.id);
+  assert.throws(() => sell(yesterday.id), /tidak ditemukan/);
+  assert.equal(f.s.orders.length, orders);
 });
 
 test('a past shift left open still receives the order chosen for its date', () => {

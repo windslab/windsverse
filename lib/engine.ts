@@ -1339,7 +1339,9 @@ export function apply(
         !at.checkOut &&
         s.shifts.some((x) => x.id === at.shiftId && x.status === 'open'),
     );
-    const chosen = s.shifts.find((x) => x.id === p.shiftId);
+    // A shift chosen but not in what was read (a date before this month, when the till reads only
+    // the recent café) is refused, so the whole café is read again; never put on today instead.
+    const chosen = p.shiftId ? find(s, 'shifts', p.shiftId) : undefined;
     // A shift that was left open counts as past too, once its hours are over and its author has
     // moved on; only the shift they are still checked into takes live orders.
     const chosePast =

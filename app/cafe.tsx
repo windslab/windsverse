@@ -2058,45 +2058,61 @@ export default function Cafe({ name }: { name: string }) {
               <Checkbox checked={taxEnabled} onCheckedChange={(v) => setTaxEnabled(v === true)} />
               Pajak {settings?.taxPercentage || 0}%<span className="ml-auto">{money(tax)}</span>
             </label>
-            <div className="total row between">
-              <strong>Total</strong>
-              <strong>{money(total)}</strong>
+            {/* Stays at the bottom of the order panel, so paying never needs a scroll past the menu. */}
+            <div className="cart-pay" id="cart-pay">
+              <div className="total row between">
+                <strong>Total</strong>
+                <strong>{money(total)}</strong>
+              </div>
+              <Choice
+                label="Metode pembayaran"
+                value={paymentMethod}
+                onChange={setPaymentMethod}
+                options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
+              />
+              {paymentMethod === 'tunai' && (
+                <label>
+                  Uang diterima
+                  <input
+                    type="number"
+                    min={0}
+                    value={cashPaid}
+                    onChange={(e) => setCashPaid(e.target.value)}
+                  />
+                  <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
+                </label>
+              )}
+              <button
+                className="button primary"
+                disabled={busy || !cart.length || !selectedOrderShift}
+                onClick={() => checkout(true)}
+              >
+                Catat pembayaran & pesanan
+              </button>
+              <button
+                className="button"
+                disabled={
+                  busy || !cart.length || !selectedOrderShift || isPastForOrder(selectedOrderShift)
+                }
+                onClick={() => checkout(false)}
+              >
+                Simpan · menunggu pembayaran
+              </button>
             </div>
-            <Choice
-              label="Metode pembayaran"
-              value={paymentMethod}
-              onChange={setPaymentMethod}
-              options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
-            />
-            {paymentMethod === 'tunai' && (
-              <label>
-                Uang diterima
-                <input
-                  type="number"
-                  min={0}
-                  value={cashPaid}
-                  onChange={(e) => setCashPaid(e.target.value)}
-                />
-                <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
-              </label>
-            )}
-            <button
-              className="button primary"
-              disabled={busy || !cart.length || !selectedOrderShift}
-              onClick={() => checkout(true)}
-            >
-              Catat pembayaran & pesanan
-            </button>
-            <button
-              className="button"
-              disabled={
-                busy || !cart.length || !selectedOrderShift || isPastForOrder(selectedOrderShift)
-              }
-              onClick={() => checkout(false)}
-            >
-              Simpan · menunggu pembayaran
-            </button>
           </aside>
+          {cart.length > 0 && (
+            <button
+              type="button"
+              className="button primary cart-jump"
+              onClick={() =>
+                document
+                  .getElementById('cart-pay')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              }
+            >
+              Bayar · {money(total)}
+            </button>
+          )}
         </div>
       </>
     );
