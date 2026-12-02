@@ -797,6 +797,10 @@ a:focus-visible {
   overscroll-behavior: contain;
   padding-bottom: 0;
 }
+/* The panel scrolls instead: nothing in it is squeezed to fit its height. */
+.cart > * {
+  flex-shrink: 0;
+}
 /* Total, payment and the pay buttons stay in view at the bottom of the order panel. */
 .cart-pay {
   position: sticky;
