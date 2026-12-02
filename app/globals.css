@@ -793,6 +793,7 @@ a:focus-visible {
   /* Its own scroll: a long menu beside it never pushes the pay button out of reach. */
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   padding-bottom: 0;
 }
@@ -812,12 +813,21 @@ a:focus-visible {
 .cart-jump {
   display: none;
 }
+/* Payment method and cash side by side, so the part that stays in view is short. */
+.cart-pay-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.cart-pay > .total {
+  padding: 12px 0 0;
+}
 .cart h2 {
   margin-bottom: 0;
 }
-.cart-items {
-  max-height: 370px;
-  overflow: auto;
+.cart-items:empty {
+  display: none;
 }
 .cart-item {
   padding: 13px 0;
@@ -827,8 +837,17 @@ a:focus-visible {
   gap: 9px;
   font-size: 0.83rem;
 }
-.cart-item .row input {
-  width: 70px;
+.cart-item-edit {
+  gap: 10px;
+}
+.cart .cart-item-edit > input:first-child {
+  flex: none;
+  width: 72px;
+}
+.cart .cart-item-edit > input + input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 .cart .total {
   padding: 14px 0;
