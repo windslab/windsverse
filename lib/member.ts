@@ -125,7 +125,14 @@ const addMonths = (iso: string, months: number) => {
   d.setUTCMonth(d.getUTCMonth() + months);
   return d.toISOString();
 };
-export const orderTime = (o: Row) => (o.paidAt || o.createdAt) as string;
+/**
+ * When an order happened, for its stamp: when it was paid, or for a past order entered later, its
+ * own date (midday WITA), so its stamp, reward and expiry belong to that day, not the day typed.
+ */
+export const orderTime = (o: Row) =>
+  o.historicalEntry && o.date
+    ? new Date(`${o.date}T12:00:00+08:00`).toISOString()
+    : ((o.paidAt || o.createdAt) as string);
 /** The stamp 10 reward is good for any drink. */
 export const voucherFits = (product: Row | undefined, rules: MemberRules) =>
   !!product && rules.drinkCategories.includes(product.category);

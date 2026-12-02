@@ -8,6 +8,7 @@ export const memberOrder = (o: Row): Row => ({
   memberId: o.memberId,
   memberOnly: true,
   date: o.date,
+  historicalEntry: o.historicalEntry,
   createdAt: o.createdAt,
   paidAt: o.paidAt,
   paid: o.paid,

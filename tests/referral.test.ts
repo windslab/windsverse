@@ -236,3 +236,53 @@ test('staff see every member card as the admin does, without other shifts in the
   assert.equal(o.paymentMethod, undefined);
   assert.equal(o.cashierId, undefined);
 });
+
+test('a past order entered later stamps its own day, once, and its reward dates from that day', () => {
+  const f = fixture();
+  const m = f.join('Rina', '081200000001');
+  f.sell([[f.coffee, 1]], m.id); // live, on 2026-10-08
+  // On 2026-10-12 the cashier types in an order from 2026-10-05, from the notebook.
+  const past = apply(
+    f.s,
+    owner,
+    'save',
+    {
+      kind: 'shifts',
+      data: {
+        name: 'Malam',
+        startAt: '2026-10-05T16:00:00+08:00',
+        endAt: '2026-10-05T23:00:00+08:00',
+        employeeIds: ['owner'],
+      },
+    },
+    morning,
+  ) as Row;
+  const later = new Date('2026-10-12T10:00:00+08:00');
+  const enter = () =>
+    apply(
+      f.s,
+      owner,
+      'order.create',
+      {
+        shiftId: past.id,
+        items: [{ productId: f.coffee.id, quantity: 1 }],
+        discount: 0,
+        taxEnabled: false,
+        paymentMethod: 'qris',
+        orderType: 'takeaway',
+        paid: true,
+        memberId: m.id,
+      },
+      later,
+    ) as Row;
+  assert.equal(enter().date, '2026-10-05');
+  let card = memberCard(f.s, f.member(m.id), later);
+  assert.equal(card.stampCount, 2);
+  assert.ok(card.stampDays.includes('2026-10-05'));
+  // Its stamp comes first on the card, dated that day, not the day it was typed.
+  assert.ok(card.current.stamps[0].at.startsWith('2026-10-05'));
+  // A second order for the same past day earns no second stamp.
+  enter();
+  card = memberCard(f.s, f.member(m.id), later);
+  assert.equal(card.stampCount, 2);
+});

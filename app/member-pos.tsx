@@ -4,7 +4,7 @@
 // card's whole code (typed or scanned from the member's own card), not just a name or number.
 import { useEffect, useMemo, useState } from 'react';
 import { CupSoda, Gift, Ticket, UserPlus, X } from 'lucide-react';
-import { businessDay, money, type Row, type State } from '@/lib/model';
+import { money, type Row, type State } from '@/lib/model';
 import {
   claimStatus,
   memberCard,
@@ -55,6 +55,14 @@ export default function MemberPos({
     [verified, setVerified] = useState(''),
     [codeInput, setCodeInput] = useState('');
   const rules = memberRules(s);
+  // The stamp counts for the day the order lands on: today, or the past date chosen.
+  const dayName = live
+    ? 'hari ini'
+    : new Date(day + 'T12:00:00+08:00').toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'Asia/Makassar',
+      });
   const member = s.members.find((m) => m.id === memberId);
   const card = useMemo(() => (member ? memberCard(s, member) : null), [s, member]);
   // Rewards the cashier took off by hand ("batal pakai"): not put back on by themselves.
@@ -414,9 +422,9 @@ export default function MemberPos({
           {preview && (
             <small className={preview.qualifies ? 'member-earn' : 'muted'}>
               {preview.qualifies
-                ? card!.stampDays.includes(businessDay())
-                  ? `Stamp hari ini sudah didapat. Transaksi ini: +${preview.points} poin`
-                  : `Transaksi ini: +1 stamp, +${preview.points} poin`
+                ? card!.stampDays.includes(day)
+                  ? `Stamp ${dayName} sudah didapat. Transaksi ini: +${preview.points} poin`
+                  : `Transaksi ini: +1 stamp${live ? '' : ` untuk ${dayName}`}, +${preview.points} poin`
                 : `Belum dapat stamp: ${stampRule(rules).replace(/^1 stamp per hari untuk transaksi dengan /, 'butuh ')} yang dibayar.`}
             </small>
           )}
