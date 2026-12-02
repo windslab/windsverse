@@ -1124,6 +1124,20 @@ export default function Cafe({ name }: { name: string }) {
     eligibleOrderShifts.find((sh) => sh.id === orderShiftId) ||
     eligibleOrderShifts.find(checkedInto) ||
     eligibleOrderShifts.find((sh) => sh.status === 'open' && !isPastForOrder(sh));
+  // A tapped menu item is brought into view in the order panel, when that panel scrolls on its own
+  // (beside the menu); on a phone the order sits below the menu and the page stays where it is.
+  const showInCart = (productId: string) =>
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>('aside.cart');
+      const item = panel?.querySelector<HTMLElement>(`[data-cart-id="${productId}"]`);
+      if (!panel || !item || getComputedStyle(panel).overflowY !== 'auto') return;
+      const top = item.offsetTop - 60;
+      if (
+        top < panel.scrollTop ||
+        top + item.offsetHeight + 60 > panel.scrollTop + panel.clientHeight / 2
+      )
+        panel.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    });
   const checkout = async (paid: boolean) => {
     const sh = eligibleOrderShifts.find((item) => item.id === orderShiftId) || selectedOrderShift;
     if (!sh) {
@@ -1874,13 +1888,14 @@ export default function Cafe({ name }: { name: string }) {
                   <button
                     className="product-card"
                     key={p.id}
-                    onClick={() =>
+                    onClick={() => {
                       setCart((c) =>
                         c.some((i) => i.id === p.id)
                           ? c.map((i) => (i.id === p.id ? { ...i, quantity: i.quantity + 1 } : i))
                           : [...c, { ...p, quantity: 1 }],
-                      )
-                    }
+                      );
+                      showInCart(p.id);
+                    }}
                   >
                     {p.image ? (
                       <img src={p.image} alt={p.name} />
@@ -1940,6 +1955,51 @@ export default function Cafe({ name }: { name: string }) {
                 Hubungi admin untuk memastikan kamu tercantum pada jadwal shift tanggal transaksi.
               </small>
             )}
+            {/* The order's items come first, right under the date, so a tap on the menu shows here
+                and an item is removed without scrolling. */}
+            <div className="cart-items">
+              {cart.map((i) => (
+                <div className="cart-item" key={i.id} data-cart-id={i.id}>
+                  <div className="row between">
+                    <strong>{i.name}</strong>
+                    <span className="ml-auto">{money(i.price * i.quantity)}</span>
+                    <button
+                      className="icon-button"
+                      aria-label={'Hapus ' + i.name}
+                      onClick={() => setCart((c) => c.filter((x) => x.id !== i.id))}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  {!s.recipes.some((r) => r.productId === i.id) && (
+                    <small className="warning">HPP belum diisi · untuk uji coba</small>
+                  )}
+                  <div className="row cart-item-edit">
+                    <NumberInput
+                      aria-label={'Jumlah ' + i.name}
+                      min={1}
+                      max={100}
+                      empty={1}
+                      value={i.quantity}
+                      onValue={(quantity) =>
+                        setCart((c) => c.map((x) => (x.id === i.id ? { ...x, quantity } : x)))
+                      }
+                    />
+                    <input
+                      placeholder="Catatan pesanan"
+                      aria-label={'Catatan ' + i.name}
+                      value={i.notes || ''}
+                      onChange={(e) =>
+                        setCart((c) =>
+                          c.map((x) => (x.id === i.id ? { ...x, notes: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            {!cart.length && <p className="muted">Pilih menu untuk memulai pesanan.</p>}
             <MemberPos
               s={shown}
               busy={busy}
@@ -1988,49 +2048,6 @@ export default function Cafe({ name }: { name: string }) {
                 ]}
               />
             )}
-            <div className="cart-items">
-              {cart.map((i) => (
-                <div className="cart-item" key={i.id}>
-                  <div className="row between">
-                    <strong>{i.name}</strong>
-                    <button
-                      className="icon-button"
-                      aria-label={'Hapus ' + i.name}
-                      onClick={() => setCart((c) => c.filter((x) => x.id !== i.id))}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                  {!s.recipes.some((r) => r.productId === i.id) && (
-                    <small className="warning">HPP belum diisi · untuk uji coba</small>
-                  )}
-                  <div className="row between">
-                    <NumberInput
-                      aria-label={'Jumlah ' + i.name}
-                      min={1}
-                      max={100}
-                      empty={1}
-                      value={i.quantity}
-                      onValue={(quantity) =>
-                        setCart((c) => c.map((x) => (x.id === i.id ? { ...x, quantity } : x)))
-                      }
-                    />
-                    <span>{money(i.price * i.quantity)}</span>
-                  </div>
-                  <input
-                    placeholder="Catatan pesanan"
-                    aria-label={'Catatan ' + i.name}
-                    value={i.notes || ''}
-                    onChange={(e) =>
-                      setCart((c) =>
-                        c.map((x) => (x.id === i.id ? { ...x, notes: e.target.value } : x)),
-                      )
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-            {!cart.length && <p className="muted">Pilih menu untuk memulai pesanan.</p>}
             <div className="row between">
               <span>Subtotal</span>
               <span>{money(subtotal)}</span>
@@ -2064,23 +2081,27 @@ export default function Cafe({ name }: { name: string }) {
                 <strong>Total</strong>
                 <strong>{money(total)}</strong>
               </div>
-              <Choice
-                label="Metode pembayaran"
-                value={paymentMethod}
-                onChange={setPaymentMethod}
-                options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
-              />
+              <div className="cart-pay-row">
+                <Choice
+                  label="Metode"
+                  value={paymentMethod}
+                  onChange={setPaymentMethod}
+                  options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
+                />
+                {paymentMethod === 'tunai' && (
+                  <label>
+                    Uang diterima
+                    <input
+                      type="number"
+                      min={0}
+                      value={cashPaid}
+                      onChange={(e) => setCashPaid(e.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
               {paymentMethod === 'tunai' && (
-                <label>
-                  Uang diterima
-                  <input
-                    type="number"
-                    min={0}
-                    value={cashPaid}
-                    onChange={(e) => setCashPaid(e.target.value)}
-                  />
-                  <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
-                </label>
+                <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
               )}
               <button
                 className="button primary"
@@ -2089,16 +2110,16 @@ export default function Cafe({ name }: { name: string }) {
               >
                 Catat pembayaran & pesanan
               </button>
-              <button
-                className="button"
-                disabled={
-                  busy || !cart.length || !selectedOrderShift || isPastForOrder(selectedOrderShift)
-                }
-                onClick={() => checkout(false)}
-              >
-                Simpan · menunggu pembayaran
-              </button>
             </div>
+            <button
+              className="button"
+              disabled={
+                busy || !cart.length || !selectedOrderShift || isPastForOrder(selectedOrderShift)
+              }
+              onClick={() => checkout(false)}
+            >
+              Simpan · menunggu pembayaran
+            </button>
           </aside>
           {cart.length > 0 && (
             <button
