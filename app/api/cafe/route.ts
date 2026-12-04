@@ -95,13 +95,17 @@ export async function POST(req: Request) {
     if (data.action === 'save' && payload.kind === 'settings' && payload.data)
       payload.data = await settingsMap(payload.data, loaded.state.settings[0]);
     let out = { written: [] as { kind: string; id: string }[], removed: [] as string[] };
+    // A till tap (new order, payment, status) is checked against the café as it is now, so a save
+    // on another device a moment earlier does not send it back to the phone to load the whole café
+    // and try again: that round trip is what made the till slow when two people use it at once.
+    // Other saves (forms opened a while ago) still need the café they were opened on.
     const run = () =>
       commit(
         loaded,
         actor,
         data.action,
         structuredClone(payload),
-        data.revision,
+        recent && loaded.control ? loaded.control.revision : data.revision,
         key!,
         undefined,
         out,
