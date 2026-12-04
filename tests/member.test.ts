@@ -210,12 +210,15 @@ test('members: stamp 5 takes money off, stamp 10 pays a whole drink', () => {
   assert.equal(free.total, 0);
   card = memberCard(f.s, f.s.members[0]);
   assert.equal(card.stampCount, stampsBefore);
-  // The free drink still counts as sold for the shift (the café pays for it), so it does not
-  // lower the barista's wage; the stamp 5 money off is a normal discount.
+  // Both rewards still count as sold for the shift (the café pays for them), so they do not
+  // lower the barista's wage: the Rp5.000 off earlier and this Rp23.000 drink.
   const shiftOrders = f.s.orders.filter((o) => o.shiftId === f.shift.id && o.paid);
   const t = shiftTotals(f.s, f.shift);
-  assert.equal(t.memberDrinks, 23000);
-  assert.equal(t.revenue, shiftOrders.reduce((n, o) => n + o.subtotal - o.discount, 0) + 23000);
+  assert.equal(t.memberRewards, 5000 + 23000);
+  assert.equal(
+    t.revenue,
+    shiftOrders.reduce((n, o) => n + o.subtotal - o.discount, 0) + 5000 + 23000,
+  );
 });
 
 test('members: a signed-up card waits for its first qualifying order', () => {
