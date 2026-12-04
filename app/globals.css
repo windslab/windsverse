@@ -4798,6 +4798,42 @@ td {
 .landing-scene-column .landing-tv-actions {
   grid-column: auto;
 }
+/* The Google review button: one wide green row under the destinations on phones and tablets; on
+   wide screens, where the destinations fall below the fold, under the welcome text instead. */
+.landing-review-cta {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border-radius: 999px;
+  justify-content: center;
+  gap: 10px;
+  background: #4d5a39;
+  border-color: #4d5a39;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.landing-review-cta:hover {
+  background: #3e4a2d;
+}
+.landing-review-cta svg {
+  color: #f5c542;
+  fill: #f5c542;
+}
+.landing-review-side {
+  display: none;
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .landing-review-side {
+    display: inline-flex;
+    width: auto;
+    margin-top: 26px;
+    padding: 0 28px;
+  }
+  .landing-review-grid {
+    display: none;
+  }
+}
 /* Eight destinations, Menu among them: four rows of two. */
 .landing-scene-column .landing-telescope-cta {
   grid-column: auto;
