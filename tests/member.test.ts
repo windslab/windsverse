@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apply } from '../lib/engine';
-import { initial, type Actor, type Row } from '../lib/model';
+import { initial, shiftTotals, type Actor, type Row } from '../lib/model';
 import {
   DEFAULT_RULES,
   freeDrinkLabel,
@@ -152,7 +152,7 @@ test('members: one stamp per day; later orders that day earn points only', () =>
   assert.equal(memberCard(f.s, f.s.members[0]).stampCount, 2);
 });
 
-test('members: stamp 5 takes money off, stamp 10 pays a drink up to the limit', () => {
+test('members: stamp 5 takes money off, stamp 10 pays a whole drink', () => {
   const f = fixture();
   const m = join(f.s);
   for (let i = 0; i < 5; i++) f.sell([[f.coffee, 1]], m.id);
@@ -210,6 +210,12 @@ test('members: stamp 5 takes money off, stamp 10 pays a drink up to the limit', 
   assert.equal(free.total, 0);
   card = memberCard(f.s, f.s.members[0]);
   assert.equal(card.stampCount, stampsBefore);
+  // The free drink still counts as sold for the shift (the café pays for it), so it does not
+  // lower the barista's wage; the stamp 5 money off is a normal discount.
+  const shiftOrders = f.s.orders.filter((o) => o.shiftId === f.shift.id && o.paid);
+  const t = shiftTotals(f.s, f.shift);
+  assert.equal(t.memberDrinks, 23000);
+  assert.equal(t.revenue, shiftOrders.reduce((n, o) => n + o.subtotal - o.discount, 0) + 23000);
 });
 
 test('members: a signed-up card waits for its first qualifying order', () => {
