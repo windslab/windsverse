@@ -26,6 +26,7 @@ import {
   Clock,
   Wallet,
   Banknote,
+  Gift,
   TrendingUp,
   Coffee,
   BookOpen,
@@ -118,6 +119,7 @@ import {
   dateTime,
   labels,
   shiftTotals,
+  memberRewardValue,
   expenseScope,
   dailyExpenses,
   shiftsSharingDay,
@@ -3182,7 +3184,9 @@ export default function Cafe({ name }: { name: string }) {
     const orders = s.orders.filter(
       (o) => o.date >= reportFrom && o.date <= reportTo && o.paid && o.status !== 'dibatalkan',
     );
-    const rev = orders.reduce((n, o) => n + o.subtotal - o.discount, 0),
+    // A member's reward counts as sold, as it does for the shift; the café pays for it below.
+    const memberRewards = orders.reduce((n, o) => n + memberRewardValue(o), 0),
+      rev = orders.reduce((n, o) => n + o.subtotal - o.discount, 0) + memberRewards,
       hpp = orders.reduce((n, o) => n + o.hpp, 0);
     const expenses = s.expenses.filter((e) => e.date >= reportFrom && e.date <= reportTo),
       // Everything recorded as spent. Stock is already in the HPP sold; running costs (power,
@@ -3242,7 +3246,7 @@ export default function Cafe({ name }: { name: string }) {
           <Metric
             label="Omzet"
             value={money(rev)}
-            detail="Pendapatan kotor setelah diskon, tanpa pajak"
+            detail="Pendapatan kotor setelah diskon, tanpa pajak; hadiah member (potongan & minuman gratis) tetap dihitung harga jualnya"
           />
           <Metric
             label="HPP terjual"
@@ -3263,6 +3267,12 @@ export default function Cafe({ name }: { name: string }) {
             icon={Receipt}
           />
           <Metric
+            label="Hadiah member"
+            value={money(memberRewards)}
+            detail="Potongan stamp ke-5 dan minuman gratis member; ditanggung kafe, tidak memotong laba shift"
+            icon={Gift}
+          />
+          <Metric
             label="Total gaji karyawan"
             value={money(wages)}
             detail="Dari shift yang sudah selesai"
@@ -3280,8 +3290,8 @@ export default function Cafe({ name }: { name: string }) {
           />
           <Metric
             label="Laba bersih"
-            value={money(rev - hpp - spentAll + spentStock - wages - bonus)}
-            detail={`Laba dikurangi biaya operasional ${money(spentAll - spentStock)}, gaji ${money(wages)} dan bonus ${money(bonus)}`}
+            value={money(rev - hpp - memberRewards - spentAll + spentStock - wages - bonus)}
+            detail={`Laba dikurangi hadiah member ${money(memberRewards)}, biaya operasional ${money(spentAll - spentStock)}, gaji ${money(wages)} dan bonus ${money(bonus)}`}
             icon={Banknote}
           />
         </div>

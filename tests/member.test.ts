@@ -1,8 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apply } from '../lib/engine';
-import { initial, type Actor, type Row } from '../lib/model';
-import { memberCard, memberRules } from '../lib/member';
+import { initial, shiftTotals, type Actor, type Row } from '../lib/model';
+import {
+  DEFAULT_RULES,
+  freeDrinkLabel,
+  memberCard,
+  memberRules,
+  voucherValue,
+} from '../lib/member';
 import { isMemberCode, normalizeMemberCode } from '../lib/member-code';
 
 const owner: Actor = {
@@ -146,7 +152,7 @@ test('members: one stamp per day; later orders that day earn points only', () =>
   assert.equal(memberCard(f.s, f.s.members[0]).stampCount, 2);
 });
 
-test('members: stamp 5 takes money off, stamp 10 pays a drink up to the limit', () => {
+test('members: stamp 5 takes money off, stamp 10 pays a whole drink', () => {
   const f = fixture();
   const m = join(f.s);
   for (let i = 0; i < 5; i++) f.sell([[f.coffee, 1]], m.id);
@@ -185,7 +191,7 @@ test('members: stamp 5 takes money off, stamp 10 pays a drink up to the limit', 
       }),
     /menu minuman/,
   );
-  // Any drink: a pricier one is paid up to the limit; the free drink earns nothing.
+  // Any drink, at any price; the free drink earns nothing.
   const pricey = apply(
     f.s,
     owner,
@@ -200,10 +206,19 @@ test('members: stamp 5 takes money off, stamp 10 pays a drink up to the limit', 
   const free = f.sell([[pricey, 1]], m.id, {
     memberFree: { voucherId: drink.id, productId: pricey.id, code: f.s.members[0].code },
   });
-  assert.equal(free.discount, 20000);
-  assert.equal(free.total, 3000);
+  assert.equal(free.discount, 23000);
+  assert.equal(free.total, 0);
   card = memberCard(f.s, f.s.members[0]);
   assert.equal(card.stampCount, stampsBefore);
+  // Both rewards still count as sold for the shift (the café pays for them), so they do not
+  // lower the barista's wage: the Rp5.000 off earlier and this Rp23.000 drink.
+  const shiftOrders = f.s.orders.filter((o) => o.shiftId === f.shift.id && o.paid);
+  const t = shiftTotals(f.s, f.shift);
+  assert.equal(t.memberRewards, 5000 + 23000);
+  assert.equal(
+    t.revenue,
+    shiftOrders.reduce((n, o) => n + o.subtotal - o.discount, 0) + 5000 + 23000,
+  );
 });
 
 test('members: a signed-up card waits for its first qualifying order', () => {
@@ -472,4 +487,13 @@ test('members: a gift at the till needs the whole card code', () => {
     f.sell([[f.coffee, 1]], m.id, { memberFree: { voucherId: voucher.id, code } }).discount,
     5000,
   );
+});
+
+test('members: the stamp 10 drink is free at any price unless the admin sets a limit', () => {
+  const rules = { ...DEFAULT_RULES };
+  assert.equal(voucherValue(rules, 50000, 35000), 35000);
+  assert.equal(freeDrinkLabel(rules.freeDrinkMax), 'minuman gratis');
+  const capped = { ...rules, freeDrinkMax: 20000 };
+  assert.equal(voucherValue(capped, 50000, 35000), 20000);
+  assert.equal(freeDrinkLabel(capped.freeDrinkMax), 'minuman gratis sampai Rp20.000');
 });

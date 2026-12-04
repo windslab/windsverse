@@ -17,7 +17,7 @@ import {
   UserPlus,
   Award,
 } from 'lucide-react';
-import type { CardDesign } from '@/lib/member';
+import { freeDrinkLabel, type CardDesign } from '@/lib/member';
 import { FRIENDS_PER_DRINK, REFERRAL_MONTHLY_CAP } from '@/lib/referral';
 import MemberCard3D from './card-3d';
 import Gift3D from './gift-3d';
@@ -200,9 +200,8 @@ export default function MemberCard({ token }: { token: string }) {
       </div>
       <p className={styles.fine}>
         {card.rules.stampRule}. Stamp ke-5: potongan Rp
-        {card.rules.voucherDiscount.toLocaleString('id-ID')} · stamp ke-10: minuman gratis sampai Rp
-        {card.rules.freeDrinkMax.toLocaleString('id-ID')}, langsung di transaksi yang memberi stamp
-        itu.
+        {card.rules.voucherDiscount.toLocaleString('id-ID')} · stamp ke-10:{' '}
+        {freeDrinkLabel(card.rules.freeDrinkMax)}, langsung di transaksi yang memberi stamp itu.
         {card.pointsExpireAt &&
           card.points > 0 &&
           ` Poin aman selama ada transaksi sebelum ${day(card.pointsExpireAt)}.`}
@@ -221,7 +220,7 @@ export default function MemberCard({ token }: { token: string }) {
                   <b>
                     {v.type === 'potongan'
                       ? `Potongan Rp${card.rules.voucherDiscount.toLocaleString('id-ID')}`
-                      : `Minuman gratis sampai Rp${card.rules.freeDrinkMax.toLocaleString('id-ID')}`}
+                      : 'M' + freeDrinkLabel(card.rules.freeDrinkMax).slice(1)}
                   </b>
                   <small>berlaku sampai {day(v.expiresAt)}</small>
                 </span>

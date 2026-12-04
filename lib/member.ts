@@ -19,7 +19,7 @@ export type MemberRules = {
   rupiahPerPoint: number;
   /** Stamp 5 takes this much off a bill. */
   voucherDiscount: number;
-  /** Stamp 10 pays for a drink up to this price; the customer pays any difference. */
+  /** Stamp 10 pays for a drink up to this price (the customer pays any difference); 0 = any price. */
   freeDrinkMax: number;
   /** A stamp reward is lost after this many months unused. */
   voucherMonths: number;
@@ -41,7 +41,7 @@ export const DEFAULT_RULES: MemberRules = {
   foodCategories: ['makanan', 'snack', 'dessert'],
   rupiahPerPoint: 1000,
   voucherDiscount: 5000,
-  freeDrinkMax: 20000,
+  freeDrinkMax: 0,
   voucherMonths: 6,
   pointsExpireMonths: 12,
 };
@@ -136,11 +136,18 @@ export const orderTime = (o: Row) =>
 /** The stamp 10 reward is good for any drink. */
 export const voucherFits = (product: Row | undefined, rules: MemberRules) =>
   !!product && rules.drinkCategories.includes(product.category);
-/** What a reward takes off the bill: a drink's price up to the limit, or the stamp 5 discount. */
+/** What a reward takes off the bill: a drink's price (up to the limit, if any), or the stamp 5 discount. */
 export const voucherValue = (rules: MemberRules, subtotal: number, drinkPrice?: number) =>
   drinkPrice === undefined
     ? Math.min(rules.voucherDiscount, subtotal)
-    : Math.min(drinkPrice, rules.freeDrinkMax);
+    : rules.freeDrinkMax > 0
+      ? Math.min(drinkPrice, rules.freeDrinkMax)
+      : drinkPrice;
+/** The stamp 10 reward in words: "minuman gratis", or "… sampai Rp20.000" when it has a limit. */
+export const freeDrinkLabel = (freeDrinkMax: number) =>
+  freeDrinkMax > 0
+    ? `minuman gratis sampai Rp${freeDrinkMax.toLocaleString('id-ID')}`
+    : 'minuman gratis';
 
 /**
  * Stamp and points one order earns for its member (zero unless it qualifies). The free drink in

@@ -99,8 +99,9 @@ test('stamp rewards: stamp 10 makes the one drink of that order free, and still 
   const o = f.sell([[f.americano, 1]], m.id, {
     memberFree: { voucherId: 'c1-10', productId: f.americano.id, code: m.code },
   });
-  assert.equal(o.discount, 20000);
-  assert.equal(o.total, 2000);
+  // The whole drink, whatever its price (Rp22.000 here).
+  assert.equal(o.discount, 22000);
+  assert.equal(o.total, 0);
   const card = memberCard(f.s, f.member(m.id));
   assert.equal(card.stampCount, 10);
   assert.equal(card.fullCards, 1);
@@ -202,7 +203,7 @@ test('referrals: a free drink for every third friend, at most five rewarded frie
   const o = f.sell([[f.americano, 1]], a.id, {
     memberFree: { voucherId: 'r1', productId: f.americano.id, code: f.member(a.id).code },
   });
-  assert.equal(o.total, 2000);
+  assert.equal(o.total, 0);
   assert.equal(
     memberCard(f.s, f.member(a.id)).vouchers.find((v) => v.id === 'r1')?.status,
     'terpakai',

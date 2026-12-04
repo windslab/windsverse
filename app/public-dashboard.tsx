@@ -25,6 +25,7 @@ const Noisegasm = dynamic(() => import('./noisegasm'), { ssr: false });
 const MemberDialog = dynamic(() => import('./member/member-dialog'), { ssr: false });
 import BestSellers, { type BestSeller } from './best-sellers';
 import LocationSection from './location-section';
+import ReviewButton from './review-button';
 import type { Row } from '@/lib/model';
 import { EMPTY_CAFE_ACTIVITY, type CafeActivity } from '@/lib/cafe-activity';
 const CafeScene = dynamic(() => import('./scene-3d'), {
@@ -223,6 +224,11 @@ export default function PublicDashboard() {
               {profile?.tagline ||
                 'Kopi hangat, ruang untuk bernapas, dan waktu untuk berbagi cerita.'}
             </p>
+            {/* On wide screens the destinations sit low; the review button shows here instead. */}
+            <ReviewButton
+              profile={profile}
+              className="button landing-review-cta landing-review-side"
+            />
           </div>
         </section>
         <div className="landing-scene-column">
@@ -301,6 +307,11 @@ export default function PublicDashboard() {
               {telescopeEntering ? 'Menuju lensa…' : 'Windstronout'} <ArrowRight size={18} />
             </button>
           </div>
+          {/* Right under the destinations, where a guest's thumb already is. */}
+          <ReviewButton
+            profile={profile}
+            className="button landing-review-cta landing-review-grid"
+          />
         </div>
       </div>
       <div className="landing-content">

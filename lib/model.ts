@@ -200,11 +200,17 @@ export const monthlyExpenses = (s: State, period: string) =>
           (expenseScope(e) === 'harian' && !shiftsSharingDay(s, e.date).length)),
     )
     .reduce((v, e) => v + e.amount, 0);
+/**
+ * A member's reward (stamp 5 money off, the stamp 10 or friends free drink) still counts as sold:
+ * the café, not the shift, pays for it, so it does not lower the shift's profit or the wage.
+ */
+export const memberRewardValue = (o: Row) => (o.memberFree?.value as number | undefined) ?? 0;
 export function shiftTotals(s: State, shift: Row) {
   const orders = s.orders.filter(
     (o) => o.shiftId === shift.id && o.paid && o.status !== 'dibatalkan',
   );
-  const revenue = orders.reduce((v, o) => v + o.subtotal - o.discount, 0);
+  const memberRewards = orders.reduce((v, o) => v + memberRewardValue(o), 0);
+  const revenue = orders.reduce((v, o) => v + o.subtotal - o.discount, 0) + memberRewards;
   const hpp = orders.reduce((v, o) => v + o.hpp, 0);
   const hppComplete = orders.every((o) => !hasMissingHpp(o));
   const costs = dailyExpenseShare(s, shift);
@@ -224,6 +230,7 @@ export function shiftTotals(s: State, shift: Row) {
     profit,
     wage,
     orderCount: orders.length,
+    memberRewards,
     tax: orders.reduce((v, o) => v + o.tax, 0),
     hppComplete,
   };

@@ -314,7 +314,7 @@ export const CHAPTERS: Chapter[] = [
       },
       {
         ul: [
-          'Stamp ke-5: potongan Rp5.000. Stamp ke-10: minuman gratis sampai Rp20.000 (minuman termahal di keranjang).',
+          'Stamp ke-5: potongan Rp5.000. Stamp ke-10: satu minuman gratis, berapa pun harganya.',
           'Hadiah dipakai **langsung** di pesanan yang memberi stamp ke-5 atau ke-10, tertulis "Stamp ke-5 dari pesanan ini".',
           'Ingin memakai hadiah lain? Tekan **batal pakai**, hadiah berikutnya masuk sendiri.',
           'Mengetik angka di Diskon menambah diskon kasir di atas hadiah.',
@@ -623,7 +623,7 @@ export const CHAPTERS: Chapter[] = [
           { title: 'Transaksi ≥ Rp15.000', sub: 'minuman atau makanan' },
           { title: '+1 stamp', sub: 'maksimal 1 per hari' },
           { title: 'Stamp ke-5', sub: 'langsung potongan Rp5.000' },
-          { title: 'Stamp ke-10', sub: 'langsung minuman gratis s/d Rp20.000' },
+          { title: 'Stamp ke-10', sub: 'langsung minuman gratis' },
           { title: 'Kartu baru', sub: 'mulai lagi dari 0' },
         ],
       },
