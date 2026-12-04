@@ -692,7 +692,7 @@ function Rules({ s, busy, act }: { s: State; busy: boolean; act: Act }) {
           />
         </label>
         <label>
-          Batas harga minuman gratis stamp ke-10 (Rp)
+          Batas harga minuman gratis stamp ke-10 (Rp, 0 = tanpa batas)
           <NumberInput
             min={0}
             value={rules.freeDrinkMax}
@@ -756,10 +756,12 @@ function Rules({ s, busy, act }: { s: State; busy: boolean; act: Act }) {
       </table>
       <p className="muted">
         {stampRule(rules)}. Transaksi berikutnya di hari yang sama hanya mendapat poin. Stamp ke-5
-        memberi potongan {money(rules.voucherDiscount)}, stamp ke-10 memberi minuman gratis sampai{' '}
-        {money(rules.freeDrinkMax)}; bila lebih mahal, pelanggan membayar selisihnya. Poin tiap menu
-        bisa diubah di Menu kafe (kolom “Poin member per porsi”); contoh dengan aturan ini: menu{' '}
-        {money(18000)} = {Math.floor(18000 / rules.rupiahPerPoint)} poin.
+        memberi potongan {money(rules.voucherDiscount)}, stamp ke-10 memberi{' '}
+        {rules.freeDrinkMax > 0
+          ? `minuman gratis sampai ${money(rules.freeDrinkMax)}; bila lebih mahal, pelanggan membayar selisihnya`
+          : 'satu minuman gratis, berapa pun harganya'}
+        . Poin tiap menu bisa diubah di Menu kafe (kolom “Poin member per porsi”); contoh dengan
+        aturan ini: menu {money(18000)} = {Math.floor(18000 / rules.rupiahPerPoint)} poin.
       </p>
       <button
         className="button primary"
@@ -803,7 +805,7 @@ function Poster() {
       <div className="member-poster" id="member-poster">
         <small>WINDS SPACE</small>
         <h2>Jadi member, kumpulkan stamp</h2>
-        <p>Stamp ke-5 potongan Rp5.000 · stamp ke-10 minuman gratis sampai Rp20.000</p>
+        <p>Stamp ke-5 potongan Rp5.000 · stamp ke-10 minuman gratis</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {qr && <img src={qr} alt="QR daftar member" />}
         <p>Pindai untuk daftar, gratis</p>

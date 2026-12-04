@@ -15,6 +15,7 @@ import {
   upcomingReward,
   voucherFits,
   voucherValue,
+  freeDrinkLabel,
   STAMPS_PER_CARD,
 } from '@/lib/member';
 import { normalizeMemberCode } from '@/lib/member-code';
@@ -350,7 +351,7 @@ export default function MemberPos({
                   {v.id.startsWith('r') && <b>Bonus ajak teman: </b>}
                   {v.type === 'potongan'
                     ? `Potongan ${money(rules.voucherDiscount)}`
-                    : `Minuman gratis s/d ${money(rules.freeDrinkMax)}`}
+                    : 'M' + freeDrinkLabel(rules.freeDrinkMax).slice(1)}
                 </span>
                 {using ? (
                   <button
@@ -390,7 +391,7 @@ export default function MemberPos({
                     {fitting.map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.name} ({money(i.price)}
-                        {i.price > rules.freeDrinkMax
+                        {rules.freeDrinkMax > 0 && i.price > rules.freeDrinkMax
                           ? `, bayar selisih ${money(i.price - rules.freeDrinkMax)}`
                           : ''}
                         )

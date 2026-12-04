@@ -53,7 +53,7 @@ export default function MemberSignup({ invite = '' }: { invite?: string }) {
             <Ticket size={18} /> Stamp ke-5: langsung potongan Rp5.000
           </li>
           <li>
-            <CupSoda size={18} /> Stamp ke-10: langsung minuman gratis sampai Rp20.000
+            <CupSoda size={18} /> Stamp ke-10: langsung minuman gratis, berapa pun harganya
           </li>
           <li>
             <Gift size={18} /> Kumpulkan poin untuk hadiah tahunan, sampai T-shirt WINDS LAB
