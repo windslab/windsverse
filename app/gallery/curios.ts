@@ -148,6 +148,305 @@ function cactus() {
   return parts;
 }
 
+/** Broad leaves on stalks, each cut to the middle in several places. */
+function monstera(size = 1, count = 11, color = 0xe8e2d6) {
+  const random = dice(41),
+    parts = pot(0.046, 0.072, color);
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.4,
+      up = 0.05 + (i / count) * 0.085,
+      out = 0.028 + random() * 0.045,
+      s = new THREE.Shape(),
+      w = 0.03 + random() * 0.014;
+    s.moveTo(0, 0);
+    // Rounded lobes with a cut towards the middle between them, up one side and down the other.
+    const lobes = [
+      [0.72, -0.16, 0.98, 0.2, 0.4, 0.3],
+      [1.08, 0.3, 1.06, 0.62, 0.36, 0.58],
+      [1.04, 0.64, 0.92, 0.98, 0.3, 0.86],
+      [0.82, 1, 0.52, 1.34, 0, 1.55],
+    ];
+    for (const [ax, ay, bx, by, x, y] of lobes)
+      s.bezierCurveTo(ax * w, ay * w * 1.5, bx * w, by * w * 1.5, x * w, y * w * 1.5);
+    for (let k = lobes.length - 1; k >= 0; k--) {
+      const [ax, ay, bx, by] = lobes[k],
+        [x, y] = k ? lobes[k - 1].slice(4) : [0, 0];
+      s.bezierCurveTo(-bx * w, by * w * 1.5, -ax * w, ay * w * 1.5, -x * w, y * w * 1.5);
+    }
+    const g = new THREE.ShapeGeometry(s, size > 1 ? 10 : 4);
+    // The pale veins, on the large one only.
+    const vein = (x: number, y: number, from: number, thick: number) => {
+      const strip = new THREE.PlaneGeometry(thick, Math.hypot(x, y - from), 1, 5);
+      strip.rotateZ(-Math.atan2(x, y - from));
+      strip.translate(x / 2, (y + from) / 2, -0.0007);
+      return strip;
+    };
+    const veins =
+      size > 1
+        ? [
+            vein(0, w * 2.2, 0, 0.0016),
+            ...[-1, 1].flatMap((side) => [
+              vein(side * w * 0.74, w * 0.2, 0, 0.0009),
+              vein(side * w * 0.88, w * 0.85, w * 0.35, 0.0009),
+              vein(side * w * 0.78, w * 1.34, w * 0.8, 0.0009),
+              vein(side * w * 0.4, w * 1.75, w * 1.25, 0.0009),
+            ]),
+          ]
+        : [];
+    // Folded a little along the middle, the tip hanging.
+    for (const one of [g, ...veins]) {
+      const q = one.attributes.position;
+      for (let k = 0; k < q.count; k++)
+        q.setZ(k, q.getZ(k) - Math.abs(q.getX(k)) * 0.3 + (q.getY(k) / w) ** 2 * w * 0.09);
+    }
+    g.computeVertexNormals();
+    const lean = 0.75 + random() * 0.5,
+      hold = (one: G) =>
+        one
+          .rotateX(lean)
+          .rotateY(a)
+          .translate(Math.sin(a) * out, 0.062 + up, Math.cos(a) * out);
+    hold(g);
+    // Lit from above whichever way it is seen, as light shines through a leaf.
+    const n = g.attributes.normal;
+    for (let k = 0; k < n.count; k++) {
+      const v = new THREE.Vector3(n.getX(k), Math.abs(n.getY(k)) + 0.9, n.getZ(k)).normalize();
+      n.setXYZ(k, v.x, v.y, v.z);
+    }
+    parts.push(
+      tinted(g, i % 3 ? 0x2f6a3c : 0x4d8a48, 0.75 + random() * 0.5),
+      ...veins.map((one) => tinted(hold(one), 0x9dbb7c)),
+    );
+    const way = new THREE.Vector3(Math.sin(a) * out, up, Math.cos(a) * out),
+      stalk = new THREE.CylinderGeometry(
+        0.0013 / size ** 0.4,
+        0.0018 / size ** 0.4,
+        way.length(),
+        5,
+      );
+    stalk.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        way.clone().normalize(),
+      ),
+    );
+    stalk.translate(way.x / 2, 0.062 + way.y / 2, way.z / 2);
+    parts.push(tinted(stalk, 0x5d8a4a));
+  }
+  return parts;
+}
+/** String of pearls: thin threads full of green beads. */
+function pearls() {
+  const random = dice(43),
+    parts = pot(0.045, 0.062, 0xb9784f);
+  for (let v = 0; v < 11; v++) {
+    const x = (v - 5) * 0.0125,
+      drop = 0.05 + random() * 0.24;
+    for (let s = 0; s < drop; s += 0.0125) {
+      const over = Math.min(1, s / 0.05);
+      parts.push(
+        tinted(
+          new THREE.IcosahedronGeometry(0.0048 + random() * 0.0018, 0).translate(
+            x * (1 + over * 0.5) + (random() - 0.5) * 0.006,
+            0.066 - Math.max(0, s - 0.03),
+            0.02 + over * 0.125 + (random() - 0.5) * 0.006,
+          ),
+          0x7fae58,
+          0.75 + random() * 0.45,
+        ),
+      );
+    }
+  }
+  return parts;
+}
+/** Long leaves, dark with a pale edge and red beneath. */
+function calathea() {
+  const random = dice(44),
+    parts = pot(0.044, 0.068, 0x2f3b38);
+  for (let i = 0; i < 15; i++) {
+    const long = 0.085 + random() * 0.06,
+      lean = 0.15 + (i / 15) * 0.7,
+      set = (g: G) => g.rotateY(i * 2.4).translate(0, 0.06, 0);
+    parts.push(
+      tinted(
+        set(leaf(long, 0.046, lean, 0.8, 1)),
+        i % 4 ? 0x3c7350 : 0x8c3b55,
+        0.8 + random() * 0.4,
+      ),
+      tinted(set(leaf(long * 0.94, 0.019, lean - 0.015, 0.8, 1).translate(0, 0.002, 0)), 0xb8d39a),
+    );
+  }
+  return parts;
+}
+/** A rosette of thick leaves in a low bowl. */
+function succulent() {
+  const parts = pot(0.05, 0.04, 0xcfc7b6);
+  for (let i = 0; i < 26; i++) {
+    const t = i / 26;
+    parts.push(
+      tinted(
+        leaf(0.05 - t * 0.022, 0.024, 1.25 - t * 1.05, -0.35, 1)
+          .rotateY(i * 2.4)
+          .translate(0, 0.036 + t * 0.012, 0),
+        t > 0.55 ? 0x9cc4a4 : 0x6f9f8b,
+        0.85 + (i % 3) * 0.1,
+      ),
+    );
+  }
+  return parts;
+}
+/** Canes of bamboo in a glass of water. */
+function bamboo() {
+  const random = dice(46),
+    parts = [
+      tinted(
+        new THREE.CylinderGeometry(0.03, 0.028, 0.075, 20, 1, true).translate(0, 0.0375, 0),
+        0xc3d6d2,
+      ),
+      tinted(new THREE.CylinderGeometry(0.027, 0.025, 0.03, 18).translate(0, 0.016, 0), 0x9d9484),
+    ];
+  for (let i = 0; i < 5; i++) {
+    const x = Math.sin(i * 1.3) * 0.014,
+      z = Math.cos(i * 1.3) * 0.014,
+      tall = 0.12 + random() * 0.06;
+    parts.push(tinted(rod(0.0052, tall, 8).translate(x, 0.01, z), 0x6d9c4c));
+    for (let y = 0.05; y < tall; y += 0.032)
+      parts.push(
+        tinted(
+          new THREE.CylinderGeometry(0.0063, 0.0063, 0.003, 8).translate(x, 0.01 + y, z),
+          0xa9bf76,
+        ),
+      );
+    for (let k = 0; k < 5; k++)
+      parts.push(
+        tinted(
+          leaf(0.07, 0.013, 0.5 + random() * 0.6, 0.8)
+            .rotateY(i + k * 1.3)
+            .translate(x, tall - 0.012 * k, z),
+          0x5f9a45,
+          0.8 + random() * 0.4,
+        ),
+      );
+  }
+  return parts;
+}
+/** A small old tree in a flat dish. */
+function bonsai() {
+  const random = dice(47),
+    parts = [
+      tinted(slab(0.13, 0.03, 0.08), 0x3b5560),
+      tinted(slab(0.12, 0.004, 0.07, 0, 0.029), 0x55703a),
+    ],
+    trunk = new THREE.CatmullRomCurve3(
+      [
+        [0.012, 0.03, 0],
+        [0.026, 0.065, 0.004],
+        [0, 0.1, -0.004],
+        [-0.024, 0.13, 0],
+        [-0.01, 0.17, 0.002],
+      ].map((p) => new THREE.Vector3(...p)),
+    );
+  parts.push(tinted(new THREE.TubeGeometry(trunk, 18, 0.0068, 7), 0x6b4a33));
+  for (const [x, y, w] of [
+    [-0.012, 0.185, 0.036],
+    [-0.056, 0.146, 0.032],
+    [0.046, 0.118, 0.034],
+    [0.022, 0.158, 0.027],
+  ]) {
+    parts.push(
+      tinted(
+        new THREE.CylinderGeometry(0.0025, 0.0035, Math.abs(x) + 0.014, 5)
+          .rotateZ(Math.PI / 2 - 0.2)
+          .translate(x / 2, y - 0.02, 0),
+        0x6b4a33,
+      ),
+    );
+    for (let i = 0; i < 16; i++)
+      parts.push(
+        tinted(
+          ball(
+            x + (random() - 0.5) * w * 1.7,
+            y + (random() - 0.4) * 0.014,
+            (random() - 0.5) * w * 1.3,
+            0.011,
+            0.0075,
+            0.011,
+          ),
+          0x3f7440,
+          0.7 + random() * 0.6,
+        ),
+      );
+  }
+  return parts;
+}
+function orchid() {
+  const parts = pot(0.04, 0.062, 0xf0ece2);
+  for (let i = 0; i < 6; i++)
+    parts.push(
+      tinted(
+        leaf(0.09, 0.03, 0.9, 0.9, 1)
+          .rotateY(i * 1.05)
+          .translate(0, 0.055, 0),
+        0x3f7345,
+      ),
+    );
+  for (const side of [-1, 1]) {
+    const stem = new THREE.CatmullRomCurve3(
+      [
+        [0, 0.055, 0],
+        [side * 0.01, 0.15, 0.008],
+        [side * 0.03, 0.215, 0.024],
+        [side * 0.068, 0.225, 0.045],
+      ].map((p) => new THREE.Vector3(...p)),
+    );
+    parts.push(tinted(new THREE.TubeGeometry(stem, 16, 0.0015, 5), 0x567a3d));
+    for (let k = 0; k < 5; k++) {
+      const at = stem.getPoint(0.6 + k * 0.1);
+      for (let i = 0; i < 5; i++)
+        parts.push(
+          tinted(
+            new THREE.CircleGeometry(0.0095, 9)
+              .scale(0.75, 1, 1)
+              .translate(0, 0.0095, 0)
+              .rotateZ((i / 5) * Math.PI * 2)
+              .translate(at.x, at.y - 0.004, at.z + 0.007),
+            side > 0 ? 0xf3e3ea : 0xd58bb0,
+          ),
+        );
+      parts.push(tinted(ball(at.x, at.y - 0.004, at.z + 0.009, 0.0035), 0xc9a13a));
+    }
+  }
+  return parts;
+}
+
+/** Painted things and leaves; a thin leaf is as bright from behind, the light comes through it.
+ * `always`: its normals point at the light already, whichever side is seen. */
+export function foliage(always = false) {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.62,
+    side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      `#include <normal_fragment_begin>
+      normal = normalize( vNormal );
+      ${always ? '' : 'if ( dot( normal, vViewPosition ) < 0.0 ) normal = - normal;'}`,
+    );
+  };
+  material.customProgramCacheKey = () => 'leaves' + always;
+  return material;
+}
+
+/** Plants for the floor, as tall as a child. */
+export function floorPlants() {
+  return [
+    mergeGeometries(monstera(6, 17)).scale(5.6, 5.9, 5.6),
+    mergeGeometries(swordPlant()).scale(4.2, 4.4, 4.2),
+  ];
+}
+
 function globe() {
   const g = new THREE.SphereGeometry(0.076, 44, 28).toNonIndexed(),
     p = g.attributes.position,
@@ -530,13 +829,21 @@ function ship() {
   return parts;
 }
 
-type Kind = { wide: number; often: number; make: () => G[] };
+/** `most`: no more than this many in the whole room. */
+type Kind = { wide: number; often: number; most?: number; make: () => G[] };
 const KINDS: Kind[] = [
   { wide: 0.2, often: 3, make: fern },
   { wide: 0.1, often: 3, make: swordPlant },
   { wide: 0.17, often: 3.4, make: ivy },
   { wide: 0.09, often: 2, make: cactus },
-  { wide: 0.18, often: 2, make: globe },
+  { wide: 0.16, often: 3, make: () => monstera() },
+  { wide: 0.15, often: 3, make: pearls },
+  { wide: 0.17, often: 3, make: calathea },
+  { wide: 0.12, often: 2.4, make: succulent },
+  { wide: 0.12, often: 2.4, make: bamboo },
+  { wide: 0.17, often: 2.4, make: bonsai },
+  { wide: 0.17, often: 2.4, make: orchid },
+  { wide: 0.18, often: 1, most: 2, make: globe },
   { wide: 0.26, often: 1.8, make: radio },
   { wide: 0.33, often: 1.3, make: () => record(0x8f2f24, 0xe0a63c, 0xd9a441) },
   { wide: 0.33, often: 1.3, make: () => record(0x1f4a4c, 0xe6d3a8, 0xc2452d) },
@@ -562,7 +869,7 @@ const KINDS: Kind[] = [
     make: () => bust(24, { beard: 0.036, wide: 0.022, brow: 1, curl: 0.0065, nose: 0.95 }),
   },
   { wide: 0.09, often: 1.4, make: hourglass },
-  { wide: 0.17, often: 1.6, make: armillary },
+  { wide: 0.17, often: 0.8, most: 2, make: armillary },
   { wide: 0.14, often: 1.4, make: camera },
   { wide: 0.1, often: 2, make: vase },
   { wide: 0.19, often: 1.5, make: ship },
@@ -575,7 +882,9 @@ export class Curios {
 
   /** Something that fits into `room` metres; null if nothing does. */
   pick(room: number) {
-    const fits = KINDS.map((k, i) => (k.wide < room && i !== this.last ? k.often : 0)),
+    const fits = KINDS.map((k, i) =>
+        k.wide < room && i !== this.last && this.put[i].length < (k.most ?? 99) ? k.often : 0,
+      ),
       total = fits.reduce((a, b) => a + b, 0);
     if (!total) return null;
     let r = this.random() * total,
@@ -596,11 +905,7 @@ export class Curios {
 
   build() {
     const group = new THREE.Group(),
-      material = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.62,
-        side: THREE.DoubleSide,
-      });
+      material = foliage();
     this.put.forEach((list, i) => {
       if (!list.length) return;
       const m = new THREE.InstancedMesh(mergeGeometries(KINDS[i].make()), material, list.length);

@@ -4,19 +4,45 @@
 // with a keyboard, a screen reader, or on a device that cannot draw the gallery.
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowLeft, ArrowRight, LayoutGrid, LogOut, MapPin, ReceiptText, Star } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  LayoutGrid,
+  LogOut,
+  MapPin,
+  ReceiptText,
+  Search,
+  Star,
+} from 'lucide-react';
 import { BrandMark } from '@/components/brand-mark';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EMPTY_CAFE_ACTIVITY, type CafeActivity } from '@/lib/cafe-activity';
 import { hoursRange, openNow } from '@/lib/hours';
+import { availabilityText } from '@/lib/library';
 import { money } from '@/lib/model';
+import type { PublicBook } from '@/lib/public-books';
 import LocationSection from '../location-section';
 import { reviewLink } from '../review-button';
 import TrackOrder from '../track-order';
 import type { GalleryApi } from './scene';
 import { SHEETS } from './menu-leaf';
 import { bookPages, type Category, type Product } from './menu-pages';
-import { BOOK, BOOK_ID, PIECES, DISPLAY, DISPLAY_ID } from './pieces';
+import { Finder, ShelfList } from './finder';
+import {
+  BOOK,
+  BOOK_ID,
+  PIECES,
+  DISPLAY,
+  DISPLAY_ID,
+  HISTORY,
+  isShelf,
+  MONITOR,
+  pieceAt,
+  pieceId,
+  SHELF,
+} from './pieces';
+import { SECTIONS, sectionOf } from './shelves';
+import { STORY } from './story';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
 
@@ -37,9 +63,6 @@ type Sheet = 'rooms' | 'track' | 'place' | null;
 const LAST = ROOMS.length - 1;
 /** The stop before the first room: at the round door, seen from inside. */
 const EXIT = -1;
-/** What something on the menu table, or the book beside it, is called in the address. */
-const place = (i: number) => (i === BOOK ? BOOK_ID : i === DISPLAY ? DISPLAY_ID : PIECES[i].id);
-
 export default function Gallery() {
   const canvas = useRef<HTMLCanvasElement>(null),
     api = useRef<GalleryApi | null>(null);
@@ -55,6 +78,11 @@ export default function Gallery() {
     [sheet, setSheet] = useState<Sheet>(null),
     [feature, setFeature] = useState<RoomId | null>(null),
     [cafe, setCafe] = useState(CLOSED);
+  const [books, setBooks] = useState<PublicBook[]>([]),
+    [loaded, setLoaded] = useState(false),
+    [unread, setUnread] = useState(false),
+    // The book someone looked for, brought forward on its shelf.
+    [found, setFound] = useState<PublicBook | null>(null);
   const [profile, setProfile] = useState<any>(null),
     [products, setProducts] = useState<Product[]>([]),
     [categories, setCategories] = useState<Category[]>([]),
@@ -100,21 +128,26 @@ export default function Gallery() {
     setPiece(null);
     api.current?.enter(i);
   }, []);
-  const show = useCallback((i: number | null) => {
+  const show = useCallback((i: number | null, key?: string) => {
     setPiece(i);
+    // Along the shelves the book that was found stays behind on its own.
+    if (!key) setFound(null);
     if (i !== BOOK) setLeaf(0);
-    api.current?.look(i);
+    api.current?.look(i, key);
   }, []);
   const turn = useCallback((by: -1 | 1) => api.current?.read(by), []);
   // A piece has its own address too (#menu/aren): Back returns to the table first.
   const look = useCallback(
-    (i: number | null) => {
+    (i: number | null, key?: string) => {
       if (i === null && history.state?.piece) return history.back();
-      if (i === null) history.replaceState(history.state, '', '#menu');
-      else if (now.current.piece === null || (now.current.piece === DISPLAY && i < PIECES.length))
-        history.pushState({ ...mark(), piece: true }, '', '#menu/' + place(i));
-      else history.replaceState(history.state, '', '#menu/' + place(i));
-      show(i);
+      const { inside: at, piece: before } = now.current;
+      if (at === null) return;
+      const room = '#' + ROOMS[at].id;
+      if (i === null) history.replaceState(history.state, '', room);
+      else if (before === null || (before === DISPLAY && i < PIECES.length))
+        history.pushState({ ...mark(), piece: true }, '', room + '/' + pieceId(i));
+      else history.replaceState(history.state, '', room + '/' + pieceId(i));
+      show(i, key);
     },
     [show],
   );
@@ -147,15 +180,7 @@ export default function Gallery() {
         i = ROOMS.findIndex((r) => r.id === id);
       if (!more) shut();
       if ((i < 0 ? null : i) !== now.current.inside) step(i < 0 ? null : i);
-      const at =
-        id !== 'menu'
-          ? -1
-          : more === BOOK_ID
-            ? BOOK
-            : more === DISPLAY_ID
-              ? DISPLAY
-              : PIECES.findIndex((one) => one.id === more);
-      show(at < 0 ? null : at);
+      show(pieceAt(id, more));
     };
     // A link straight to a room, or the way back from the menu page.
     if (location.hash.endsWith('/buka'))
@@ -272,6 +297,37 @@ export default function Gallery() {
     return () => clearInterval(timer);
   }, [watching]);
 
+  // The collection, asked for once somebody stands in the library.
+  const among = inside !== null && ROOMS[inside].id === 'library';
+  useEffect(() => {
+    if (!among) return;
+    const load = async () => {
+      try {
+        const response = await fetch('/api/public?books=1', { cache: 'no-store' });
+        if (!response.ok) throw Error();
+        setBooks(((await response.json()) as { books?: PublicBook[] }).books || []);
+        setLoaded(true);
+        setUnread(false);
+      } catch {
+        setUnread(true);
+      }
+    };
+    void load();
+    const timer = setInterval(() => !document.hidden && void load(), 30_000);
+    return () => clearInterval(timer);
+  }, [among]);
+  const fetchBook = (book: PublicBook) => {
+    const at = SHELF + sectionOf(book.category);
+    look(at, book.id);
+    setFound(book);
+  };
+  /** The next genre, from the foot of the stairs to the end of the gallery and round again. */
+  const shelfBy = useCallback(
+    (by: number) =>
+      look(SHELF + ((now.current.piece! - SHELF + by + SECTIONS.length) % SECTIONS.length)),
+    [look],
+  );
+
   const busy = !!sheet || !!feature || cafe.open;
   useEffect(() => {
     if (busy || !opened || leaving) return;
@@ -280,7 +336,10 @@ export default function Gallery() {
       if (e.key === 'Escape' && piece !== null) look(null);
       else if (piece === BOOK && e.key === 'ArrowRight') turn(1);
       else if (piece === BOOK && e.key === 'ArrowLeft') turn(-1);
-      else if (piece !== null && e.key === 'ArrowRight')
+      else if (piece !== null && piece >= MONITOR) {
+        if (!isShelf(piece) || !/^Arrow(Left|Right)$/.test(e.key)) return;
+        shelfBy(e.key === 'ArrowRight' ? 1 : -1);
+      } else if (piece !== null && e.key === 'ArrowRight')
         look(piece === DISPLAY ? 0 : (piece + 1) % PIECES.length);
       else if (piece !== null && e.key === 'ArrowLeft')
         look(piece === DISPLAY ? PIECES.length - 1 : (piece + PIECES.length - 1) % PIECES.length);
@@ -292,7 +351,7 @@ export default function Gallery() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [busy, opened, leaving, inside, piece, stop, leave, look, turn, walk]);
+  }, [busy, opened, leaving, inside, piece, stop, leave, look, shelfBy, turn, walk]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (inside !== null) panel.current?.focus({ preventScroll: true });
@@ -316,6 +375,10 @@ export default function Gallery() {
     shown = piece !== null && piece < BOOK && inside !== null ? PIECES[piece] : null,
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
+  const searching = among && piece === MONITOR,
+    story = among && piece === HISTORY,
+    section = among && isShelf(piece) ? piece - SHELF : null,
+    collection = { books, loaded, error: unread };
   const room = inside === null ? null : ROOMS[inside],
     atExit = stop === EXIT,
     here = atExit ? { name: 'Pintu keluar', line: 'Kembali ke halaman depan' } : ROOMS[stop],
@@ -327,7 +390,8 @@ export default function Gallery() {
   return (
     <main
       className={styles.gallery}
-      data-reading={reading || undefined}
+      data-desk={searching || section !== null || undefined}
+      data-reading={story ? 'story' : reading || undefined}
       data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}
     >
       <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
@@ -460,7 +524,82 @@ export default function Gallery() {
         </section>
       )}
 
-      {room && !reading && (
+      {room && story && (
+        <section className={styles.reading} aria-labelledby="room-name" key="story">
+          <h2 id="room-name" ref={panel} tabIndex={-1}>
+            Sejarah Winds Space
+            <span>Geser untuk membaca</span>
+          </h2>
+          <button type="button" className={styles.quiet} onClick={() => look(null)}>
+            <ArrowLeft size={18} /> Kembali ke ruangan
+          </button>
+          <div className={styles.hidden} lang="en">
+            {STORY.map((part) => (
+              <p key={part}>{part}</p>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {room && (searching || section !== null) && (
+        <section
+          className={styles.room + ' ' + styles.desk}
+          aria-labelledby="room-name"
+          key={searching ? 'finder' : 'shelf'}
+        >
+          <h2 id="room-name" ref={panel} tabIndex={-1}>
+            {searching ? 'Cari buku' : SECTIONS[section!].name}
+          </h2>
+          {searching ? (
+            <Finder
+              {...collection}
+              onBook={fetchBook}
+              onSection={(i) => look(SHELF + i)}
+              onBack={() => look(null)}
+            />
+          ) : (
+            <>
+              <p aria-live="polite">
+                {found ? (
+                  <>
+                    <strong>{found.title}</strong> ada di rak ini, {SECTIONS[section!].where}.{' '}
+                    {availabilityText(found)}.
+                  </>
+                ) : (
+                  <>Rak {SECTIONS[section!].where}. Geser untuk menyusuri rak.</>
+                )}
+              </p>
+              <ShelfList {...collection} section={section!} found={found} onBook={fetchBook} />
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Rak sebelumnya"
+                  onClick={() => shelfBy(-1)}
+                >
+                  <ArrowLeft size={20} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Rak berikutnya"
+                  onClick={() => shelfBy(1)}
+                >
+                  <ArrowRight size={20} />
+                </button>
+                <button type="button" className={styles.quiet} onClick={() => look(MONITOR)}>
+                  <Search size={18} /> Cari buku
+                </button>
+                <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                  Kembali
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {room && !reading && !(among && piece !== null) && (
         <section
           className={styles.room}
           aria-labelledby="room-name"
@@ -481,6 +620,25 @@ export default function Gallery() {
               {money(offer(shown)!.price)}
               {offer(shown)!.status !== 'tersedia' && ' (sedang habis)'}
             </p>
+          )}
+          {among && !failed && (
+            <ul className={styles.best}>
+              <li>
+                <button type="button" onClick={() => look(MONITOR)}>
+                  <span>Cari buku dan raknya</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => look(SHELF)}>
+                  <span>Susuri rak per genre</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => look(HISTORY)}>
+                  <span>Sejarah Winds Space</span>
+                </button>
+              </li>
+            </ul>
           )}
           {room.id === 'menu' && !shown && (
             <ul className={styles.best}>

@@ -7,11 +7,11 @@ import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
 import { engraving } from './engrave';
-import { library, SEAT } from './library';
+import { BANNER, bannerSpot, library, SCREEN, screenSpot, SEAT, WALK } from './library';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
-import { BOOK, DISPLAY } from './pieces';
+import { BOOK, DISPLAY, HISTORY, isShelf, MONITOR, SHELF } from './pieces';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -820,6 +820,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // The library: how far one looks up or down, the picture's angle there, and its shadows.
     tilt = 0,
     tiltTo = 0,
+    // Along the shelves of the library: the angle one stands at.
+    round = 0,
+    roundTo = 0,
     lens = 0,
     settling = 3,
     portrait = false,
@@ -920,6 +923,35 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         portrait ? 0.19 : piece === null ? 0.03 : 0,
       );
     } else if (inside === LIBRARY) {
+      const tall = 2 * Math.tan((camera.fov * Math.PI) / 360);
+      if (piece !== null) {
+        if (piece === MONITOR) {
+          const far = Math.max(
+            SCREEN.h / (tall * (portrait ? 0.36 : 0.6)),
+            SCREEN.w / (tall * camera.aspect * 0.5),
+          );
+          screenSpot(0, want.look);
+          screenSpot(far, want.at);
+          want.shift.set(portrait ? 0 : -0.18, portrait ? 0.26 : 0);
+        } else if (piece === HISTORY) {
+          // Close enough to read; dragging moves the eyes down the cloth.
+          const far = portrait ? BANNER.w / (tall * camera.aspect * 0.97) : 1.75,
+            half = (far * tall) / 2,
+            top = BANNER.low + BANNER.text - half * (portrait ? 0.8 : 0.86),
+            foot = Math.min(top, BANNER.low + half * (portrait ? 0.5 : 0.62));
+          tiltTo = THREE.MathUtils.clamp(tiltTo, foot - top, 0);
+          bannerSpot(0, top + tilt, want.look);
+          bannerSpot(far, top + tilt, want.at);
+        } else {
+          const { high } = tower.spots[piece - SHELF];
+          tower.browse(round, high, want.at, want.look);
+          want.look.y += tilt;
+          want.shift.set(portrait ? 0 : -0.17, portrait ? 0.24 : 0);
+        }
+        hallway.localToWorld(want.at);
+        hallway.localToWorld(want.look);
+        return;
+      }
       // With one's back to the door; one looks around by dragging.
       const turn = around - (portrait ? 0 : 0.03),
         rise = tilt + (portrait ? -0.12 : -0.1);
@@ -1074,6 +1106,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       // From the doorway one first steps up to the display, and then to what stands on it.
       if (hit !== undefined) touched = piece === null && hit !== BOOK ? DISPLAY : hit;
     }
+    if (inside === LIBRARY && !glide && (piece === null || isShelf(piece))) {
+      const hit = ray.intersectObjects([tower.screen, tower.cloth])[0]?.object;
+      if (hit) touched = hit === tower.screen ? MONITOR : HISTORY;
+      else {
+        a.copy(ray.ray.origin);
+        hallway.worldToLocal(a);
+        b.copy(ray.ray.origin).add(ray.ray.direction);
+        hallway.worldToLocal(b).sub(a);
+        const spot = tower.seen(a, b);
+        if (spot !== null && SHELF + spot !== piece) touched = SHELF + spot;
+      }
+    }
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
@@ -1133,8 +1177,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     if (inside === LIBRARY) {
       const speed = portrait ? 0.0042 : 0.0026;
-      aroundTo = THREE.MathUtils.clamp(aroundTo + (e.clientX - grab.last) * -speed, -1.2, 1.2);
-      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed, -0.42, 0.78);
+      const across = e.clientX - grab.last,
+        up = e.clientY - grab.lastY;
+      if (piece === null) {
+        aroundTo = THREE.MathUtils.clamp(aroundTo - across * speed, -1.2, 1.2);
+        tiltTo = THREE.MathUtils.clamp(tiltTo + up * speed, -0.42, 0.78);
+      } else if (piece === HISTORY) tiltTo += up * speed * 1.1;
+      else if (isShelf(piece)) {
+        tiltTo = THREE.MathUtils.clamp(tiltTo + up * speed * 0.6, -0.5, 0.5);
+        stroll(across * speed * 0.55);
+      }
       grab.last = e.clientX;
       grab.lastY = e.clientY;
     }
@@ -1148,6 +1200,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       );
       settle = 0;
       say();
+    }
+  };
+  /** Along the shelves; the genre one comes to is told to the page. */
+  const stroll = (by: number) => {
+    if (!isShelf(piece)) return;
+    const { high } = tower.spots[piece - SHELF];
+    roundTo = THREE.MathUtils.clamp(
+      roundTo + by,
+      (high ? WALK.first : WALK.landing) + 0.12,
+      WALK.end - 0.12,
+    );
+    const next = SHELF + tower.spotAt(roundTo, high);
+    if (next !== piece) {
+      piece = next;
+      tower.forget();
+      events.onPiece(next);
     }
   };
   const up = (e: PointerEvent) => {
@@ -1186,6 +1254,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (inside === LIBRARY && piece === HISTORY)
+      tiltTo -= e.deltaY * (e.deltaMode ? 24 : 1) * 0.002;
+    if (inside === LIBRARY) stroll(-(e.deltaX || e.deltaY) * (e.deltaMode ? 24 : 1) * 0.0012);
     if (!opened || inside !== null || going !== null) return;
     const step =
       (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode ? 24 : 1);
@@ -1356,6 +1427,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     }
     tilt += (tiltTo - tilt) * ease(5);
+    // Along the shelves at a walk, however far it is.
+    const along = (roundTo - round) * ease(2.6),
+      most = still ? 9 : 1.25 * dt;
+    round += THREE.MathUtils.clamp(along, -most, most);
     // The secret door: a finger's breadth ajar for the guest in front of it.
     if (swinging) {
       swinging.t += dt / (swinging.into ? 5.8 : 5.4);
@@ -1382,6 +1457,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
     if (within && !still) tower.move(time);
+    if (within) tower.pull(ease(3));
     const lensTo = inside === LIBRARY ? 1 : 0;
     if (Math.abs(lensTo - lens) > 0.0005) {
       lens = still ? lensTo : lens + (lensTo - lens) * ease(glide ? 1.1 : 3);
@@ -1459,11 +1535,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const sway =
       still || (inside === MENU && piece === BOOK)
         ? 0
-        : inside === MENU
-          ? piece === null || piece === DISPLAY
-            ? 0.5
-            : 0.25
-          : 1;
+        : inside === LIBRARY && piece !== null
+          ? 0.15
+          : inside === MENU
+            ? piece === null || piece === DISPLAY
+              ? 0.5
+              : 0.25
+            : 1;
     camera.position.set(
       pose.at.x + drift.x * 0.14 * sway * Math.max(0.2, arrival),
       pose.at.y + drift.y * 0.07 * sway + Math.sin(time * 0.7) * 0.008 * sway,
@@ -1483,7 +1561,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     rooms.forEach((room, i) => {
       // The library shuts its door behind the guest: nothing else is in sight.
       const near =
-        inside === LIBRARY && !swinging && !glide ? i === LIBRARY : Math.abs(i - here) < 2.6;
+        inside === LIBRARY && !swinging && !glide?.via ? i === LIBRARY : Math.abs(i - here) < 2.6;
       room.g.visible = near || !opened;
       if (!near) return;
       room.warmth += ((hovered === i || inside === i ? 1 : 0) - room.warmth) * ease(5);
@@ -1522,7 +1600,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     mirror.visible =
       !plain &&
       (opened || openness > 0 || since < 0.2) &&
-      !(inside === LIBRARY && !swinging && !glide);
+      !(inside === LIBRARY && !swinging && !glide?.via);
     // Nothing moves under the room lamps once the guest stands inside: their shadows can rest.
     const resting =
       inside !== null && Math.abs(target - walk) < 0.001 && !swinging && --settling < 0;
@@ -1603,11 +1681,36 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       inside = i;
       hovered = touched = piece = null;
       book.turn(0);
+      tower.forget();
       aroundTo = tiltTo = 0;
       settling = 3;
     },
-    /** Steps up to one of the things on the menu table, or back from it. */
-    look(i: number | null) {
+    /**
+     * Steps up to one of the things in the room, or back from it. In the library `key` is the book
+     * that was asked for: it comes forward on its shelf.
+     */
+    look(i: number | null, key?: string) {
+      if (inside === LIBRARY && (i !== piece || key)) {
+        const from = isShelf(piece) ? tower.spots[piece - SHELF] : null,
+          to = isShelf(i) ? tower.spots[i - SHELF] : null;
+        const book = to && key ? tower.find(i! - SHELF, key) : null;
+        if (to) {
+          if (!key) tower.forget();
+          roundTo = THREE.MathUtils.clamp(
+            book?.a ?? (to.from + to.to) / 2,
+            (to.high ? WALK.first : WALK.landing) + 0.12,
+            WALK.end - 0.12,
+          );
+          if (!from || from.high !== to.high) round = roundTo;
+        } else tower.forget();
+        // From shelf to shelf one walks along the wall, elsewhere straight across.
+        if (!glide?.via && i !== piece && !(from && to && from.high === to.high)) setOff(2.8);
+        aroundTo = tiltTo = 0;
+        if (to) {
+          tower.browse(roundTo, to.high, a, b);
+          if (book) tiltTo = THREE.MathUtils.clamp(book.y - b.y, -0.5, 0.5);
+        }
+      }
       if (i !== piece) {
         turned = turnedTo = 0;
         // Only a step within the room: on the way in the glide has begun already.

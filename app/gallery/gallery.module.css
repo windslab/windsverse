@@ -364,6 +364,11 @@
   height: 140px;
   background: linear-gradient(to top, #0b0c0bf5 40%, #0b0c0bc4 74%, transparent);
 }
+/* The words on the banner end where the buttons begin. */
+.gallery[data-stage='room'][data-reading='story']::after {
+  height: 210px;
+  background: linear-gradient(to top, #0b0c0b 60%, #0b0c0bc4 80%, transparent);
+}
 /* Under the menu book: nothing but the page and the way on. */
 .reading {
   position: absolute;
@@ -389,6 +394,87 @@
   font-size: 14px;
   font-weight: 400;
   color: #dcd8cc;
+}
+
+/* The screen in the library, and the books of one genre. */
+.desk {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 190px);
+}
+.finder {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid #f3f0e880;
+  border-radius: 4px;
+  background: #0b0c0bcc;
+}
+.search:focus-within {
+  border-color: var(--paper);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+.search input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+}
+.search input::placeholder {
+  color: #c9c4b6;
+}
+.room .count {
+  margin-top: 14px;
+  font-size: 15px;
+}
+.books {
+  list-style: none;
+  min-height: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #f3f0e866 transparent;
+}
+.books li {
+  border-top: 1px solid #f3f0e82e;
+}
+.books button {
+  display: block;
+  width: 100%;
+  padding: 9px 8px 9px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.books strong {
+  display: block;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.books span {
+  font-size: 14px;
+  color: #dcd8cc;
+}
+.books button:is(:hover, [aria-pressed='true']) strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .bar {
@@ -623,6 +709,13 @@
     padding: 0 22px 12px;
     transform: none;
   }
+  .desk {
+    max-height: 50dvh;
+  }
+  .desk h2 {
+    font-size: 26px;
+    margin-bottom: 8px;
+  }
   .room p {
     font-size: 16px;
   }
@@ -655,6 +748,14 @@
     inset: auto 0 0;
     height: 62%;
     background: linear-gradient(to top, #0b0c0b 38%, #0b0c0bc4 64%, #0b0c0b47 84%, transparent);
+  }
+  .gallery[data-stage='room'][data-desk]::after {
+    height: 68%;
+    background: linear-gradient(to top, #0b0c0b 62%, #0b0c0be0 80%, #0b0c0b66 92%, transparent);
+  }
+  .gallery[data-stage='room'][data-reading='story']::after {
+    height: 290px;
+    background: linear-gradient(to top, #0b0c0b 66%, #0b0c0bc4 80%, transparent);
   }
   .bar {
     gap: 0;

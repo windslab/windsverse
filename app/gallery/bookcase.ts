@@ -250,6 +250,10 @@ export class Books {
     private stout: boolean,
   ) {}
 
+  get count() {
+    return this.matrices.length;
+  }
+
   private put(m: THREE.Matrix4) {
     const color = new THREE.Color(LEATHER[Math.floor(this.random() * LEATHER.length)]);
     color.multiplyScalar(0.75 + this.random() * 0.5);
