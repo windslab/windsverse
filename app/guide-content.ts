@@ -50,7 +50,7 @@ export const CHAPTERS: Chapter[] = [
         p: 'Buka di **windsverse.com/login**. Halaman utama windsverse.com adalah sisi pelanggan. Waktu di seluruh sistem memakai **WITA**.',
       },
       {
-        p: 'Tampilan bisa dipilih di kanan atas. **Lite** berisi pekerjaan harian dengan tombol besar: Ringkasan, Kasir, Pesanan, Member, Jadwal. **Advanced** menampilkan semua menu. Tombol matahari/bulan mengganti tema terang dan gelap. Pilihanmu tersimpan di perangkat itu.',
+        p: 'Tampilan bisa dipilih lewat tombol bergambar palet di kanan atas. **Lama:** tampilan yang selama ini dipakai. **Lite:** pekerjaan harian dengan tombol besar. **Advanced:** semua menu. Di Lite dan Advanced, tombol matahari/bulan mengganti tema terang dan gelap. Pilihanmu tersimpan di perangkat itu.',
       },
       {
         table: {

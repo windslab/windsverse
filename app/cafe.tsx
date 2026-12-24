@@ -10,7 +10,7 @@ import AuditPanel from './audit-panel';
 import CameraAdmin from './camera-admin';
 import MusicAdmin from './music-admin';
 import RosterPlanner from './roster-planner';
-import { quickCash, savedMode, saveMode, type StaffMode, type StaffTheme } from './staff-look';
+import { quickCash, savedMode, saveMode, type StaffLook, type StaffMode } from './staff-look';
 import MemberPos, { type MemberFree } from './member-pos';
 import { memberRules, voucherValue } from '@/lib/member';
 import MemberAdmin from './member-admin';
@@ -48,6 +48,7 @@ import {
   LogOut,
   Plus,
   Minus,
+  Palette,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -290,6 +291,11 @@ const nextStatus: Record<string, { to: string; label: string }> = {
   siap_disajikan: { to: 'selesai', label: 'Selesaikan' },
 };
 const liteLabel: Record<string, string> = { pos: 'Kasir', roster: 'Jadwal' };
+const LOOKS: { mode: StaffMode; label: string; text: string }[] = [
+  { mode: 'classic', label: 'Lama', text: 'Tampilan yang selama ini dipakai.' },
+  { mode: 'lite', label: 'Baru · Lite', text: 'Pekerjaan harian saja, tombol besar.' },
+  { mode: 'advanced', label: 'Baru · Advanced', text: 'Semua menu.' },
+];
 const PAY_METHODS = [
   { value: 'tunai', label: 'Tunai' },
   { value: 'qris', label: 'QRIS' },
@@ -339,14 +345,8 @@ function MenuButton({
     />
   );
 }
-export default function Cafe({
-  name,
-  look,
-}: {
-  name: string;
-  look: { theme: StaffTheme; toggle: () => void };
-}) {
-  const [mode, setMode] = useState<StaffMode>('lite');
+export default function Cafe({ name, look }: { name: string; look: StaffLook }) {
+  const [mode, setMode] = useState<StaffMode>(look.classic ? 'classic' : 'lite');
   const [accounts, setAccounts] = useState<any[]>([]);
   const [shown, setS] = useState<State>(blank()),
     [estimates, setEstimates] = useState<Estimate[]>([]),
@@ -398,17 +398,25 @@ export default function Cafe({
     pending = useRef<any>(null),
     initialLoad = useRef(true);
   const admin = actor?.role === 'admin';
+  const classic = mode === 'classic';
   const lite = mode === 'lite';
   // Lite shows an admin the same calm cards as the team; corrections live in Advanced.
   const manage = admin && !lite;
+  /** Classic also tells the team which menu has no cost yet, as it always did. */
+  const showHpp = classic || manage;
+  const kicker = classic ? 'eyebrow uppercase' : 'kicker';
   const person = actor?.employeeId || '';
-  const role = actor?.role;
+  const { showClassic } = look;
   useEffect(() => {
-    if (role) setMode(savedMode(person, role === 'admin' ? 'advanced' : 'lite'));
-  }, [person, role]);
+    if (!person) return;
+    const saved = savedMode(person);
+    setMode(saved);
+    showClassic(saved === 'classic');
+  }, [person, showClassic]);
   const pickMode = (next: StaffMode) => {
     setMode(next);
     saveMode(person, next);
+    showClassic(next === 'classic');
     setSearch('');
     setOrderFilter('all');
     // A page Lite does not show would leave no way to see where you are.
@@ -1406,7 +1414,7 @@ export default function Cafe({
         {myAttendance ? (
           <>
             <div>
-              <p className="kicker">Sedang bertugas</p>
+              <p className={kicker}>Sedang bertugas</p>
               <h2>{s.shifts.find((sh) => sh.id === myAttendance.shiftId)?.name || 'Shift'}</h2>
               <small>
                 Cek in {clock(myAttendance.checkIn)}. Pesanan dari akunmu masuk ke shift ini.
@@ -1423,7 +1431,7 @@ export default function Cafe({
                 </button>
               )}
               <button
-                className="button"
+                className={classic ? 'button primary' : 'button'}
                 disabled={busy}
                 onClick={() => act('attendance.out', { id: myAttendance.id }, 'Cek out tercatat')}
               >
@@ -1435,7 +1443,7 @@ export default function Cafe({
         ) : myNextShift ? (
           <>
             <div>
-              <p className="kicker">Shift kamu hari ini</p>
+              <p className={kicker}>Shift kamu hari ini</p>
               <h2>{myNextShift.name}</h2>
               <small>Jadwal {hours(myNextShift)}. Cek in bisa kapan saja.</small>
             </div>
@@ -1450,14 +1458,14 @@ export default function Cafe({
           </>
         ) : myShiftsToday.length ? (
           <div>
-            <p className="kicker">Absensi hari ini</p>
+            <p className={kicker}>Absensi hari ini</p>
             <h2>Sudah lengkap.</h2>
             <small>Terima kasih untuk hari ini.</small>
           </div>
         ) : (
           <>
             <div>
-              <p className="kicker">Absensi hari ini</p>
+              <p className={kicker}>Absensi hari ini</p>
               <h2>Kamu tidak dijadwalkan hari ini.</h2>
               <small>Kalau kamu menggantikan teman, cek in sebagai pengganti.</small>
             </div>
@@ -1829,25 +1837,39 @@ export default function Cafe({
   if (tab === 'dashboard')
     content = (
       <>
-        <div className="welcome">
-          <div>
-            <h1>Halo, {actor?.name.split(' ')[0]}</h1>
-            <p>
-              {new Date().toLocaleDateString('id-ID', {
-                timeZone: CAFE_TIMEZONE,
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-              })}
-            </p>
-          </div>
-          {!lite && (
-            <button className="button primary" onClick={() => go('pos')}>
+        {classic ? (
+          <div className="welcome">
+            <div>
+              <p className="eyebrow">RUANG OPERASIONAL / {localDate()}</p>
+              <h1>Setiap shift, terlihat jelas.</h1>
+              <p>Pantau pesanan dan ritme kerja tim hari ini.</p>
+            </div>
+            <button className="button primary" onClick={() => setTab('pos')}>
               <Plus size={18} />
               Pesanan baru
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="welcome">
+            <div>
+              <h1>Halo, {actor?.name.split(' ')[0]}</h1>
+              <p>
+                {new Date().toLocaleDateString('id-ID', {
+                  timeZone: CAFE_TIMEZONE,
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </p>
+            </div>
+            {!lite && (
+              <button className="button primary" onClick={() => go('pos')}>
+                <Plus size={18} />
+                Pesanan baru
+              </button>
+            )}
+          </div>
+        )}
         {(!admin || myShiftsToday.length > 0 || myAttendance) && checkInCard()}
         {lite && liteHome()}
         {!lite && (
@@ -1886,7 +1908,10 @@ export default function Cafe({
             <div className="dashboard-grid">
               <section className="panel activity-panel">
                 <div className="section-head">
-                  <h2>Ruang aktivitas kafe</h2>
+                  <div>
+                    {classic && <p className="eyebrow">LIVE OPERATIONS</p>}
+                    <h2>Ruang aktivitas kafe</h2>
+                  </div>
                   <Badge value={current ? 'open' : 'planned'} />
                 </div>
                 <CafeActivity
@@ -1990,11 +2015,19 @@ export default function Cafe({
         )}
       </>
     );
+  const hppNotice = showHpp && missingRecipeProducts.length > 0 && (
+    <div className="notice warning">
+      Kasir tetap bisa dipakai untuk uji coba. Menu tanpa resep/HPP dicatat dengan HPP Rp0 dan stok
+      bahan tidak dipotong; laba shift dan gaji bersifat sementara sampai resep dilengkapi.
+    </div>
+  );
+  // Classic opens a list, the new look shows every choice.
+  const Pick = classic ? Choice : Segments;
   if (tab === 'pos')
     content = (
       <>
-        <div className="pos-layout">
-          <section className="pos-menu">
+        {classic && (
+          <>
             <div className="section-head">
               <div className="page-search">
                 <Search size={17} />
@@ -2005,54 +2038,101 @@ export default function Cafe({
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
+              <Choice
+                label="Kategori menu"
+                value={category}
+                onChange={setCategory}
+                options={[{ value: 'all', label: 'Semua kategori' }, ...categoryOptions()]}
+              />
             </div>
-            <div className="chips" role="group" aria-label="Kategori menu">
-              {[{ value: 'all', label: 'Semua' }, ...categoryOptions()].map((c) => (
-                <button
-                  type="button"
-                  key={c.value}
-                  aria-pressed={category === c.value}
-                  onClick={() => setCategory(c.value)}
-                >
-                  {c.label}
-                </button>
-              ))}
+            <div className="notice">
+              {openShiftNow ? (
+                <>
+                  <strong>{openShiftNow.name}</strong> · Shift sedang berjalan.
+                </>
+              ) : (
+                <>
+                  <span>
+                    {admin
+                      ? 'Tidak ada shift berjalan. Pilih shift yang sudah lewat pada pesanan untuk mencatat transaksi terlambat.'
+                      : 'Kamu belum cek in. Cek in dulu di Ringkasan supaya pesanan masuk ke shift-mu.'}
+                  </span>
+                  {!admin && (
+                    <button className="button primary" onClick={() => setTab('dashboard')}>
+                      <Clock size={16} />
+                      Ke tombol cek in
+                    </button>
+                  )}
+                  {admin && (
+                    <button className="button" onClick={() => setTab('roster')}>
+                      <CalendarDays size={16} />
+                      Buka kalender shift
+                    </button>
+                  )}
+                </>
+              )}
             </div>
-            {!openShiftNow && (
-              <div className="notice row between wrap">
-                <span>
-                  {admin
-                    ? 'Tidak ada shift berjalan. Pilih shift yang sudah lewat pada pesanan untuk mencatat transaksi terlambat.'
-                    : 'Kamu belum cek in. Cek in dulu supaya pesanan masuk ke shift-mu.'}
-                </span>
-                {admin ? (
-                  <button className="button" onClick={() => go('roster')}>
-                    <CalendarDays size={16} />
-                    Buka kalender shift
-                  </button>
-                ) : myNextShift ? (
-                  <button
-                    className="button primary"
-                    disabled={busy}
-                    onClick={() => act('attendance.in', {}, 'Cek in tercatat')}
-                  >
-                    <Clock size={16} />
-                    Cek in {myNextShift.name}
-                  </button>
-                ) : (
-                  <button className="button primary" onClick={() => go('dashboard')}>
-                    <Clock size={16} />
-                    Ke tombol cek in
-                  </button>
+            {hppNotice}
+          </>
+        )}
+        <div className="pos-layout">
+          <section className="pos-menu">
+            {!classic && (
+              <>
+                <div className="section-head">
+                  <div className="page-search">
+                    <Search size={17} />
+                    <input
+                      placeholder="Cari menu…"
+                      aria-label="Cari menu kasir"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="chips" role="group" aria-label="Kategori menu">
+                  {[{ value: 'all', label: 'Semua' }, ...categoryOptions()].map((c) => (
+                    <button
+                      type="button"
+                      key={c.value}
+                      aria-pressed={category === c.value}
+                      onClick={() => setCategory(c.value)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                {!openShiftNow && (
+                  <div className="notice row between wrap">
+                    <span>
+                      {admin
+                        ? 'Tidak ada shift berjalan. Pilih shift yang sudah lewat pada pesanan untuk mencatat transaksi terlambat.'
+                        : 'Kamu belum cek in. Cek in dulu supaya pesanan masuk ke shift-mu.'}
+                    </span>
+                    {admin ? (
+                      <button className="button" onClick={() => go('roster')}>
+                        <CalendarDays size={16} />
+                        Buka kalender shift
+                      </button>
+                    ) : myNextShift ? (
+                      <button
+                        className="button primary"
+                        disabled={busy}
+                        onClick={() => act('attendance.in', {}, 'Cek in tercatat')}
+                      >
+                        <Clock size={16} />
+                        Cek in {myNextShift.name}
+                      </button>
+                    ) : (
+                      <button className="button primary" onClick={() => go('dashboard')}>
+                        <Clock size={16} />
+                        Ke tombol cek in
+                      </button>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-            {manage && missingRecipeProducts.length > 0 && (
-              <div className="notice warning">
-                Kasir tetap bisa dipakai untuk uji coba. Menu tanpa resep/HPP dicatat dengan HPP Rp0
-                dan stok bahan tidak dipotong; laba shift dan gaji bersifat sementara sampai resep
-                dilengkapi.
-              </div>
+                {hppNotice}
+              </>
             )}
             <div className="product-grid">
               {filtered(s.products)
@@ -2073,22 +2153,45 @@ export default function Cafe({
                       showInCart(p.id);
                     }}
                   >
-                    {p.image ? (
-                      <img src={p.image} alt="" loading="lazy" />
+                    {classic ? (
+                      <>
+                        {p.image ? (
+                          <img src={p.image} alt={p.name} />
+                        ) : (
+                          <div className="product-icon">
+                            <Coffee size={42} />
+                          </div>
+                        )}
+                        <small>
+                          {categoryName(p.category)}
+                          {!s.recipes.some((r) => r.productId === p.id) && ' · HPP belum diisi'}
+                        </small>
+                        <h2>{p.name}</h2>
+                        <div className="row between">
+                          <strong>{money(p.price)}</strong>
+                          <Plus size={20} />
+                        </div>
+                      </>
                     ) : (
-                      <div className="product-icon">
-                        <Coffee size={28} />
-                      </div>
-                    )}
-                    <h2>{p.name}</h2>
-                    <strong>{money(p.price)}</strong>
-                    {manage && !s.recipes.some((r) => r.productId === p.id) && (
-                      <small>HPP belum diisi</small>
-                    )}
-                    {inCart[p.id] > 0 && (
-                      <span className="product-count" aria-label={inCart[p.id] + ' di pesanan'}>
-                        {inCart[p.id]}
-                      </span>
+                      <>
+                        {p.image ? (
+                          <img src={p.image} alt="" loading="lazy" />
+                        ) : (
+                          <div className="product-icon">
+                            <Coffee size={28} />
+                          </div>
+                        )}
+                        <h2>{p.name}</h2>
+                        <strong>{money(p.price)}</strong>
+                        {manage && !s.recipes.some((r) => r.productId === p.id) && (
+                          <small>HPP belum diisi</small>
+                        )}
+                        {inCart[p.id] > 0 && (
+                          <span className="product-count" aria-label={inCart[p.id] + ' di pesanan'}>
+                            {inCart[p.id]}
+                          </span>
+                        )}
+                      </>
                     )}
                   </button>
                 ))}
@@ -2148,24 +2251,28 @@ export default function Cafe({
                       <Trash2 size={16} />
                     </button>
                   </div>
-                  {manage && !s.recipes.some((r) => r.productId === i.id) && (
+                  {showHpp && !s.recipes.some((r) => r.productId === i.id) && (
                     <small className="warning">HPP belum diisi · untuk uji coba</small>
                   )}
                   <div className="row cart-item-edit">
-                    <button
-                      type="button"
-                      className="step"
-                      aria-label={'Kurangi ' + i.name}
-                      onClick={() =>
-                        setCart((c) =>
-                          i.quantity > 1
-                            ? c.map((x) => (x.id === i.id ? { ...x, quantity: x.quantity - 1 } : x))
-                            : c.filter((x) => x.id !== i.id),
-                        )
-                      }
-                    >
-                      <Minus size={18} />
-                    </button>
+                    {!classic && (
+                      <button
+                        type="button"
+                        className="step"
+                        aria-label={'Kurangi ' + i.name}
+                        onClick={() =>
+                          setCart((c) =>
+                            i.quantity > 1
+                              ? c.map((x) =>
+                                  x.id === i.id ? { ...x, quantity: x.quantity - 1 } : x,
+                                )
+                              : c.filter((x) => x.id !== i.id),
+                          )
+                        }
+                      >
+                        <Minus size={18} />
+                      </button>
+                    )}
                     <NumberInput
                       aria-label={'Jumlah ' + i.name}
                       min={1}
@@ -2176,19 +2283,21 @@ export default function Cafe({
                         setCart((c) => c.map((x) => (x.id === i.id ? { ...x, quantity } : x)))
                       }
                     />
-                    <button
-                      type="button"
-                      className="step"
-                      aria-label={'Tambah ' + i.name}
-                      disabled={i.quantity >= 100}
-                      onClick={() =>
-                        setCart((c) =>
-                          c.map((x) => (x.id === i.id ? { ...x, quantity: x.quantity + 1 } : x)),
-                        )
-                      }
-                    >
-                      <Plus size={18} />
-                    </button>
+                    {!classic && (
+                      <button
+                        type="button"
+                        className="step"
+                        aria-label={'Tambah ' + i.name}
+                        disabled={i.quantity >= 100}
+                        onClick={() =>
+                          setCart((c) =>
+                            c.map((x) => (x.id === i.id ? { ...x, quantity: x.quantity + 1 } : x)),
+                          )
+                        }
+                      >
+                        <Plus size={18} />
+                      </button>
+                    )}
                     <input
                       placeholder="Catatan"
                       aria-label={'Catatan ' + i.name}
@@ -2230,7 +2339,7 @@ export default function Cafe({
                 onChange={(e) => setCustomerName(e.target.value)}
               />
             </label>
-            <Segments
+            <Pick
               label="Jenis pesanan"
               value={orderType}
               onChange={setOrderType}
@@ -2286,50 +2395,79 @@ export default function Cafe({
                 <strong>Total</strong>
                 <strong>{money(total)}</strong>
               </div>
-              <Segments
-                label="Metode bayar"
-                value={paymentMethod}
-                onChange={setPaymentMethod}
-                options={PAY_METHODS}
-              />
-              {paymentMethod === 'tunai' && (
+              {classic ? (
                 <>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    aria-label="Uang diterima"
-                    placeholder="Uang diterima"
-                    value={cashPaid}
-                    onChange={(e) => setCashPaid(e.target.value)}
-                  />
-                  {total > 0 && (
-                    <div
-                      className="quick-cash"
-                      role="group"
-                      aria-label="Uang diterima, pilihan cepat"
-                    >
-                      {quickCash(total).map((n) => (
-                        <button
-                          type="button"
-                          key={n}
-                          aria-pressed={Number(cashPaid) === n}
-                          onClick={() => setCashPaid(String(n))}
-                        >
-                          {n === total ? 'Uang pas' : n / 1000 + ' rb'}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="cart-pay-row">
+                    <Choice
+                      label="Metode"
+                      value={paymentMethod}
+                      onChange={setPaymentMethod}
+                      options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
+                    />
+                    {paymentMethod === 'tunai' && (
+                      <label>
+                        Uang diterima
+                        <input
+                          type="number"
+                          min={0}
+                          value={cashPaid}
+                          onChange={(e) => setCashPaid(e.target.value)}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {paymentMethod === 'tunai' && (
+                    <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
                   )}
                 </>
-              )}
-              {paymentMethod === 'tunai' && (
-                <p className="row between change">
-                  <span>
-                    {Number(cashPaid) >= total || !cashPaid ? 'Kembalian' : 'Uang masih kurang'}
-                  </span>
-                  <strong>{money(Math.abs(cashPaid ? Number(cashPaid) - total : 0))}</strong>
-                </p>
+              ) : (
+                <>
+                  <Segments
+                    label="Metode bayar"
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    options={PAY_METHODS}
+                  />
+                  {paymentMethod === 'tunai' && (
+                    <>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        aria-label="Uang diterima"
+                        placeholder="Uang diterima"
+                        value={cashPaid}
+                        onChange={(e) => setCashPaid(e.target.value)}
+                      />
+                      {total > 0 && (
+                        <div
+                          className="quick-cash"
+                          role="group"
+                          aria-label="Uang diterima, pilihan cepat"
+                        >
+                          {quickCash(total).map((n) => (
+                            <button
+                              type="button"
+                              key={n}
+                              aria-pressed={Number(cashPaid) === n}
+                              onClick={() => setCashPaid(String(n))}
+                            >
+                              {n === total ? 'Uang pas' : n / 1000 + ' rb'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {paymentMethod === 'tunai' && (
+                    <p className="row between change">
+                      <span>
+                        {Number(cashPaid) >= total || !cashPaid ? 'Kembalian' : 'Uang masih kurang'}
+                      </span>
+                      <strong>{money(Math.abs(cashPaid ? Number(cashPaid) - total : 0))}</strong>
+                    </p>
+                  )}
+                </>
               )}
               <button
                 className="button primary"
@@ -2384,7 +2522,7 @@ export default function Cafe({
             : 'Makan di tempat'}
         {lite ? ' · ' + o.no.split('-').pop() : o.customerName ? ' · ' + o.customerName : ''}
       </small>
-      {manage && hasMissingHpp(o) && (
+      {showHpp && hasMissingHpp(o) && (
         <div className="notice warning">
           HPP belum diisi saat transaksi. Menu tersebut tercatat dengan HPP Rp0 dan stok bahan tidak
           dipotong. Lengkapi HPP sebelum menghitung atau membayar gaji.
@@ -4203,7 +4341,7 @@ export default function Cafe({
       <main className="login">
         <Toaster />
         <BrandMark logo={settings?.logo} />
-        <p className="kicker">Pengaturan awal</p>
+        <p className={kicker}>Pengaturan awal</p>
         <h1>Siapkan ruang kafe Anda.</h1>
         <p>
           Akun {name} akan menjadi pemilik. Data operasional dimulai kosong. Setelah masuk, atur
@@ -4222,21 +4360,34 @@ export default function Cafe({
     );
   return (
     <SidebarProvider>
-      <Toaster richColors theme={look.theme} position="top-center" />
+      <Toaster
+        richColors
+        theme={classic ? 'dark' : look.theme}
+        position={classic ? undefined : 'top-center'}
+      />
       {!lite && (
         <Sidebar>
           <SidebarHeader>
             <div className="brand">
               <BrandMark logo={settings?.logo} />
               <div>
-                <strong>Winds Space</strong>
+                {classic ? (
+                  <>
+                    <strong>WINDS SPACE</strong>
+                    <small>CAFE MANAGEMENT</small>
+                  </>
+                ) : (
+                  <strong>Winds Space</strong>
+                )}
               </div>
             </div>
           </SidebarHeader>
           <SidebarContent>
             {nav.map((g) => (
               <SidebarGroup key={g.group}>
-                <SidebarGroupLabel>{g.group}</SidebarGroupLabel>
+                <SidebarGroupLabel className={classic ? 'uppercase' : undefined}>
+                  {g.group}
+                </SidebarGroupLabel>
                 <SidebarMenu>
                   {g.items
                     .filter(([id]) => admin || !restricted.includes(id as string))
@@ -4291,6 +4442,12 @@ export default function Cafe({
                 <ChevronLeft size={22} />
               </button>
             )}
+            {classic && (
+              <>
+                <span>Workspace</span>
+                <span className="muted">/</span>
+              </>
+            )}
             <strong className="topbar-title">{title}</strong>
           </div>
           {lite && (
@@ -4322,29 +4479,35 @@ export default function Cafe({
                 {error ? 'Terputus' : 'Tersinkron'}
               </span>
             </span>
-            <Segments
-              label="Mode tampilan"
-              value={mode}
-              onChange={(v) => pickMode(v as StaffMode)}
-              options={[
-                { value: 'lite', label: 'Lite' },
-                { value: 'advanced', label: 'Advanced' },
-              ]}
-            />
             <button
-              className="icon-button hide-mobile"
+              className="button look-button"
+              onClick={() =>
+                setModal({
+                  title: 'Pilih tampilan',
+                  description: 'Bisa diganti kapan saja. Pilihanmu tersimpan di perangkat ini.',
+                  looks: true,
+                })
+              }
+            >
+              <Palette size={18} />
+              <span>{classic ? 'Coba tampilan baru' : 'Tampilan'}</span>
+            </button>
+            <button
+              className={classic ? 'icon-button' : 'icon-button hide-mobile'}
               aria-label="Kalkulator cepat"
               onClick={() => setModal({ title: 'Kalkulator cepat', calculator: true })}
             >
               <Calculator size={19} />
             </button>
-            <button
-              className="icon-button"
-              aria-label={look.theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
-              onClick={look.toggle}
-            >
-              {look.theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
-            </button>
+            {!classic && (
+              <button
+                className="icon-button"
+                aria-label={look.theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+                onClick={look.toggle}
+              >
+                {look.theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+              </button>
+            )}
           </div>
         </header>
         <main className="workspace" data-mode={mode} data-tab={tab}>
@@ -4380,6 +4543,12 @@ export default function Cafe({
             )}
           {content}
         </main>
+        {classic && (
+          <footer className="app-footer">
+            <span>Winds Space · Operasional v1</span>
+            <span>Pembaruan otomatis 3 detik · Jadwal WITA</span>
+          </footer>
+        )}
       </SidebarInset>
       {admin && (
         <RosterPlanner
@@ -4405,7 +4574,24 @@ export default function Cafe({
                 'Isi data lalu simpan. Perubahan berlaku pada semua perangkat.'}
             </DialogDescription>
           </DialogHeader>
-          {modal?.calculator ? (
+          {modal?.looks ? (
+            <div className="look-choices">
+              {LOOKS.map((l) => (
+                <button
+                  type="button"
+                  key={l.mode}
+                  aria-pressed={mode === l.mode}
+                  onClick={() => {
+                    pickMode(l.mode);
+                    setModal(null);
+                  }}
+                >
+                  <strong>{l.label}</strong>
+                  <span>{l.text}</span>
+                </button>
+              ))}
+            </div>
+          ) : modal?.calculator ? (
             <CalculatorPanel />
           ) : modal?.qr ? (
             <QrPanel tables={s.tables} name={settings?.name || 'Winds Space'} />

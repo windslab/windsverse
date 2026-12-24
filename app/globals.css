@@ -6502,3 +6502,34 @@ button.att-chip:disabled {
   align-items: center;
   gap: 0.5rem;
 }
+
+/* Staff area: choosing between the classic look and the new one (app/staff.css). */
+.look-choices {
+  display: grid;
+  gap: 10px;
+}
+.look-choices button {
+  display: grid;
+  gap: 2px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--st-line2, #344052);
+  border-radius: 12px;
+  text-align: left;
+}
+.look-choices span {
+  color: var(--st-text2, #9aa6b9);
+  font-size: 0.9rem;
+}
+.look-choices button[aria-pressed='true'] {
+  border-color: var(--st-accent, #c4ec81);
+  box-shadow: 0 0 0 1px var(--st-accent, #c4ec81);
+}
+@media (max-width: 700px) {
+  .look-button {
+    padding: 0 12px;
+  }
+  .look-button span {
+    display: none;
+  }
+}

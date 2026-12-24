@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { THEME_KEY } from './staff-theme-script';
+import { LOOK_KEY, THEME_KEY } from './staff-theme-script';
 
 /** The look of the staff area only: guests' pages keep their own. */
 export type StaffTheme = 'light' | 'dark';
-/** Lite: the daily jobs, large. Advanced: every page. */
-export type StaffMode = 'lite' | 'advanced';
+/** Classic: the look from before December 2026. Lite: the daily jobs, large. Advanced: every page. */
+export type StaffMode = 'classic' | 'lite' | 'advanced';
+export type StaffLook = ReturnType<typeof useStaffTheme>;
 
 const MODE_KEY = 'winds-staff-mode:';
 
@@ -26,39 +27,47 @@ function write(key: string, value: string) {
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
+/** Classic leaves data-staff off, so app/staff.css does not apply and the old colours show. */
+function paint(classic: boolean, theme: StaffTheme) {
+  const root = document.documentElement;
+  if (classic) delete root.dataset.staff;
+  else root.dataset.staff = theme;
+  root.classList.toggle('dark', classic || theme === 'dark');
+}
+
 export function useStaffTheme() {
   const [theme, setTheme] = useState<StaffTheme>('light');
-  const apply = useCallback((next: StaffTheme) => {
-    document.documentElement.dataset.staff = next;
-    document.documentElement.classList.toggle('dark', next === 'dark');
-    setTheme(next);
-  }, []);
+  const [classic, setClassic] = useState(true);
   useBrowserLayoutEffect(() => {
     const saved = read(THEME_KEY);
-    apply(
+    setTheme(
       saved === 'light' || saved === 'dark'
         ? saved
         : matchMedia('(prefers-color-scheme: dark)').matches
           ? 'dark'
           : 'light',
     );
-    return () => {
-      delete document.documentElement.dataset.staff;
-      document.documentElement.classList.add('dark');
-    };
-  }, [apply]);
+    setClassic(read(LOOK_KEY) !== 'new');
+    return () => paint(true, 'dark');
+  }, []);
+  useBrowserLayoutEffect(() => paint(classic, theme), [classic, theme]);
   const toggle = useCallback(() => {
     const next = theme === 'dark' ? 'light' : 'dark';
     write(THEME_KEY, next);
-    apply(next);
-  }, [theme, apply]);
-  return { theme, toggle };
+    setTheme(next);
+  }, [theme]);
+  const showClassic = useCallback((next: boolean) => {
+    write(LOOK_KEY, next ? 'classic' : 'new');
+    setClassic(next);
+  }, []);
+  return { theme, toggle, classic, showClassic };
 }
 
 /** Kept per person on each device: one tablet serves the whole team. */
-export function savedMode(person: string, fallback: StaffMode): StaffMode {
+export function savedMode(person: string): StaffMode {
   const saved = read(MODE_KEY + person);
-  return saved === 'lite' || saved === 'advanced' ? saved : fallback;
+  // The new look is an extra: nobody's screen changes until they choose it.
+  return saved === 'lite' || saved === 'advanced' ? saved : 'classic';
 }
 export const saveMode = (person: string, mode: StaffMode) => write(MODE_KEY + person, mode);
 
