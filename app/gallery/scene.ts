@@ -8,7 +8,7 @@ import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
 import { engraving } from './engrave';
 import { BANNER, bannerSpot, library, SCREEN, screenSpot, SEAT, WALK } from './library';
-import { memoirs, MIDDLE, STROLL } from './memoirs';
+import { memoirs, MIDDLE, MOONLIGHT, STROLL } from './memoirs';
 import type { Memoir } from '@/lib/memoir-types';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
@@ -1013,7 +1013,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         // Around the tree, with the walls behind it.
         const turn = around + (portrait ? 0.12 : 0.2);
         want.at.set(Math.sin(turn) * STROLL, 1.55, MIDDLE + Math.cos(turn) * STROLL);
-        want.look.set(0, (portrait ? 1.75 : 1.7) + tilt * 3, MIDDLE);
+        want.look.set(0, (portrait ? 2.25 : 2.05) + tilt * 3, MIDDLE);
         want.shift.set(portrait ? 0 : -0.13, portrait ? 0.13 : 0);
       }
       memory.localToWorld(want.at);
@@ -1261,7 +1261,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (inside === MEMOIRS && piece === null) {
       const speed = portrait ? 0.0052 : 0.0034;
       aroundTo -= (e.clientX - grab.last) * speed;
-      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.28, 0.5);
+      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.28, 1.25);
       grab.last = e.clientX;
       grab.lastY = e.clientY;
     }
@@ -1544,7 +1544,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       : 0.93 + 0.07 * Math.sin(time * 7.3) * Math.sin(time * 3.1 + 1) + 0.03 * Math.sin(time * 17);
     candle.color.setHex(recall ? 0xffc890 : 0xffc48c);
     bulbs.color.setHex(recall ? 0xbfd4e6 : 0xffc88c);
-    candle.intensity = within ? 10 : 7 * recall * flicker;
+    candle.intensity = within ? 10 : 10 * recall * flicker;
     bulbs.intensity = within ? 13 : 5 * recall * (2 - flicker);
     past.run(dt, recall);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
@@ -1680,13 +1680,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           reach = DEPTH - 0.7;
         lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
         lamp.target.position.copy(room.center).setY(0);
-        lamp.distance = i === LIBRARY ? 12 : i === MEMOIRS ? 11 : 8;
-        lamp.color.setHex(i === LIBRARY ? 0xe9e6ea : i === MEMOIRS ? 0xffc47e : 0xfff0da);
-        lamp.angle = i === MEMOIRS ? 0.86 : 1.22;
+        lamp.distance = i === LIBRARY ? 12 : i === MEMOIRS ? 15 : 8;
+        lamp.color.setHex(i === LIBRARY ? 0xe9e6ea : i === MEMOIRS ? 0xa8c4f2 : 0xfff0da);
+        lamp.angle = i === MEMOIRS ? 0.62 : 1.22;
         if (i === MEMOIRS) {
-          // The sun of a late afternoon falls through the leaves.
-          memory.localToWorld(lamp.position.set(-1.1, 5.9, MIDDLE + 0.9));
-          memory.localToWorld(lamp.target.position.set(0.25, 0, MIDDLE - 0.2));
+          // The moon shines through the dome and the leaves.
+          memory.localToWorld(lamp.position.copy(MOONLIGHT));
+          memory.localToWorld(lamp.target.position.set(0, 0, MIDDLE + 0.3));
           lamp.intensity = 190 * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
           return;
         }

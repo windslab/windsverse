@@ -1,72 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice } from './bookcase';
+import { bark, limb, sawn, skin, type Chain } from './organic';
 
 // A ketapang kencana: a slender straight trunk, branches in flat tiers one above the other, and
 // small leaves in rosettes along the twigs. In the Memoirs room its crown is the ceiling.
-
-/** A limb along a line, thinner towards its end. */
-function limb(points: THREE.Vector3[], from: number, to: number, sides: number, steps: number) {
-  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'),
-    { normals, binormals } = curve.computeFrenetFrames(steps, false),
-    at: number[] = [],
-    uv: number[] = [],
-    index: number[] = [],
-    long = curve.getLength();
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps,
-      p = curve.getPointAt(t),
-      r = from + (to - from) * t ** 0.8;
-    for (let k = 0; k <= sides; k++) {
-      const a = (k / sides) * Math.PI * 2,
-        x = Math.cos(a) * r,
-        y = Math.sin(a) * r;
-      at.push(
-        p.x + normals[i].x * x + binormals[i].x * y,
-        p.y + normals[i].y * x + binormals[i].y * y,
-        p.z + normals[i].z * x + binormals[i].z * y,
-      );
-      uv.push(k / sides, t * long);
-      if (i && k) {
-        const n = i * (sides + 1) + k;
-        index.push(n - sides - 2, n - 1, n - sides - 1, n - 1, n, n - sides - 1);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Grey-brown bark with fine cracks along the trunk and pale patches. */
-function bark() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
-  const x = c.getContext('2d')!,
-    roll = dice(77);
-  x.fillStyle = '#857a6c';
-  x.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 900; i++) {
-    const v = 60 + roll() * 120;
-    x.fillStyle = `rgba(${v},${v * 0.9},${v * 0.78},${0.12 + roll() * 0.25})`;
-    x.fillRect(roll() * 128, roll() * 256, 1 + roll() * 2, 4 + roll() * 30);
-  }
-  for (let i = 0; i < 40; i++) {
-    x.fillStyle = `rgba(190,186,170,${roll() * 0.22})`;
-    x.beginPath();
-    x.ellipse(roll() * 128, roll() * 256, 4 + roll() * 12, 3 + roll() * 9, 0, 0, 7);
-    x.fill();
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.95 });
-}
 
 /** One leaf from the origin along +z: narrow at its foot, broadest near the round tip. */
 export function leafShape(long: number, rise: number) {
@@ -123,63 +61,119 @@ export function leafMaterial(time: { value: number }) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1., .5) * .3;`,
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1., .6) * .16;`,
       );
   };
   return material;
 }
 
+/** The whorls of branches: how high, how many, and how far out. */
+const TIERS = [
+  { y: 2.72, count: 5, reach: 1.9 },
+  { y: 3.3, count: 7, reach: 3.2 },
+  { y: 3.95, count: 7, reach: 3 },
+  { y: 4.6, count: 6, reach: 2.2 },
+  { y: 5.15, count: 5, reach: 1.3 },
+];
+/** Up to here, away from the trunk, branches belong to its skin. */
+const JOINED = 0.4;
+
 /**
- * The tree on its patch of earth at the origin. `half` is how far the walls are, `high` how high
- * the ceiling: the crown fills everything in between.
+ * The tree on its patch of earth at the origin. `half` is how far the walls are. Along `gap`, a line
+ * of sight, its leaves leave the sky open.
  */
 export function ketapang(
   half: number,
-  high: number,
   foot: number,
+  gap: THREE.Ray,
   time: { value: number },
   coarse: boolean,
 ) {
   const group = new THREE.Group(),
     roll = dice(404),
     wood: THREE.BufferGeometry[] = [],
-    v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const lean = (y: number) => v(Math.sin(y * 1.3) * 0.045, y, Math.cos(y * 1.1) * 0.04 - 0.04);
-  wood.push(
-    limb(
-      [foot - 0.1, 0.9, 1.6, 2.3, 3, high - 0.25].map(lean),
-      0.085,
-      0.032,
-      coarse ? 9 : 14,
-      coarse ? 14 : 26,
-    ),
-  );
-  // Where the trunk spreads into its roots.
-  for (let i = 0; i < 5; i++) {
-    const a = i * 1.26 + 0.4,
-      out = 0.24 + roll() * 0.12;
-    wood.push(
-      limb(
-        [
-          v(Math.cos(a) * 0.03, foot + 0.26, Math.sin(a) * 0.03),
-          v(Math.cos(a) * 0.12, foot + 0.08, Math.sin(a) * 0.12),
-          v(Math.cos(a) * out, foot - 0.03, Math.sin(a) * out),
-        ],
-        0.06,
-        0.02,
-        6,
-        6,
-      ),
+    chains: Chain[] = [],
+    v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
+    top = 5.6;
+  const lean = (y: number) =>
+    v(
+      Math.sin(y * 1.25) * 0.05 + Math.sin(y * 3.1 + 1) * 0.012,
+      y,
+      Math.cos(y * 1.05) * 0.05 - 0.05 + Math.sin(y * 2.6) * 0.012,
     );
+  const girth = (y: number) =>
+    0.03 +
+    0.06 * Math.max(0, 1 - y / top) ** 0.8 +
+    // Broad at the ground, a little swollen where a whorl of branches sets in.
+    0.055 * Math.exp(-(y - foot) / 0.13) +
+    TIERS.reduce((sum, one) => sum + 0.012 * Math.exp(-(((y - one.y + 0.06) / 0.07) ** 2)), 0) +
+    0.004 * Math.sin(y * 7.3);
+  const heights = Array.from(
+    { length: 49 },
+    (_, i) => foot - 0.14 + ((top - foot + 0.14) * i) / 48,
+  );
+  chains.push({ points: heights.map(lean), radii: heights.map(girth), blend: 0.07 });
+  // Long low ribs that run up the trunk from every root: it is not a turned column.
+  const ROOTS = 6;
+  for (let i = 0; i < ROOTS; i++) {
+    const a = (i / ROOTS) * Math.PI * 2 + (roll() - 0.5) * 0.6,
+      out = 0.3 + roll() * 0.14,
+      bend = (roll() - 0.5) * 0.9,
+      on = (r: number, y: number, twist = 0) => {
+        const p = lean(y);
+        return v(p.x + Math.cos(a + twist) * r, y, p.z + Math.sin(a + twist) * r);
+      },
+      curve = new THREE.CatmullRomCurve3([
+        on(0.045, foot + 0.75 + roll() * 0.5, -0.5),
+        on(0.062, foot + 0.38, -0.2),
+        on(0.095, foot + 0.15),
+        on(0.17, foot + 0.045, bend * 0.2),
+        on(out * 0.75, foot + 0.012, bend * 0.6),
+        on(out, foot - 0.05, bend),
+      ]),
+      points = curve.getPoints(22);
+    chains.push({
+      points,
+      radii: points.map((_, k) => 0.02 + 0.026 * Math.sin((k / 22) * Math.PI) ** 0.8),
+      blend: 0.09,
+    });
   }
+  // Where branches were pruned: short stubs in the middle of the trunk, sawn off flat, each in a
+  // collar of new bark.
+  const ends: THREE.Mesh[] = [],
+    end = sawn(roll);
+  for (const [y, a, r, long] of [
+    [1.22, 1.15, 0.036, 0.155],
+    [1.5, 3.5, 0.03, 0.135],
+    [1.78, 0.35, 0.041, 0.17],
+    [2.02, 5.2, 0.028, 0.14],
+    [2.3, 2.2, 0.033, 0.15],
+  ]) {
+    const from = lean(y - 0.05),
+      along = v(Math.sin(a) * 0.9, 0.42, Math.cos(a) * 0.9).normalize(),
+      at = from.clone().addScaledVector(along, long);
+    chains.push({
+      points: [from, at.clone().addScaledVector(along, 0.03)],
+      radii: [r * 1.15, r],
+      blend: 0.05,
+      cut: { at, along },
+    });
+    const collar = from.clone().addScaledVector(along, girth(y) + 0.008);
+    chains.push({
+      points: [collar, collar.clone().addScaledVector(along, 0.012)],
+      radii: [r * 1.32, r * 1.18],
+      blend: 0.05,
+    });
+    const face = new THREE.Mesh(new THREE.CircleGeometry(r * 0.985, 28), end);
+    face.position.copy(at).addScaledVector(along, 0.0012);
+    face.lookAt(face.position.clone().add(along));
+    face.receiveShadow = true;
+    ends.push(face);
+  }
+
   const spots: { p: THREE.Vector3; size: number }[] = [];
-  const tiers = [
-    { y: high - 1.62, count: 6, reach: 1.75 },
-    { y: high - 1.2, count: 7, reach: 2.8 },
-    { y: high - 0.82, count: 9, reach: 4.1 },
-    { y: high - 0.46, count: 10, reach: 5 },
-  ];
-  tiers.forEach(({ y, count, reach }, tier) => {
+  const clear = (p: THREE.Vector3) => gap.distanceToPoint(p) > 0.3 + roll() * 0.12;
+  TIERS.forEach(({ y, count, reach }, tier) => {
     for (let i = 0; i < count; i++) {
       const a = ((i + roll() * 0.35) / count) * Math.PI * 2 + tier * 0.7,
         cos = Math.cos(a),
@@ -188,81 +182,121 @@ export function ketapang(
           reach * (0.88 + roll() * 0.2),
           (half - 0.12) / Math.max(Math.abs(cos), Math.abs(sin)),
         ),
-        base = lean(y + roll() * 0.12),
-        points = [base];
-      // Out almost level, bending a little at every fork.
-      const forks = Math.max(3, Math.round(long / 0.42));
+        high = y + roll() * 0.1,
+        // It leaves the trunk upwards and then bends out level.
+        base = lean(high - 0.1),
+        points = [
+          base,
+          v(base.x + cos * 0.1, high - 0.035, base.z + sin * 0.1),
+          v(base.x + cos * 0.24, high + 0.02, base.z + sin * 0.24),
+        ];
+      const forks = Math.max(3, Math.round(long / 0.42)),
+        nodes: THREE.Vector3[] = [];
       for (let k = 1; k <= forks; k++) {
         const s = k / forks,
-          off = (k % 2 ? 1 : -1) * 0.055 * (k < forks ? 1 : 0);
-        points.push(
-          v(
-            base.x * (1 - s) + cos * long * s - sin * off,
-            base.y + 0.16 * Math.sin(s * 2.2) + (roll() - 0.5) * 0.03,
-            base.z * (1 - s) + sin * long * s + cos * off,
-          ),
-        );
+          off = (k % 2 ? 1 : -1) * 0.05 * (k < forks ? 1 : 0),
+          far = 0.24 + (long - 0.24) * s,
+          p = v(
+            base.x * (1 - s) + cos * far - sin * off,
+            high + 0.02 + 0.15 * Math.sin(s * 2.2) + (roll() - 0.5) * 0.03,
+            base.z * (1 - s) + sin * far + cos * off,
+          );
+        points.push(p);
+        nodes.push(p);
       }
-      wood.push(limb(points, 0.026 - tier * 0.002, 0.006, 5, forks * 2));
-      for (let k = 1; k <= forks; k++) {
-        const s = k / forks;
-        if (s < 0.2) continue;
+      const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal'),
+        whole = curve.getLength(),
+        first = 0.029 - tier * 0.0025,
+        thick = (s: number) =>
+          0.005 +
+          (first - 0.005) * Math.max(0, 1 - s / whole) ** 0.85 +
+          0.014 * Math.exp(-s / 0.09);
+      const inner = Array.from({ length: 15 }, (_, k) => (k / 14) * (JOINED + 0.1));
+      chains.push({
+        points: inner.map((s) => curve.getPointAt(s / whole)),
+        // At its end the skin sinks into the tube that carries on from there.
+        radii: inner.map(
+          (s) => thick(s) * (1 - 0.5 * THREE.MathUtils.smoothstep(s, JOINED, JOINED + 0.1)),
+        ),
+        blend: 0.055,
+      });
+      wood.push(
+        limb(
+          curve,
+          JOINED - 0.12,
+          (s) =>
+            thick(s) * (0.7 + 0.3 * THREE.MathUtils.smoothstep(s, JOINED - 0.12, JOINED - 0.02)),
+          coarse ? 6 : 8,
+          forks * 4,
+        ),
+      );
+      nodes.forEach((from, n) => {
+        const k = n + 1,
+          s = k / forks,
+          // Where on the branch this fork lies.
+          where = (n + 3) / (points.length - 1),
+          ahead = curve.getTangent(Math.min(1, where)),
+          size = thick(Math.min(whole, long * s));
         for (const side of k === forks ? [-1, 0, 1] : [-1, 1]) {
           const turn = a + side * (0.75 + roll() * 0.3),
             // Broad in the middle of a branch: from above every tier is a disc.
             span =
               (0.3 + Math.min(0.75, (long * s * Math.PI) / count) * 0.8) * (0.8 + roll() * 0.4),
-            from = points[k],
-            end = v(
+            tip = v(
               THREE.MathUtils.clamp(from.x + Math.cos(turn) * span, 0.08 - half, half - 0.08),
               from.y + 0.03 + roll() * 0.07,
               THREE.MathUtils.clamp(from.z + Math.sin(turn) * span, 0.08 - half, half - 0.08),
-            );
-          if (!coarse || tier < 2)
-            wood.push(
-              limb(
-                [
-                  from,
-                  from
-                    .clone()
-                    .lerp(end, 0.5)
-                    .setY(from.y + 0.01),
-                  end,
-                ],
-                0.007,
-                0.003,
-                4,
-                2,
-              ),
-            );
-          const steps = Math.max(2, Math.round(from.distanceTo(end) / (coarse ? 0.17 : 0.105)));
-          for (let n = 1; n <= steps; n++) {
-            const p = from.clone().lerp(end, n / steps);
+            ),
+            // A twig sets out along its branch, inside it, and only then turns away.
+            twig = new THREE.CatmullRomCurve3(
+              [
+                from.clone().addScaledVector(ahead, -0.07),
+                from.clone().addScaledVector(ahead, 0.012).lerp(tip, 0.05),
+                from
+                  .clone()
+                  .lerp(tip, 0.45)
+                  .setY(from.y + 0.015),
+                tip,
+              ],
+              false,
+              'centripetal',
+            ),
+            all = twig.getLength();
+          if (gap.distanceToPoint(twig.getPoint(0.6)) < 0.2) continue;
+          wood.push(
+            limb(
+              twig,
+              0,
+              (q) => 0.0025 + 0.0045 * (1 - q / all) + size * 0.72 * Math.exp(-((q / 0.085) ** 2)),
+              coarse ? 4 : 5,
+              coarse ? 5 : 8,
+            ),
+          );
+          const steps = Math.max(2, Math.round(from.distanceTo(tip) / (coarse ? 0.17 : 0.105)));
+          for (let q = 1; q <= steps; q++) {
+            const p = from.clone().lerp(tip, q / steps);
             p.x += (roll() - 0.5) * 0.09;
             p.z += (roll() - 0.5) * 0.09;
             p.y += 0.015 + roll() * 0.03;
-            spots.push({ p, size: (coarse ? 1.35 : 1) * (0.8 + roll() * 0.45) });
+            const fits = clear(p);
+            if (fits) spots.push({ p, size: (coarse ? 1.35 : 1.08) * (0.8 + roll() * 0.45) });
           }
         }
-      }
+      });
     }
   });
-  // Right under the ceiling the leaves close: hardly anything of it is left to see.
-  const step = coarse ? 0.25 : 0.2,
-    rows = Math.floor((half * 2) / step);
-  for (let i = 0; i < rows; i++)
-    for (let j = 0; j < rows; j++)
-      spots.push({
-        p: v(
-          (i + 0.2 + roll() * 0.6) * step - half,
-          high - 0.12 - roll() * 0.26,
-          (j + 0.2 + roll() * 0.6) * step - half,
-        ),
-        size: (coarse ? 1.7 : 1.2) * (0.8 + roll() * 0.4),
-      });
-  const branches = new THREE.Mesh(mergeGeometries(wood), bark());
-  branches.castShadow = branches.receiveShadow = true;
-  group.add(branches);
+  const reach = JOINED + 0.2;
+  wood.push(
+    skin(
+      chains,
+      v(-reach, foot - 0.12, -reach),
+      v(reach, top + 0.05, reach),
+      coarse ? 0.02 : 0.0145,
+    ),
+  );
+  const grown = new THREE.Mesh(mergeGeometries(wood), bark(foot));
+  grown.castShadow = grown.receiveShadow = true;
+  group.add(grown, ...ends);
 
   const petals = coarse ? 5 : 7,
     rosette = mergeGeometries(

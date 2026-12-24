@@ -1489,3 +1489,5 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Selama unggahan kurang dari 20, foto bawaan di `public/gallery/memoirs/` ikut diputar (`album.ts`). Naikkan `?v=` bila gambarnya diganti.
 - Enam tempat di dinding untuk lukisan; sebelum ada lukisan, tempat itu diisi TV. Lukisan ke-7 dan seterusnya tampil di TV.
 - Lampu ruangan ini meminjam lampu library supaya jumlah lampu tidak bertambah.
+- Lantai Memoirs sama dengan lorong (pantulan lantai lorong, ditambah lapisan cahaya bulan). Langit-langitnya kubah kaca berangka besi dengan langit malam, bintang berkelip dan bulan (`dome.ts`, `public/gallery/moon.webp`). Daun di arah bulan sengaja dikosongkan.
+- Batang, akar, bekas potongan dan pangkal dahan ketapang adalah satu permukaan tanpa sambungan, dihitung saat halaman dibuka (`organic.ts`); kulit kayunya mengikuti posisi, bukan gambar yang dililitkan, jadi tidak ada garis sambung.

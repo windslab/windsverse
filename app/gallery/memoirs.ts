@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Memoir } from '@/lib/memoir-types';
 import { FRAMES } from './album';
 import { dice } from './bookcase';
+import { dome, DOME } from './dome';
 import { antenna, DEEP, models, screenMaterial, SHEET, SHOW, tube } from './televisions';
 import { ketapang, leafColor, leafMaterial, leafShape } from './tree';
 import { clayCoat, clayMaps, clayTone } from './yard';
@@ -14,53 +15,23 @@ import { clayCoat, clayMaps, clayTone } from './yard';
 
 const HALF = 3.6,
   FRONT = -0.36,
-  HIGH = 4.15,
+  HIGH = 4.25,
   RING = { r: 1.12, h: 0.33 };
 /** The middle of the room, where the tree stands. */
 export const MIDDLE = FRONT - HALF;
 /** How far from the tree one walks around it. */
 export const STROLL = 2.5;
 
-/** Cement tiles as in an old house: cream and grey-green, worn by many feet. */
-function tiles() {
-  const size = 1024,
-    one = size / 8,
-    c = document.createElement('canvas');
-  c.width = c.height = size;
-  const x = c.getContext('2d')!,
-    roll = dice(515);
-  for (let j = 0; j < 8; j++)
-    for (let i = 0; i < 8; i++) {
-      const k = 0.9 + roll() * 0.16,
-        base = (i + j) % 2 ? [104, 116, 96] : [201, 186, 153];
-      x.fillStyle = `rgb(${base.map((v) => v * k).join()})`;
-      x.fillRect(i * one, j * one, one, one);
-      for (let n = 0; n < 60; n++) {
-        const v = roll() < 0.5 ? 255 : 30;
-        x.fillStyle = `rgba(${v},${v},${v * 0.9},${roll() * 0.07})`;
-        x.beginPath();
-        x.ellipse(
-          (i + roll()) * one,
-          (j + roll()) * one,
-          2 + roll() * 16,
-          1 + roll() * 9,
-          roll() * 3,
-          0,
-          7,
-        );
-        x.fill();
-      }
-      x.strokeStyle = 'rgba(40,36,28,.75)';
-      x.lineWidth = 2.5;
-      x.strokeRect(i * one, j * one, one, one);
-    }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1 / 2.4, 1 / 2.4);
-  map.anisotropy = 8;
-  return map;
-}
+/** Where the guest stands on coming in, and from there the moon: beside the trunk, over the wall. */
+const START = 0.2,
+  EYE = 1.55;
+const MOON = (() => {
+  const a = START - 0.2,
+    up = 0.6;
+  return new THREE.Vector3(-Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up));
+})();
+/** The lamp that stands in for the moon, higher up so its light comes down through the leaves. */
+export const MOONLIGHT = new THREE.Vector3(MOON.x * 2.6 + 0.7, 8.4, MIDDLE + MOON.z * 2.6);
 
 /** The test card in the last cell of the sheet. */
 function testCard(x: CanvasRenderingContext2D, w: number, h: number) {
@@ -129,7 +100,7 @@ export function memoirs(
     return m;
   };
 
-  // Four walls, a ceiling, and the tiles.
+  // Four walls, and a ceiling that opens into the dome. The floor is that of the hall.
   const plain = (w: number, h: number) => {
     const g = new THREE.PlaneGeometry(w, h),
       uv = g.attributes.uv;
@@ -154,27 +125,30 @@ export function memoirs(
     .lineTo(HALF, HIGH)
     .lineTo(-HALF, HIGH);
   put(new THREE.ShapeGeometry(door), coat, 0, 0, FRONT);
-  put(
+  const lid = new THREE.Shape()
+    .moveTo(-HALF, -HALF)
+    .lineTo(HALF, -HALF)
+    .lineTo(HALF, HALF)
+    .lineTo(-HALF, HALF);
+  lid.holes.push(new THREE.Path().absarc(0, 0, DOME.r, 0, Math.PI * 2, true));
+  put(new THREE.ShapeGeometry(lid, 72), coat, 0, HIGH, MIDDLE).rotation.x = Math.PI / 2;
+  const glazed = dome(air, MOON, coarse);
+  glazed.position.set(0, HIGH, MIDDLE);
+  group.add(glazed);
+  // Moonlight and the shadows of the leaves, laid over the mirror of the hall's floor.
+  const pool = put(
     plain(HALF * 2, HALF * 2),
-    new THREE.MeshStandardMaterial({ color: 0x24301a, roughness: 1 }),
-    0,
-    HIGH,
-    MIDDLE,
-  ).rotation.x = Math.PI / 2;
-  const floor = put(
-    plain(HALF * 2, HALF * 2 + 0.2),
-    // Polished: a little of the mirror underneath still shows.
-    new THREE.MeshStandardMaterial({
-      map: tiles(),
-      roughness: 0.5,
+    new THREE.MeshLambertMaterial({
+      color: 0x34363a,
       transparent: true,
-      opacity: 0.86,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
     }),
     0,
     0.006,
-    MIDDLE + 0.1,
+    MIDDLE,
   );
-  floor.rotation.x = -Math.PI / 2;
+  pool.rotation.x = -Math.PI / 2;
 
   // The televisions, stacked in columns along every wall.
   const kinds = models(),
@@ -462,7 +436,13 @@ export function memoirs(
       MIDDLE,
     );
   }
-  const tree = ketapang(HALF - 0.03, HIGH, RING.h, air, coarse);
+  const tree = ketapang(
+    HALF - 0.03,
+    RING.h,
+    new THREE.Ray(new THREE.Vector3(Math.sin(START) * STROLL, EYE, Math.cos(START) * STROLL), MOON),
+    air,
+    coarse,
+  );
   tree.position.z = MIDDLE;
   group.add(tree);
   // A few plants at its foot, pebbles, and leaves that have come down.
