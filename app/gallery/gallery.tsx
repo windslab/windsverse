@@ -163,6 +163,8 @@ export default function Gallery() {
                   ? events.current.goOut()
                   : events.current.open(),
             onOut: () => events.current.wentOut(),
+            // The hall's buttons wait until the guest has walked through the door.
+            onArrived: () => setArriving(false),
             onStop: setStop,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -187,13 +189,6 @@ export default function Gallery() {
       sessionStorage.setItem(SEEN, String(Math.max(0, stop)));
     } catch {}
   }, [opened, stop]);
-
-  // The hall's buttons wait until the guest has walked through the door.
-  useEffect(() => {
-    if (!arriving) return;
-    const timer = setTimeout(() => setArriving(false), 4400);
-    return () => clearTimeout(timer);
-  }, [arriving]);
 
   // Nothing is drawn behind a full-screen feature.
   const covered = cafe.open || feature === 'telescope' || feature === 'camera';
@@ -268,7 +263,10 @@ export default function Gallery() {
     review = reviewLink(profile);
 
   return (
-    <main className={styles.gallery} data-stage={!opened ? 'door' : room ? 'room' : 'hall'}>
+    <main
+      className={styles.gallery}
+      data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}
+    >
       <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
       <h1 className={styles.hidden}>{name}</h1>
       <header className={styles.top}>
@@ -294,8 +292,8 @@ export default function Gallery() {
 
       {!opened && !failed && (
         <section className={styles.door}>
-          <p>Ada {ROOMS.length} ruangan di dalam. Silakan lihat-lihat.</p>
-          <button type="button" className={styles.primary} onClick={() => open()}>
+          {/* Nothing tells the guest what the door does; only a keyboard or screen reader finds this. */}
+          <button type="button" className={styles.knock} onClick={() => open()}>
             Buka pintu
           </button>
         </section>

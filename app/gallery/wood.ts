@@ -4,8 +4,9 @@ import { RADIUS, noise, soft } from './building';
 
 // Everything of timber: the round front door that rolls aside, the door frames and the ceiling.
 
-/** Walnut with its grain running along u; one repeat is 2.6 m long and 1.1 m wide. */
-export function woodMaps(size: number) {
+/** Walnut with its grain running along u; one repeat is 2.6 m long and 1.1 m wide.
+ * `figure`: how much the grain wanders, 1 for flames and close to 0 for straight lines. */
+export function woodMaps(size: number, figure = 1) {
   const make = () => {
       const c = document.createElement('canvas');
       c.width = c.height = size;
@@ -23,14 +24,19 @@ export function woodMaps(size: number) {
       const u = x / size,
         v = y / size,
         // Growth rings, bent by slow waves along the board into flames and long lines.
-        bend = noise(u * 2, v * 3, 3, 11, 2) * 1.5 + noise(u * 5, v * 9, 9, 12, 5) * 0.3,
+        bend = (noise(u * 2, v * 3, 3, 11, 2) * 1.5 + noise(u * 5, v * 9, 9, 12, 5) * 0.3) * figure,
         ring = 0.5 + 0.5 * Math.sin((v * 13 + bend * 3) * Math.PI * 2),
         line = 0.5 + 0.5 * Math.sin((v * 41 + bend * 9) * Math.PI * 2),
         fibre = noise(u * 7, v * 150, 150, 13, 7),
         pore = noise(u * 26, v * 256, 256, 14, 26),
         cloud = noise(u * 3, v * 4, 4, 15, 3),
         f =
-          (0.12 + ring ** 2 * 0.17 + line * 0.09 + fibre * 0.24 + cloud * 0.38) *
+          (0.12 +
+            ring ** 2 * 0.17 +
+            line * 0.09 +
+            fibre * 0.24 +
+            0.19 +
+            (cloud - 0.5) * 0.38 * figure) *
           (pore < 0.14 ? 0.72 : 1),
         i = y * size + x;
       height[i] = f;
@@ -68,14 +74,16 @@ function grain<G extends THREE.BufferGeometry>(
   return g;
 }
 
-/** The round frame, with the dark track the leaf rolls in. Front at z = 0. `half`: only an arch. */
+/** The round frame, with the dark track the leaf rolls in. Front at z = 0. `legs`: only an arch,
+ * standing on straight legs of that length. */
 export function roundFrame(
   inner: number,
   outer: number,
   depth: number,
   wood: THREE.Material,
-  half = false,
+  legs?: number,
 ) {
+  const half = legs !== undefined;
   const group = new THREE.Group(),
     b = 0.06,
     profile: THREE.Vector2[] = [],
@@ -94,17 +102,46 @@ export function roundFrame(
     ? new THREE.LatheGeometry(profile, 96, Math.PI / 2, Math.PI)
     : new THREE.LatheGeometry(profile, 128);
   g.rotateX(Math.PI / 2);
+  if (half) {
+    // The first and last segment of the turning become the legs.
+    const at = g.attributes.position,
+      rows = 97,
+      n = profile.length;
+    for (let i = 0; i < rows; i++) {
+      const a = THREE.MathUtils.clamp((i - 1) / (rows - 3), 0, 1) * Math.PI,
+        lift = i && i < rows - 1 ? legs : 0;
+      for (let k = 0; k < n; k++)
+        at.setXYZ(
+          i * n + k,
+          Math.cos(a) * profile[k].x,
+          Math.sin(a) * profile[k].x + lift,
+          profile[k].y,
+        );
+    }
+    g.computeVertexNormals();
+  }
   const middle = (inner + outer) / 2;
   // Six curved pieces, joined; the grain follows each of them.
   const count = g.attributes.position.count,
     uv = g.attributes.uv,
     p = g.attributes.position;
   for (let i = 0; i < count; i++) {
-    const around = uv.getX(i) * Math.PI * (half ? 1 : 2) * middle;
-    uv.setXY(i, around, Math.hypot(p.getX(i), p.getY(i)) + p.getZ(i));
+    const around = uv.getX(i) * Math.PI * 2 * middle;
+    if (half) {
+      const y = p.getY(i),
+        x = p.getX(i),
+        up = y - legs;
+      if (up <= 0.001) uv.setXY(i, y + (x > 0 ? 0 : 4.1), Math.abs(x) + p.getZ(i));
+      else
+        uv.setXY(
+          i,
+          legs + Math.atan2(up, Math.abs(x)) * middle + (x > 0 ? 0 : 4.1),
+          Math.hypot(x, up) + p.getZ(i),
+        );
+    } else uv.setXY(i, around, Math.hypot(p.getX(i), p.getY(i)) + p.getZ(i));
   }
   const ring = new THREE.Mesh(g, wood);
-  ring.receiveShadow = true;
+  ring.castShadow = ring.receiveShadow = true;
   group.add(ring);
   if (half) return group;
   const dark = new THREE.MeshStandardMaterial({ color: 0x120c09, roughness: 0.8 });

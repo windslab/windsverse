@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { edisonBulb, puzzleDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
+import { wavePanel, yard } from './yard';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and an empty room behind every doorway.
@@ -16,8 +17,8 @@ const HALF = 3.4,
   LAST = ROOMS.length - 1,
   END = FIRST + STEP * LAST + 2.2,
   DOOR = { w: 2.4, h: 2.72 },
-  // The planetarium's doorway is half a circle.
-  ARCH = { w: 4.7, h: 2.35, r: 2.35 },
+  // The planetarium's doorway is half a circle on short legs.
+  ARCH = { w: 4.3, h: 2.95, r: 2.15 },
   // The round front door: its opening, its frame and the leaf that rolls into the wall.
   GATE = { y: 2.02, open: 1.95, frame: 2.17, leaf: 2.02 },
   TOP = GATE.y + GATE.frame,
@@ -25,7 +26,7 @@ const HALF = 3.4,
   CROWN = 0.24,
   BASE = 0.2,
   // The bulb over the logo.
-  BULB = { y: TOP + 0.98, z: 1.3, cord: 9 },
+  BULB = { y: TOP + 1.02, z: 1.3, cord: 9 },
   EXIT = -1,
   EYE = 1.62,
   DEPTH = 3.1;
@@ -34,6 +35,8 @@ export type GalleryEvents = {
   onPick: (target: number | 'door') => void;
   /** The guest has walked out: the street and the closed door are in view again. */
   onOut: () => void;
+  /** The guest has walked in and stands in the hall. */
+  onArrived: () => void;
   onStop: (stop: number) => void;
 };
 export type GalleryApi = ReturnType<typeof createGallery>;
@@ -59,7 +62,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   renderer.setPixelRatio(ratio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = !coarse;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0c0b);
@@ -249,6 +252,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     0,
     0.42,
   );
+  // Long boards want a calm grain, or its pattern would show how often it repeats.
+  const plank = wood.clone();
+  Object.assign(plank, woodMaps(coarse ? 256 : 512, 0.22));
+  front.add(shine(wavePanel({ y: GATE.y, r: GATE.frame }, 15, plank), 0.2).translateZ(0.42));
+  const outside = yard(0.44, coarse);
+  front.add(outside.group);
+  // The hall's floor never mirrors the yard, so it is spared from drawing all that grass again.
+  outside.group.traverse((o) => o.layers.set(1));
+  camera.layers.enable(1);
   const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
   ring.position.set(0, GATE.y, 0.52);
   front.add(ring);
@@ -261,11 +273,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     new THREE.PlaneGeometry(6.6, 6),
     beam(spill, 0xffdcab, 0.16),
     0,
-    0.012,
+    0.06,
     3.02,
   );
   sill.rotation.x = -Math.PI / 2;
 
+  /** The logo's shadow, thrown by the bulb wherever it hangs at the moment. */
+  let logoShadow: THREE.Mesh | null = null;
   // The logo as black metal letters just off the wall, with the soft shadow they throw.
   new THREE.TextureLoader().load('/windsverse-logo.webp', (map) => {
     const image = map.image as HTMLImageElement,
@@ -294,6 +308,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         0.426,
       );
     shadow.renderOrder = 1;
+    logoShadow = shadow;
     mesh(front, new THREE.PlaneGeometry(w, h), flat(map, 0.97), 0, TOP + 0.49, 0.46).renderOrder =
       2;
   });
@@ -304,15 +319,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   bulb.group.position.y = -BULB.cord;
   hang.add(shine(bulb.group, 0.7));
   front.add(hang);
-  const street = new THREE.PointLight(0xffc88c, 0, 20, 1.15);
+  const street = new THREE.PointLight(0xffbf7d, 0, 22, 1.5);
   // A little in front of the bulb, so the wall behind it does not burn out.
-  street.position.z = 1;
+  street.position.z = 0.9;
+  street.castShadow = true;
+  street.shadow.mapSize.setScalar(coarse ? 512 : 1024);
+  street.shadow.camera.near = 0.3;
+  street.shadow.camera.far = 14;
+  street.shadow.bias = -0.004;
+  street.shadow.normalBias = 0.02;
+  street.shadow.radius = 4;
   bulb.group.add(street);
-  bulb.group.scale.setScalar(1.3);
+  bulb.group.scale.setScalar(0.92);
   const halo = mesh(
     front,
     new THREE.PlaneGeometry(9, 7),
-    beam(radial, 0xffc27e, 0.12),
+    beam(radial, 0xffc27e, 0.07),
     0,
     BULB.y - 0.3,
     0.43,
@@ -342,7 +364,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     g.add(
       shine(
         dark
-          ? roundFrame(ARCH.r - 0.05, ARCH.r + 0.15, 0.45, wood, true).translateZ(0.055)
+          ? roundFrame(ARCH.r - 0.05, ARCH.r + 0.15, 0.45, wood, ARCH.h - ARCH.r).translateZ(0.055)
           : doorFrame(DOOR.w, DOOR.h, 0.34, wood),
         0.25,
       ),
@@ -409,7 +431,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   });
   const hall = new THREE.PointLight(0xfff0dd, 9, 14, 1.4);
   scene.add(hall);
-  scene.add(new THREE.HemisphereLight(0xe8eefc, 0x3a332a, 0.42));
+  const sky = new THREE.HemisphereLight(0xe8eefc, 0x3a332a, 0.42);
+  scene.add(sky);
 
   // Polished dark floor: a real reflection, softened and fading with distance.
   const mirror = new Reflector(new THREE.PlaneGeometry(70, END + 40), {
@@ -490,6 +513,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     portrait = false,
     time = 0,
     arrival = 1,
+    plain = false,
     // Lights of the hall, and the walk out through the round door (0 to 1, or null).
     lit = 0,
     going: number | null = null;
@@ -509,8 +533,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     const { side, z } = place[i];
     if (!side) {
-      at.set(0, EYE, z + (portrait ? 8 : 6));
-      look.set(0, 2.2, z);
+      at.set(0, EYE, z + (portrait ? 9 : 7));
+      look.set(0, portrait ? 2.3 : 2.45, z);
     } else {
       at.set(-side * 2.5, EYE, z + 1.7);
       look.set(side * HALF, portrait ? 2.2 : 2.25, z - 0.1);
@@ -528,7 +552,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         2 /
         (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
       want.at.set(0, 1.55, Math.max(portrait ? 9.5 : 9.2, need));
-      want.look.set(0, portrait ? 2.6 : 2.98, 0);
+      want.look.set(0, portrait ? 2.5 : 2.86, 0);
       if (!portrait) want.shift.y = 0.05;
     } else if (inside !== null) {
       const { side, z } = place[inside],
@@ -555,7 +579,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       new THREE.Vector3(0, 1.62, -2.3),
       new THREE.Vector3(),
     ]);
-  const out = new THREE.Vector3(),
+  const flame = new THREE.Vector3(),
+    out = new THREE.Vector3(),
     street0 = new THREE.Vector3(0, 1.66, 1.6),
     beyond = new THREE.Vector3(0, 1.7, 9);
   const jump = () => {
@@ -694,8 +719,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           if (ratio > 1) {
             ratio = Math.max(1, ratio * 0.7);
             size();
-          } else if (mirror.visible) {
-            mirror.visible = false;
+          } else if (!plain) {
+            plain = true;
             matte.visible = true;
           }
         }
@@ -725,9 +750,29 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     sill.position.x = (light - 1) * 1.2 * (away > 0.02 ? 1 : 0);
     sill.scale.x = 0.4 + light * 0.6;
     const evening = 1 - lit * 0.85;
-    street.intensity = 9 * evening;
-    halo.material.opacity = 0.12 * evening;
-    if (!still) hang.rotation.set(Math.sin(time * 0.5) * 0.003, 0, Math.sin(time * 0.37) * 0.005);
+    // Outside, the bulb is all the light there is.
+    sky.intensity = 0.07 + 0.35 * lit;
+    street.intensity = 11.5 * evening;
+    halo.material.opacity = 0.07 * evening;
+    const beyondDoor = pose.at.z < -1 && going === null;
+    outside.group.visible = !beyondDoor;
+    street.shadow.autoUpdate = !beyondDoor;
+    if (!still) {
+      // A light wind: it swells and dies down, and the bulb swings with it.
+      const wind = 0.6 + 0.4 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1);
+      hang.rotation.z = (Math.sin(time * 1.05) * 0.026 + 0.008) * wind;
+      hang.rotation.x = Math.sin(time * 0.83 + 1.2) * 0.009 * wind;
+      outside.clock.value = time;
+    }
+    bulb.group.getWorldPosition(flame);
+    halo.position.x = flame.x;
+    if (logoShadow) {
+      // Letters 11 cm off the wall: their shadow grows and shifts away from the bulb.
+      const grow = 1 + 0.11 / Math.max(0.4, flame.z - 0.53);
+      logoShadow.scale.setScalar(grow);
+      logoShadow.position.x = flame.x + (0 - flame.x) * grow;
+      logoShadow.position.y = flame.y + (TOP + 0.49 - flame.y) * grow;
+    }
     aim();
     let seen = 1;
     if (going !== null) {
@@ -757,7 +802,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     } else if (arrival < 1) {
       // Straight through the middle of the open doors, and only then towards a room.
+      const before = arrival;
       arrival = Math.min(1, arrival + dt / 6.6);
+      if (before < 0.7 && arrival >= 0.7) events.onArrived();
       const go = THREE.MathUtils.clamp((arrival - 0.27) / 0.73, 0, 1),
         u = 0.5 - 0.5 * Math.cos(go * Math.PI);
       path.points[3].copy(want.at);
@@ -816,6 +863,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     dust.position.z = opened ? pose.at.z + 1 : 0;
     dust.position.y = Math.sin(time * 0.16) * 0.12;
     dust.rotation.y = Math.sin(time * 0.06) * 0.05;
+    // No reflection to draw while the floor is behind a shut door.
+    // (The first frames draw it once, or the door would stutter on its first turn.)
+    mirror.visible = !plain && (opened || openness > 0 || since < 0.2);
     renderer.render(scene, camera);
   };
   size();
@@ -835,12 +885,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (atOnce) {
         lit = 1;
         jump();
+        events.onArrived();
       } else if (!still) {
         arrival = 0;
         path.points[0].copy(pose.at);
         from.look.copy(pose.look);
         from.shift.copy(pose.shift);
-      }
+      } else events.onArrived();
     },
     walkTo(i: number) {
       target = stop = THREE.MathUtils.clamp(i, EXIT, LAST);
