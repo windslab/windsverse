@@ -37,7 +37,7 @@ const HALF = 3.4,
   EYE = 1.62,
   DEPTH = 3.1,
   // Where the menu book stands, to the right of the table.
-  STAND = 1.02,
+  STAND = 1.06,
   MENU = ROOMS.findIndex((room) => room.id === 'menu');
 
 export type GalleryEvents = {
@@ -481,6 +481,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   book.group.children[2].traverse((o) => o.layers.set(1));
   const grain = (wood as THREE.MeshStandardMaterial).envMapIntensity;
   menu.g.add(shine(book.group, 0.1));
+  book.brass.envMapIntensity = 0.8;
   (wood as THREE.MeshStandardMaterial).envMapIntensity = grain;
   const bookHit = mesh(
     menu.g,
@@ -724,8 +725,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           far = portrait
             ? Math.max((book.size.w * 1.07) / (tall * camera.aspect), book.size.h / (tall * 0.7))
             : Math.max(book.size.h / (tall * 0.77), (book.size.w * 2.2) / (tall * camera.aspect));
+        // A little further back while the book is shut: its cover is larger than its pages.
+        const back = 1.1 - 0.1 * book.open;
         book.place(portrait ? book.open : 0, want.look, a);
-        want.at.copy(want.look).addScaledVector(a, far);
+        want.at.copy(want.look).addScaledVector(a, far * back);
         // The sheets lie above each other: moving aside a little shows their depth.
         const idle = still ? 0 : coarse ? 1 : 0.35,
           round = (still ? 0 : drift.x * 0.17) + Math.sin(time * 0.55) * 0.06 * idle,

@@ -21,7 +21,7 @@ export const PIECES = [
   {
     id: 'bakso',
     name: 'Bakso Goreng',
-    line: 'Bakso goreng berbalut saus, ditaburi wijen dan daun bawang.',
+    line: 'Berbalut saus, dengan wijen dan daun bawang.',
     find: /^bakso goreng$/i,
   },
   {
