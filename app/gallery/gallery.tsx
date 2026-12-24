@@ -20,7 +20,7 @@ import styles from './gallery.module.css';
 
 const CafeScene = dynamic(() => import('../scene-3d'), {
   ssr: false,
-  loading: () => <p className={styles.cafeLoading}>Menyiapkan kafe 3D…</p>,
+  loading: () => <p className={styles.cafeLoading}>Memuat…</p>,
 });
 const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
 const TelescopeView = dynamic(() => import('../telescope'), { ssr: false });
@@ -40,6 +40,7 @@ export default function Gallery() {
   const [ready, setReady] = useState(false),
     [failed, setFailed] = useState(false),
     [opened, setOpened] = useState(false),
+    [arriving, setArriving] = useState(false),
     [stop, setStop] = useState(0),
     [inside, setInside] = useState<number | null>(null),
     [sheet, setSheet] = useState<Sheet>(null),
@@ -55,6 +56,7 @@ export default function Gallery() {
   const open = useCallback((at = 0, atOnce = false) => {
     setOpened(true);
     setStop(at);
+    setArriving(!atOnce);
     api.current?.open(at, atOnce);
   }, []);
   const walk = useCallback((to: number) => {
@@ -165,6 +167,13 @@ export default function Gallery() {
     } catch {}
   }, [opened, stop]);
 
+  // The hall's buttons wait until the guest has walked through the door.
+  useEffect(() => {
+    if (!arriving) return;
+    const timer = setTimeout(() => setArriving(false), 3300);
+    return () => clearTimeout(timer);
+  }, [arriving]);
+
   // Nothing is drawn behind a full-screen feature.
   const covered = cafe.open || feature === 'telescope' || feature === 'camera';
   useEffect(() => api.current?.pause(covered), [covered, ready]);
@@ -184,7 +193,7 @@ export default function Gallery() {
     return () => clearInterval(timer);
   }, []);
   // The live café is only asked for while it is being looked at.
-  const watching = cafe.open || (inside !== null && ROOMS[inside].id === 'kafe');
+  const watching = cafe.open;
   useEffect(() => {
     if (!watching) return;
     const load = async () => {
@@ -222,7 +231,6 @@ export default function Gallery() {
     history.pushState(mark(), '', '#' + id + '/buka');
     if (id === 'memoirs') setCafe({ open: true, tv: 1, explore: 0 });
     else if (id === 'windstopia') setCafe({ open: true, tv: 0, explore: 1 });
-    else if (id === 'kafe') setCafe({ open: true, tv: 0, explore: 0 });
     else setFeature(id);
   };
   /** Closes what is open; a feature opened from inside the café only returns to the café. */
@@ -272,7 +280,11 @@ export default function Gallery() {
       )}
 
       {opened && !room && !failed && (
-        <section className={styles.hall} aria-label="Lorong galeri">
+        <section
+          className={styles.hall}
+          data-arriving={arriving || undefined}
+          aria-label="Lorong galeri"
+        >
           <div className={styles.caption} aria-live="polite">
             <h2>{here.name}</h2>
             <p>{here.line}</p>
@@ -330,13 +342,6 @@ export default function Gallery() {
                 </li>
               ))}
             </ol>
-          )}
-          {room.id === 'kafe' && (
-            <p className={styles.live}>
-              {activity.making + activity.queued > 0
-                ? `${activity.making + activity.queued} pesanan sedang disiapkan.`
-                : 'Bar sedang santai, belum ada antrean.'}
-            </p>
           )}
           <div className={styles.actions}>
             {room.id === 'menu' ? (
@@ -399,6 +404,7 @@ export default function Gallery() {
         <div className={styles.cafe}>
           <CafeScene
             activity={activity}
+            onExploreExit={() => history.back()}
             paused={feature === 'telescope'}
             tvRequest={cafe.tv}
             exploreRequest={cafe.explore}

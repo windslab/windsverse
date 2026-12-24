@@ -1,18 +1,28 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  doorLeaf,
+  fillet,
+  leafHeight,
+  plasterMaps,
+  roomShell,
+  signMaker,
+  soft,
+  wall,
+} from './building';
 import { ROOMS } from './rooms';
 import { ON_PLINTH, piece, type Piece } from './objects';
 
 // The gallery: a facade with a double door, a long hall, and a lit room behind every doorway.
 // Rooms alternate left and right; the last one closes the hall.
 const HALF = 3.4,
-  HEIGHT = 4.6,
+  HEIGHT = 4.9,
   FIRST = 6.6,
   STEP = 5.7,
   LAST = ROOMS.length - 1,
   END = FIRST + STEP * LAST + 2.2,
-  DOOR = { w: 2.5, h: 3.05 },
+  DOOR = { w: 2.4, h: 2.72 },
   GATE = { w: 3.5, h: 4.15 },
   EYE = 1.62,
   DEPTH = 3.1;
@@ -65,14 +75,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 70);
 
-  const plaster = new THREE.MeshStandardMaterial({
-      color: 0xe9e6de,
-      roughness: 0.94,
-      side: THREE.DoubleSide,
-      dithering: true,
-    }),
+  const coat = plasterMaps(coarse ? 256 : 512),
+    plasterOf = (color: number) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        ...coat,
+        normalScale: new THREE.Vector2(0.13, 0.13),
+        roughness: 0.94,
+        side: THREE.DoubleSide,
+        dithering: true,
+      }),
+    plaster = plasterOf(0xf1ede4),
     dark = new THREE.MeshStandardMaterial({ color: 0x151614, roughness: 0.85 }),
-    black = new THREE.MeshStandardMaterial({ color: 0x141513, roughness: 0.5 }),
     brass = new THREE.MeshStandardMaterial({ color: 0xb8975a, roughness: 0.3, metalness: 0.9 });
 
   const radial = glowTexture((x, s) => {
@@ -131,18 +145,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     return m;
   };
 
-  // Walls with their doorways cut out.
-  const wall = (width: number, height: number, holes: { at: number; w: number; h: number }[]) => {
-    // The outline steps around each doorway: a hole may not touch the edge of its shape.
-    const s = new THREE.Shape().moveTo(0, 0);
-    for (const { at, w, h } of [...holes].sort((one, two) => one.at - two.at))
-      s.lineTo(at - w / 2, 0)
-        .lineTo(at - w / 2, h)
-        .lineTo(at + w / 2, h)
-        .lineTo(at + w / 2, 0);
-    s.lineTo(width, 0).lineTo(width, height).lineTo(0, height).closePath();
-    return new THREE.ShapeGeometry(s);
-  };
   const place = ROOMS.map((_, i) => ({
     side: i === LAST ? 0 : i % 2 ? 1 : -1,
     z: i === LAST ? -END : -(FIRST + STEP * i),
@@ -151,20 +153,24 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const m = mesh(
       scene,
       wall(
-        END,
+        END + 0.4,
         HEIGHT,
-        place.filter((p) => p.side === side).map((p) => ({ at: -p.z, ...DOOR })),
+        place
+          .filter((p) => p.side === side)
+          .map((p) => ({ at: side < 0 ? -p.z : END + 0.4 + p.z, ...DOOR })),
       ),
       plaster,
       side * HALF,
+      0,
+      side < 0 ? 0 : -END - 0.4,
     );
-    m.rotation.y = Math.PI / 2;
+    m.rotation.y = (-side * Math.PI) / 2;
     m.receiveShadow = true;
     // Cove light along the top of the wall.
     const wash = mesh(
       scene,
       new THREE.PlaneGeometry(END, 1.5),
-      beam(down, 0xffe6c4, 0.5),
+      beam(down, 0xffe6c4, 0.2),
       side * (HALF - 0.012),
       HEIGHT - 0.77,
       -END / 2,
@@ -178,57 +184,61 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       HEIGHT - 0.03,
       -END / 2,
     );
-    mesh(
-      scene,
-      new THREE.BoxGeometry(0.03, 0.09, END),
-      black,
-      side * (HALF + 0.004),
-      0.045,
-      -END / 2,
-    ).visible = false;
   }
-  mesh(scene, wall(HALF * 2, HEIGHT, [{ at: HALF, ...DOOR }]), plaster, -HALF, 0, -END);
+  mesh(
+    scene,
+    wall(HALF * 2 + 1, HEIGHT, [{ at: HALF + 0.5, ...DOOR }]),
+    plaster,
+    -HALF - 0.5,
+    0,
+    -END,
+  );
+  // (0, 0) of a fillet is its corner, with the walls running to -x and -z from there.
+  mesh(scene, fillet(HEIGHT), plaster, HALF, 0, -END).rotation.y = Math.PI / 2;
+  mesh(scene, fillet(HEIGHT), plaster, -HALF, 0, -END).rotation.y = Math.PI;
   const ceiling = mesh(scene, new THREE.PlaneGeometry(HALF * 2, END), dark, 0, HEIGHT, -END / 2);
   ceiling.rotation.x = Math.PI / 2;
 
   // The facade, seen from the street at night.
   const front = new THREE.Group();
   scene.add(front);
-  mesh(front, wall(30, 13, [{ at: 15, ...GATE }]), plaster, -15, 0, 0.02);
-  for (const x of [-GATE.w / 2 - 0.05, GATE.w / 2 + 0.05])
-    mesh(front, new THREE.BoxGeometry(0.1, GATE.h + 0.1, 0.42), black, x, GATE.h / 2, -0.08);
-  mesh(front, new THREE.BoxGeometry(GATE.w + 0.2, 0.1, 0.42), black, 0, GATE.h + 0.05, -0.08);
+  mesh(front, wall(30, 13, [{ at: 15, ...GATE }]), plaster, -15, 0, 0.32);
   const doors = [-1, 1].map((side) => {
     const hinge = new THREE.Group();
     hinge.position.set((side * GATE.w) / 2, 0, 0);
-    const w = GATE.w / 2 - 0.008,
-      paint = new THREE.MeshStandardMaterial({ color: 0x294a35, roughness: 0.72 });
-    mesh(hinge, new THREE.BoxGeometry(w, GATE.h - 0.02, 0.09), paint, (-side * w) / 2, GATE.h / 2);
-    const reed = new THREE.CylinderGeometry(0.052, 0.052, GATE.h - 0.34, 10, 1, true, 0, Math.PI);
-    const reeds = new THREE.InstancedMesh(reed, paint, 13),
-      m = new THREE.Matrix4();
-    for (let i = 0; i < 13; i++) {
-      m.makeRotationY(-Math.PI / 2);
-      m.setPosition(-side * (0.2 + i * 0.105), GATE.h / 2, 0.04);
-      reeds.setMatrixAt(i, m);
+    const w = GATE.w / 2 - 0.006,
+      h = GATE.h - 0.012,
+      paint = new THREE.MeshStandardMaterial({
+        color: 0x2c4f39,
+        normalMap: coat.normalMap,
+        normalScale: new THREE.Vector2(0.06, 0.06),
+        roughness: 0.62,
+      });
+    mesh(hinge, doorLeaf(w, h, side), paint, 0, 0.006);
+    // Half-round slats, each a little different in tone and depth, as painted timber is.
+    const count = 15,
+      slats = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.043, 1, 6, 12), paint, count),
+      m = new THREE.Matrix4(),
+      tone = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const from = 0.14 + i * 0.0935,
+        uneven = Math.sin(i * 12.9 + side) * 0.5 + 0.5,
+        tall = leafHeight(h, from) - 0.32;
+      m.makeScale(1, tall / 1.086, 1);
+      m.setPosition(-side * from, 0.15 + tall / 2, 0.026 + uneven * 0.004);
+      slats.setMatrixAt(i, m);
+      slats.setColorAt(i, tone.setScalar(0.86 + uneven * 0.2));
     }
-    hinge.add(reeds);
-    mesh(
-      hinge,
-      new THREE.CylinderGeometry(0.022, 0.022, 1.5, 16),
-      brass,
-      -side * (w - 0.1),
-      1.75,
-      0.16,
-    );
-    for (const y of [1.12, 2.38])
+    hinge.add(slats);
+    mesh(hinge, new THREE.CapsuleGeometry(0.02, 1.45, 8, 16), brass, -side * (w - 0.1), 1.75, 0.15);
+    for (const y of [1.14, 2.36])
       mesh(
         hinge,
-        new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8),
+        new THREE.CylinderGeometry(0.011, 0.015, 0.12, 12),
         brass,
         -side * (w - 0.1),
         y,
-        0.1,
+        0.09,
       ).rotation.x = Math.PI / 2;
     front.add(shine(hinge, 0.3));
     return hinge;
@@ -251,33 +261,47 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   );
   sill.rotation.x = -Math.PI / 2;
 
-  // Signs are drawn once the page's own typeface is there.
-  const sign = (text: string, height: number, color: string, weight = 600) => {
-    const c = document.createElement('canvas'),
-      x = c.getContext('2d')!,
-      font = `${weight} 132px 'Hanken Grotesk', sans-serif`;
-    x.font = font;
-    const w = Math.ceil(x.measureText(text).width) + 12;
-    c.width = w;
-    c.height = 180;
-    x.font = font;
-    x.fillStyle = color;
-    x.textBaseline = 'middle';
-    x.fillText(text, 6, 92);
-    const map = new THREE.CanvasTexture(c);
+  // The logo as black metal letters just off the wall, with the soft shadow they throw.
+  new THREE.TextureLoader().load('/windsverse-logo.webp', (map) => {
+    const image = map.image as HTMLImageElement,
+      w = 3.5,
+      h = (w * image.height) / image.width,
+      pad = 60,
+      c = document.createElement('canvas'),
+      x = c.getContext('2d')!;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    return new THREE.Mesh(
-      new THREE.PlaneGeometry((height * w) / 180, height),
-      new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    );
-  };
-  const title = sign('Winds Space', 0.92, '#1c1f1b', 650);
-  title.position.set(0, GATE.h + 0.78, 0.04);
-  front.add(title);
-  mesh(front, new THREE.PlaneGeometry(9, 4.6), beam(radial, 0xffe2b8, 0.12), 0, GATE.h + 0.9, 0.03);
+    c.width = image.width + pad * 2;
+    c.height = image.height + pad * 2;
+    x.shadowColor = '#000';
+    x.shadowBlur = 16;
+    x.shadowOffsetX = c.width * 2;
+    x.drawImage(image, pad - c.width * 2, pad);
+    const k = w / image.width,
+      flat = (m: THREE.Texture, opacity: number) =>
+        new THREE.MeshBasicMaterial({ map: m, transparent: true, opacity, depthWrite: false }),
+      shadow = mesh(
+        front,
+        new THREE.PlaneGeometry(c.width * k, c.height * k),
+        flat(new THREE.CanvasTexture(c), 0.5),
+        0.015,
+        GATE.h + 0.71,
+        0.326,
+      );
+    shadow.renderOrder = 1;
+    mesh(
+      front,
+      new THREE.PlaneGeometry(w, h),
+      flat(map, 0.97),
+      0,
+      GATE.h + 0.78,
+      0.36,
+    ).renderOrder = 2;
+  });
+  mesh(front, new THREE.PlaneGeometry(9, 4.6), beam(radial, 0xffe2b8, 0.12), 0, GATE.h + 0.9, 0.33);
 
   // Rooms.
+  const sign = signMaker(DOOR.h, DOOR.w, radial);
   const targets: THREE.Mesh[] = [];
   const rooms = ROOMS.map((room, i) => {
     const g = new THREE.Group(),
@@ -287,36 +311,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     scene.add(g);
     const none = new THREE.MeshBasicMaterial({ visible: false }),
       tint = room.id === 'telescope' ? 0x232834 : room.id === 'windstopia' ? 0xcfdcdf : 0xe6e2d9,
-      inside = new THREE.MeshStandardMaterial({
-        color: tint,
-        roughness: 0.95,
-        side: THREE.BackSide,
-        dithering: true,
-      });
-    const box = mesh(
-      g,
-      new THREE.BoxGeometry(5, 4, 5.6),
-      [inside, inside, inside, none, inside, inside],
-      0,
-      2,
-      -3.02,
-    );
-    box.receiveShadow = true;
-    for (const x of [-1, 1])
-      mesh(
-        g,
-        new THREE.BoxGeometry(0.06, DOOR.h + 0.06, 0.34),
-        black,
-        x * (DOOR.w / 2 + 0.03),
-        (DOOR.h + 0.06) / 2,
-        -0.12,
-      );
-    mesh(g, new THREE.BoxGeometry(DOOR.w + 0.12, 0.06, 0.34), black, 0, DOOR.h + 0.03, -0.12);
-    const name = sign(room.name, 0.5, '#1c1f1b');
-    if (name.geometry.parameters.width > 3.1)
-      name.scale.setScalar(3.1 / name.geometry.parameters.width);
-    name.position.set(0, DOOR.h + 0.55, 0.02);
-    g.add(name);
+      shellCoat = plasterOf(tint);
+    shellCoat.vertexColors = true;
+    const shell = mesh(g, roomShell(5, 5.5, 4), shellCoat, 0, 0, -0.3);
+    shell.receiveShadow = true;
+    const lid = mesh(g, new THREE.PlaneGeometry(3.8, 5), plasterOf(tint), 0, 4, -2.8);
+    lid.rotation.x = Math.PI / 2;
+    const plaque = sign(room.name);
+    g.add(shine(plaque.group, 0.9));
     const floor = mesh(
       g,
       new THREE.PlaneGeometry(4.4, 3.2),
@@ -341,14 +343,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     turn.add(shine(art.group, 0.4));
     g.add(turn);
     if (ON_PLINTH.includes(room.id)) {
-      const plinth = mesh(
-        g,
-        new THREE.BoxGeometry(1.15, 1.03, 1.15),
-        new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.85 }),
-        0,
-        0.515,
-        -DEPTH,
-      );
+      const plinth = mesh(g, soft(1.15, 1.06, 1.15, 0.045), plasterOf(0xf4f1ea), 0, 0.5, -DEPTH);
+      plinth.rotation.y = 0.03;
       plinth.castShadow = plinth.receiveShadow = true;
     }
     const hit = mesh(
@@ -364,6 +360,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     return {
       g,
       art,
+      plaque,
       turn,
       floor,
       pool,
@@ -391,7 +388,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     scene.add(l, l.target);
     return l;
   });
-  const hall = new THREE.PointLight(0xffe7c8, 7, 13, 1.5);
+  const hall = new THREE.PointLight(0xfff0dd, 9, 14, 1.4);
   scene.add(hall);
   const street = new THREE.SpotLight(0xffe4bd, 46, 18, 0.5, 1, 1.5);
   street.position.set(0, 8.6, 5.2);
@@ -412,13 +409,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         tDiffuse: { value: null },
         textureMatrix: { value: null },
       },
-      vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying float vDepth;
-        void main(){ vUv = textureMatrix * vec4(position,1.); vec4 p = modelViewMatrix * vec4(position,1.); vDepth = -p.z; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying float vDepth;
-        void main(){ vec2 uv = vUv.xy / vUv.w; vec3 c = vec3(0.); float n = 0.;
-          for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++){ vec2 o = vec2(float(i)*.0022, float(j)*.0055); float w = 1. - length(vec2(i,j))*.22; c += min(texture2D(tDiffuse, uv+o).rgb, vec3(2.5))*w; n += w; }
+      vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying float vDepth; varying vec2 vFloor;
+        void main(){ vFloor = position.xy; vUv = textureMatrix * vec4(position,1.); vec4 p = modelViewMatrix * vec4(position,1.); vDepth = -p.z; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying float vDepth; varying vec2 vFloor;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+        float cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+        void main(){
+          // Polished concrete: cloudy, worn duller in places, and never perfectly level.
+          float worn = cloud(vFloor*.55)*.55 + cloud(vFloor*1.9+7.)*.3 + cloud(vFloor*6.3)*.15;
+          vec2 uv = vUv.xy / vUv.w + (vec2(cloud(vFloor*2.3), cloud(vFloor*2.3+31.))-.5)*.006; vec3 c = vec3(0.); float n = 0.;
+          for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++){ vec2 o = vec2(float(i)*.0022, float(j)*.0055)*(.55+worn*1.5); float w = 1. - length(vec2(i,j))*.22; c += min(texture2D(tDiffuse, uv+o).rgb, vec3(2.5))*w; n += w; }
           float fade = smoothstep(36., 7., vDepth);
-          gl_FragColor = vec4(color*fade + (c/n)*.3*(.35+.65*fade), 1.);
+          gl_FragColor = vec4(color*fade*(.6+worn*.95) + (c/n)*(.4-worn*.24)*(.35+.65*fade), 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -471,7 +473,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     hovered: number | 'door' | null = null,
     paused = false,
     portrait = false,
-    time = 0;
+    time = 0,
+    arrival = 1;
   const pointer = new THREE.Vector2(),
     drift = new THREE.Vector2();
   const pose: Pose = {
@@ -483,11 +486,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const standAt = (i: number, at: THREE.Vector3, look: THREE.Vector3) => {
     const { side, z } = place[i];
     if (!side) {
-      at.set(0, EYE, z + (portrait ? 9 : 7));
-      look.set(0, 1.85, z);
+      at.set(0, EYE, z + (portrait ? 8 : 6));
+      look.set(0, 2.2, z);
     } else {
       at.set(-side * 2.5, EYE, z + 1.7);
-      look.set(side * HALF, portrait ? 2 : 1.95, z - 0.1);
+      look.set(side * HALF, portrait ? 2.2 : 2.25, z - 0.1);
     }
   };
   const a = new THREE.Vector3(),
@@ -521,6 +524,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       want.shift.y = portrait ? 0.07 : 0.09;
     }
   };
+  const from = { look: new THREE.Vector3(), shift: new THREE.Vector2() },
+    ahead = new THREE.Vector3(0, 1.75, -11),
+    path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(),
+      new THREE.Vector3(0, 1.58, 3),
+      new THREE.Vector3(0, 1.62, -2.3),
+      new THREE.Vector3(),
+    ]);
   const jump = () => {
     walk = target;
     aim();
@@ -533,7 +544,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const w = canvas.clientWidth || innerWidth,
       h = canvas.clientHeight || innerHeight;
     portrait = w / h < 0.85;
-    camera.fov = portrait ? 58 : 48;
+    camera.fov = portrait ? 58 : 50;
     camera.aspect = w / h;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
@@ -681,15 +692,27 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     street.intensity = 46 * (1 - openness * 0.7);
 
     aim();
-    // The doors move first, then the guest starts walking.
-    const rush = !opened ? 3 : openness < 1 ? 0.15 + openness * 2.2 : 3.2;
-    pose.at.lerp(want.at, ease(rush));
-    pose.look.lerp(want.look, ease(rush));
-    pose.shift.lerp(want.shift, ease(rush));
+    if (arrival < 1) {
+      // Straight through the middle of the open doors, and only then towards a room.
+      arrival = Math.min(1, arrival + dt / 5.6);
+      const go = THREE.MathUtils.clamp((arrival - 0.2) / 0.8, 0, 1),
+        u = 0.5 - 0.5 * Math.cos(go * Math.PI);
+      path.points[3].copy(want.at);
+      path.getPoint(u, pose.at);
+      pose.look
+        .copy(from.look)
+        .lerp(ahead, THREE.MathUtils.smootherstep(u, 0.05, 0.6))
+        .lerp(want.look, THREE.MathUtils.smootherstep(u, 0.5, 1));
+      pose.shift.lerpVectors(from.shift, want.shift, u);
+    } else {
+      pose.at.lerp(want.at, ease(3.2));
+      pose.look.lerp(want.look, ease(3.2));
+      pose.shift.lerp(want.shift, ease(3.2));
+    }
     drift.lerp(pointer, ease(2.5));
     const sway = still ? 0 : 1;
     camera.position.set(
-      pose.at.x + drift.x * 0.14 * sway,
+      pose.at.x + drift.x * 0.14 * sway * Math.max(0.2, arrival),
       pose.at.y + drift.y * 0.07 * sway + Math.sin(time * 0.7) * 0.008 * sway,
       pose.at.z,
     );
@@ -709,6 +732,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (!near) return;
       room.warmth += ((hovered === i || inside === i ? 1 : 0) - room.warmth) * ease(5);
       room.floor.material.opacity = 0.2 + room.warmth * 0.22;
+      room.plaque.light.opacity = 0.8 + room.warmth * 0.15;
       room.pool.material.opacity = 0.3 + room.warmth * 0.12;
       if (!still) {
         room.spin *= grab && inside === i ? 1 : 1 - Math.min(1, dt * 0.35);
@@ -728,7 +752,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     });
     hall.position.set(0, 3.5, pose.at.z - 2.4);
-    hall.intensity = 7 * Math.max(0.25, openness);
+    hall.intensity = (9 + 10 * (1 - arrival)) * Math.max(0.25, openness);
     dust.position.z = opened ? pose.at.z + 1 : 0;
     dust.position.y = Math.sin(time * 0.16) * 0.12;
     dust.rotation.y = Math.sin(time * 0.06) * 0.05;
@@ -750,6 +774,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (atOnce) {
         openness = 1;
         jump();
+      } else if (!still) {
+        arrival = 0;
+        path.points[0].copy(pose.at);
+        from.look.copy(pose.look);
+        from.shift.copy(pose.shift);
       }
     },
     walkTo(i: number) {
@@ -778,7 +807,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
         for (const one of [m.material].flat()) {
-          (one as THREE.MeshBasicMaterial | undefined)?.map?.dispose();
+          (one as THREE.MeshStandardMaterial | undefined)?.map?.dispose();
+          (one as THREE.MeshStandardMaterial | undefined)?.normalMap?.dispose();
           one?.dispose();
         }
       });

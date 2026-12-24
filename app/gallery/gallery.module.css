@@ -193,6 +193,16 @@
 .hall button {
   pointer-events: auto;
 }
+.hall {
+  transition: opacity 0.9s;
+}
+.hall[data-arriving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.hall[data-arriving] button {
+  pointer-events: none;
+}
 .door {
   gap: 16px;
 }

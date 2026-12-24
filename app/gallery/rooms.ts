@@ -7,8 +7,7 @@ export type RoomId =
   | 'radio'
   | 'windstopia'
   | 'member'
-  | 'telescope'
-  | 'kafe';
+  | 'telescope';
 export type Room = { id: RoomId; name: string; line: string; text: string; action: string };
 
 export const ROOMS: Room[] = [
@@ -67,12 +66,5 @@ export const ROOMS: Room[] = [
     line: 'Intip langit malam lewat teleskop',
     text: 'Arahkan teleskop ke bulan, planet, dan bintang di atas Pangkep.',
     action: 'Lihat langit',
-  },
-  {
-    id: 'kafe',
-    name: 'Kafe 3D',
-    line: 'Suasana kafe saat ini',
-    text: 'Masuk ke Winds Space versi 3D dan lihat suasananya sekarang.',
-    action: 'Masuk ke kafe',
   },
 ];

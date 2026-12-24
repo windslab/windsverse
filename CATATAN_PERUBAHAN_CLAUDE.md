@@ -1432,11 +1432,13 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 79. Halaman depan baru: galeri dengan pintu dan ruangan (24 Des 2026)
 
-- `/` kini galeri 3D: pintu ganda, lorong, dan sembilan ruangan (Menu, Library, Memoirs, Story of
-  Winds, Noisegasm, Windstopia, Kartu Member, Windstronout, Kafe 3D). Tiap ruangan membuka fiturnya.
-- Kode di `app/gallery/`: `rooms.ts` (nama dan teks), `objects.ts` (benda pajangan), `scene.ts`
-  (bangunan, cahaya, kamera), `gallery.tsx` (tombol dan isi). Semua benda dibuat dari bentuk
+- `/` kini galeri 3D: pintu ganda, lorong, dan delapan ruangan (Menu, Library, Memoirs, Story of
+  Winds, Noisegasm, Windstopia, Kartu Member, Windstronout). Tiap ruangan membuka fiturnya.
+- Kode di `app/gallery/`: `rooms.ts` (nama dan teks), `objects.ts` (benda pajangan),
+  `building.ts` (dinding plester bersudut lembut, daun pintu, plakat), `scene.ts` (cahaya, kamera), `gallery.tsx` (tombol dan isi). Semua benda dibuat dari bentuk
   sederhana, tanpa file model. Kafe 3D dan fitur lain baru dimuat saat dibuka.
+- Plakat ruangan: pelat aluminium berlubang huruf dengan lampu di atasnya; nama di dinding adalah
+  bayangannya, digambar sekali ke tekstur di `signMaker`. Logo pintu: `public/windsverse-logo.webp`.
 - Tombol dan teks adalah HTML biasa di atas gambar 3D. Tanpa WebGL, daftar ruangan yang tampil.
 - Alamat mengikuti ruangan (`/#library`), sehingga tombol Kembali di HP keluar selangkah demi
   selangkah dan ruangan bisa dibagikan sebagai link. Kunjungan ulang dalam tab yang sama melewati pintu.

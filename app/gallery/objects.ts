@@ -492,52 +492,6 @@ function planet(): Piece {
   };
 }
 
-function table(): Piece {
-  const g = new THREE.Group(),
-    wood = mat(0x8a5f3c, 0.55),
-    black = mat(BLACK, 0.5);
-  add(g, new THREE.CylinderGeometry(0.52, 0.52, 0.045, 48), wood, 0, -0.66);
-  add(g, new THREE.CylinderGeometry(0.03, 0.03, 0.72, 16), black, 0, -1.04);
-  add(g, new THREE.CylinderGeometry(0.27, 0.29, 0.03, 32), black, 0, -1.4);
-  for (const side of [-1, 1]) {
-    const chair = new THREE.Group();
-    add(chair, new THREE.BoxGeometry(0.42, 0.04, 0.42), wood, 0, -0.96);
-    add(chair, new THREE.BoxGeometry(0.03, 0.26, 0.4), wood, side * 0.2, -0.52);
-    for (const x of [-0.18, 0.18])
-      for (const z of [-0.18, 0.18])
-        add(
-          chair,
-          new THREE.CylinderGeometry(0.013, 0.013, x * side > 0 ? 0.92 : 0.46, 8),
-          black,
-          x,
-          x * side > 0 ? -0.95 : -1.18,
-          z,
-        );
-    chair.position.x = side * 0.88;
-    g.add(chair);
-  }
-  const small = cup();
-  small.group.scale.setScalar(0.3);
-  small.group.position.set(0.14, -0.515, 0.1);
-  g.add(small.group);
-  add(g, new THREE.CylinderGeometry(0.008, 0.008, 1.5, 6), black, 0, 1.25);
-  add(
-    g,
-    new THREE.ConeGeometry(0.3, 0.24, 40, 1, true),
-    mat(0x2f4a37, 0.5, 0.1, { side: THREE.DoubleSide }),
-    0,
-    0.42,
-  );
-  add(
-    g,
-    new THREE.SphereGeometry(0.075, 20, 14),
-    mat(0xfff0cf, 0.5, 0, { emissive: 0xffd591, emissiveIntensity: 3 }),
-    0,
-    0.36,
-  );
-  return { group: g, tick: small.tick };
-}
-
 /** Which pieces stand on a plinth; the others hang or reach the floor by themselves. */
 export const ON_PLINTH: RoomId[] = ['menu', 'library', 'radio'];
 export function piece(id: RoomId): Piece {
@@ -550,6 +504,5 @@ export function piece(id: RoomId): Piece {
     windstopia: island,
     member: cards,
     telescope: planet,
-    kafe: table,
   }[id]();
 }

@@ -576,7 +576,7 @@ export const CHAPTERS: Chapter[] = [
       {
         ul: [
           'Halaman depan berupa galeri: tekan **Buka pintu**, lalu geser atau pakai panah untuk pindah ruangan. Setiap ruangan membuka satu fitur.',
-          '**Kafe 3D** ada di ruangan terakhir. Seret untuk memutar, dan cubit untuk memperbesar.',
+          'Kafe 3D terbuka dari ruangan **Memoirs**. Seret untuk memutar, dan cubit untuk memperbesar.',
           '**Aktifkan suara** menyalakan suasana kafe.',
           'Tombol **Live** mengganti tampilan siang dan malam.',
           '**Semua ruangan** di bawah layar menampilkan daftar semua fitur.',
