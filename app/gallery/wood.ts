@@ -4,9 +4,8 @@ import { RADIUS, noise, soft } from './building';
 
 // Everything of timber: the round front door that rolls aside, the door frames and the ceiling.
 
-/** Walnut with its grain running along u; one repeat is 2.6 m long and 1.1 m wide.
- * `figure`: how much the grain wanders, 1 for flames and close to 0 for straight lines. */
-export function woodMaps(size: number, figure = 1) {
+/** Walnut with its grain running along u; one repeat is 2.6 m long and 1.1 m wide. */
+export function woodMaps(size: number) {
   const make = () => {
       const c = document.createElement('canvas');
       c.width = c.height = size;
@@ -24,19 +23,14 @@ export function woodMaps(size: number, figure = 1) {
       const u = x / size,
         v = y / size,
         // Growth rings, bent by slow waves along the board into flames and long lines.
-        bend = (noise(u * 2, v * 3, 3, 11, 2) * 1.5 + noise(u * 5, v * 9, 9, 12, 5) * 0.3) * figure,
+        bend = noise(u * 2, v * 3, 3, 11, 2) * 1.5 + noise(u * 5, v * 9, 9, 12, 5) * 0.3,
         ring = 0.5 + 0.5 * Math.sin((v * 13 + bend * 3) * Math.PI * 2),
         line = 0.5 + 0.5 * Math.sin((v * 41 + bend * 9) * Math.PI * 2),
         fibre = noise(u * 7, v * 150, 150, 13, 7),
         pore = noise(u * 26, v * 256, 256, 14, 26),
         cloud = noise(u * 3, v * 4, 4, 15, 3),
         f =
-          (0.12 +
-            ring ** 2 * 0.17 +
-            line * 0.09 +
-            fibre * 0.24 +
-            0.19 +
-            (cloud - 0.5) * 0.38 * figure) *
+          (0.12 + ring ** 2 * 0.17 + line * 0.09 + fibre * 0.24 + cloud * 0.38) *
           (pore < 0.14 ? 0.72 : 1),
         i = y * size + x;
       height[i] = f;
@@ -131,13 +125,10 @@ export function roundFrame(
       const y = p.getY(i),
         x = p.getX(i),
         up = y - legs;
-      if (up <= 0.001) uv.setXY(i, y + (x > 0 ? 0 : 4.1), Math.abs(x) + p.getZ(i));
-      else
-        uv.setXY(
-          i,
-          legs + Math.atan2(up, Math.abs(x)) * middle + (x > 0 ? 0 : 4.1),
-          Math.hypot(x, up) + p.getZ(i),
-        );
+      // One long grain, up one leg, round the arch and down the other.
+      if (up <= 0.001)
+        uv.setXY(i, x > 0 ? y : legs * 2 + Math.PI * middle - y, Math.abs(x) + p.getZ(i));
+      else uv.setXY(i, legs + Math.atan2(up, x) * middle, Math.hypot(x, up) + p.getZ(i));
     } else uv.setXY(i, around, Math.hypot(p.getX(i), p.getY(i)) + p.getZ(i));
   }
   const ring = new THREE.Mesh(g, wood);

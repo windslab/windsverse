@@ -185,12 +185,27 @@ export function roomShell(width: number, depth: number, height: number) {
   return g;
 }
 
-/** Fills the hard inner corner between two walls with a hollow curve. Corner at the origin. */
-export function fillet(height: number, r = 0.4) {
-  const g = new THREE.CylinderGeometry(r, r, height, 14, 1, true, 0, Math.PI / 2);
+/**
+ * Fills the hard inner corner between two walls with a hollow curve. Corner at the origin.
+ * `from` and `to`: where the walls' own plaster picture stands at either end, so it runs on.
+ * `sideFirst`: whether `from` is the hall's side wall rather than its end wall.
+ */
+export function fillet(height: number, r: number, from: number, to: number, sideFirst: boolean) {
+  const g = new THREE.CylinderGeometry(r, r, height, 28, 1, true, 0, Math.PI / 2);
   g.translate(-r, height / 2, -r);
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r * 1.57, uv.getY(i) * height);
+  const uv = g.attributes.uv,
+    color = new Float32Array(uv.count * 3);
+  for (let i = 0; i < uv.count; i++) {
+    // Lit from down the hall, a curve would flare up between the two walls. Its own shade makes
+    // the light pass evenly from the dimmer side wall to the brighter end wall.
+    const t = sideFirst ? uv.getX(i) : 1 - uv.getX(i),
+      a = (t * Math.PI) / 2,
+      lit = 0.2 + 0.44 * Math.cos(a) + 0.9 * Math.sin(a),
+      even = 0.64 + 0.46 * THREE.MathUtils.smoothstep(t, 0, 1);
+    color.fill(even / lit, i * 3, i * 3 + 3);
+    uv.setXY(i, from + (to - from) * uv.getX(i), uv.getY(i) * height);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   return g;
 }
 
@@ -272,7 +287,7 @@ function lampPool(lampY: number) {
 
 export type Sign = { group: THREE.Group; light: THREE.MeshBasicMaterial };
 /**
- * Signs over the doorways. A brushed aluminium plate with the name cut out of it stands off the
+ * Signs over the doorways. A matt black aluminium plate with the name cut out of it stands off the
  * wall; a lamp above shines down through it, and what one reads on the wall is its shadow.
  */
 export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Texture, round = RADIUS) {
@@ -289,14 +304,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     bx.fillStyle = `rgba(${s},${s},${s + 2},.28)`;
     bx.fillRect((i * 97) % 256, (i * 31) % 128, 40 + ((i * 13) % 150), 1);
   }
-  const grain = new THREE.CanvasTexture(brushed);
-  grain.colorSpace = THREE.SRGBColorSpace;
-  const alu = new THREE.MeshStandardMaterial({
-      color: 0xe2e4e4,
-      map: grain,
-      roughness: 0.36,
-      metalness: 0.92,
-    }),
+  const alu = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.82, metalness: 0.15 }),
     bulb = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
 
   return (text: string): Sign => {
@@ -330,9 +338,10 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     cut.anisotropy = 8;
     const sheet = new THREE.MeshStandardMaterial({
       map: cut,
+      color: 0x1c1c1c,
       alphaTest: 0.5,
-      roughness: 0.36,
-      metalness: 0.9,
+      roughness: 0.82,
+      metalness: 0.15,
       side: THREE.DoubleSide,
     });
     const plate = new THREE.Group();

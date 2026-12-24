@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 
-// The round front door is a puzzle: a disc and three rings, one in the other, with a sign
-// (W and V, interlaced) carved faintly across all of them. Closed, the parts line up; as the door unlocks each
-// part turns its own way and the letter falls apart.
+// The round front door, one solid wheel of planks with a sign (W and V, interlaced) carved faintly
+// across all of it, and the bulb that lights it.
 
 const THICK = 0.13;
 
-const SYMBOL = { width: 1200, height: 1200, middle: 610 };
+const SYMBOL = { width: 1200, height: 1200, middle: 571 };
 /** The sign on the door: a W and a V woven into each other, with a scroll at every end. */
 function symbol() {
   const make = () => {
@@ -214,7 +213,7 @@ function carvedMaps(r: number, wood: HTMLCanvasElement, size: number) {
     }
   });
 
-  x.setTransform(px * 0.00262, 0, 0, px * 0.00262, size / 2, size / 2);
+  x.setTransform(px * 0.003, 0, 0, px * 0.003, size / 2, size / 2);
   x.translate(-611, -SYMBOL.middle);
   x.drawImage(symbol(), 0, 0);
 
@@ -274,8 +273,8 @@ function carvedMaps(r: number, wood: HTMLCanvasElement, size: number) {
   return { map, normalMap };
 }
 
-/** Its centre is the origin. `turn` runs from 0, the sign whole, to 1, all parts turned away. */
-export function puzzleDoor(r: number, wood: THREE.MeshStandardMaterial, size: number) {
+/** The wheel. Its centre is the origin. */
+export function wheelDoor(r: number, wood: THREE.MeshStandardMaterial, size: number) {
   const group = new THREE.Group(),
     face = new THREE.MeshStandardMaterial({
       ...carvedMaps(r, wood.map!.image as HTMLCanvasElement, size),
@@ -283,56 +282,30 @@ export function puzzleDoor(r: number, wood: THREE.MeshStandardMaterial, size: nu
       side: THREE.DoubleSide,
       dithering: true,
     }),
-    edges = [0, 0.56, 1.03, 1.5, r],
-    turns = [2.5, -1.45, 0.85, 0],
-    slides = [0.045, -0.03, 0.02, 0],
-    b = 0.008,
+    b = 0.014,
     deep = THICK / 2;
-  const parts = turns.map((_, i) => {
-    const inner = edges[i] + (i ? 0.002 : 0),
-      outer = edges[i + 1] - 0.002,
-      part = new THREE.Group();
-    for (const side of [1, -1]) {
-      const line = [
-        [outer, 0],
-        [outer, deep - b],
-        [outer - b * 0.3, deep - b * 0.3],
-        [outer - b, deep],
-        [outer - b * 1.4, deep],
-        ...(i
-          ? [
-              [inner + b * 1.4, deep],
-              [inner + b, deep],
-              [inner + b * 0.3, deep - b * 0.3],
-              [inner, deep - b],
-              [inner, 0],
-            ]
-          : [[0, deep]]),
-      ].map(([at, up]) => new THREE.Vector2(at, up * side));
-      if (side < 0) line.reverse();
-      const g = new THREE.LatheGeometry(line, 128);
-      // Lathes turn around y; the door's axis is z. The sign reads the right way from both sides.
-      g.rotateX(Math.PI / 2);
-      const p = g.attributes.position,
-        uv = g.attributes.uv;
-      for (let k = 0; k < p.count; k++)
-        uv.setXY(k, 0.5 + (side * p.getX(k)) / (r * 2), 0.5 + p.getY(k) / (r * 2));
-      const half = new THREE.Mesh(g, face);
-      half.castShadow = half.receiveShadow = true;
-      part.add(half);
-    }
-    group.add(part);
-    return part;
-  });
-  return {
-    group,
-    turn(t: number) {
-      parts.forEach((part, i) => {
-        part.rotation.z = turns[i] * t;
-        part.position.z = slides[i] * Math.min(1, t * 3);
-      });
-    },
-  };
+  for (const side of [1, -1]) {
+    const line = [
+      [r, 0],
+      [r, deep - b],
+      [r - b * 0.3, deep - b * 0.3],
+      [r - b, deep],
+      [r - b * 1.4, deep],
+      [0, deep],
+    ].map(([at, up]) => new THREE.Vector2(at, up * side));
+    if (side < 0) line.reverse();
+    const g = new THREE.LatheGeometry(line, 128);
+    // Lathes turn around y; the door's axis is z. The sign reads the right way from both sides.
+    g.rotateX(Math.PI / 2);
+    const p = g.attributes.position,
+      uv = g.attributes.uv;
+    for (let k = 0; k < p.count; k++)
+      uv.setXY(k, 0.5 + (side * p.getX(k)) / (r * 2), 0.5 + p.getY(k) / (r * 2));
+    const half = new THREE.Mesh(g, face);
+    half.castShadow = half.receiveShadow = true;
+    group.add(half);
+  }
+  return group;
 }
 
 /** An old filament bulb on a long cord. The cord hangs from y = `long`, the bulb's heart is at 0. */
@@ -405,8 +378,8 @@ export function edisonBulb(long: number, glow: THREE.Texture) {
     new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 1.7, 0.4) }),
   );
   const halos = [
-    [0.6, 0.45, 0xffb560],
-    [2.2, 0.16, 0xffa650],
+    [0.6, 0.45, 0xff9440],
+    [2.2, 0.16, 0xff8a35],
   ].map(([size, opacity, color]) => {
     const s = new THREE.Sprite(
       new THREE.SpriteMaterial({

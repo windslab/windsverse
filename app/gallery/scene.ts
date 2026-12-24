@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
-import { edisonBulb, puzzleDoor } from './front-door';
+import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
-import { wavePanel, yard } from './yard';
+import { yard } from './yard';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and an empty room behind every doorway.
@@ -22,6 +22,8 @@ const HALF = 3.4,
   // The round front door: its opening, its frame and the leaf that rolls into the wall.
   GATE = { y: 2.02, open: 1.95, frame: 2.17, leaf: 2.02 },
   TOP = GATE.y + GATE.frame,
+  // How widely the far corners of the hall are rounded.
+  CORNER = 1,
   // Plain planks along the top and the foot of the walls.
   CROWN = 0.24,
   BASE = 0.2,
@@ -88,7 +90,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       new THREE.MeshStandardMaterial({
         color,
         ...coat,
-        normalScale: new THREE.Vector2(0.13, 0.13),
+        normalScale: new THREE.Vector2(0.07, 0.07),
         roughness: 0.94,
         side: THREE.DoubleSide,
         dithering: true,
@@ -106,14 +108,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     g.addColorStop(0, 'rgba(255,255,255,1)');
     g.addColorStop(0.35, 'rgba(255,255,255,.45)');
     g.addColorStop(0.7, 'rgba(255,255,255,.1)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = g;
-    x.fillRect(0, 0, s, s);
-  });
-  const down = glowTexture((x, s) => {
-    const g = x.createLinearGradient(0, 0, 0, s);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.3, 'rgba(255,255,255,.42)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g;
     x.fillRect(0, 0, s, s);
@@ -178,16 +172,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     m.rotation.y = (-side * Math.PI) / 2;
     m.receiveShadow = true;
-    // Cove light along the top of the wall.
-    const wash = mesh(
-      scene,
-      new THREE.PlaneGeometry(END, 1.5),
-      beam(down, 0xffe6c4, 0.2),
-      side * (HALF - 0.012),
-      HEIGHT - CROWN - 0.75,
-      -END / 2,
-    );
-    wash.rotation.y = (-side * Math.PI) / 2;
   }
   mesh(
     scene,
@@ -198,17 +182,40 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     -END,
   );
   // (0, 0) of a fillet is its corner, with the walls running to -x and -z from there.
-  mesh(scene, fillet(HEIGHT), plaster, HALF, 0, -END).rotation.y = Math.PI / 2;
-  mesh(scene, fillet(HEIGHT), plaster, -HALF, 0, -END).rotation.y = Math.PI;
+  const bend = plaster.clone();
+  bend.vertexColors = true;
+  // The plaster's picture repeats every 3.4 m; the curve takes up what is missing in between.
+  const between = (a: number, b: number) => {
+      const gap = (((b - a) % 3.4) + 3.4) % 3.4;
+      return gap < 0.6 ? gap + 3.4 : gap;
+    },
+    right = HALF * 2 + 0.5 - CORNER,
+    left = 0.5 + CORNER;
+  mesh(
+    scene,
+    fillet(HEIGHT, CORNER, right + between(right, CORNER + 0.4), right, true),
+    bend,
+    HALF,
+    0,
+    -END,
+  ).rotation.y = Math.PI / 2;
+  mesh(
+    scene,
+    fillet(HEIGHT, CORNER, left, left - between(END - CORNER, left), false),
+    bend,
+    -HALF,
+    0,
+    -END,
+  ).rotation.y = Math.PI;
   const roof = ceiling(HALF * 2, END, STEP / 2, wood);
   roof.position.y = HEIGHT;
   scene.add(shine(roof, 0.12));
   {
     const at = (x: number, z: number) => new THREE.Vector2(x, z),
-      r = 0.4,
+      r = CORNER,
       arc = (side: number) =>
-        Array.from({ length: 9 }, (_, i) => {
-          const t = (Math.PI * (side < 0 ? 2 : 3)) / 2 + (i / 8) * (Math.PI / 2);
+        Array.from({ length: 21 }, (_, i) => {
+          const t = (Math.PI * (side < 0 ? 2 : 3)) / 2 + (i / 20) * (Math.PI / 2);
           return at(side * (HALF - r) + Math.cos(t) * r, -END + r + Math.sin(t) * r);
         }),
       gap = DOOR.w / 2 + 0.13,
@@ -252,11 +259,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     0,
     0.42,
   );
-  // Long boards want a calm grain, or its pattern would show how often it repeats.
-  const plank = wood.clone();
-  Object.assign(plank, woodMaps(coarse ? 256 : 512, 0.22));
-  front.add(shine(wavePanel({ y: GATE.y, r: GATE.frame }, 15, plank), 0.2).translateZ(0.42));
-  const outside = yard(0.44, coarse);
+  const outside = yard(0.44, { y: GATE.y, r: GATE.frame }, radial, coarse);
   front.add(outside.group);
   // The hall's floor never mirrors the yard, so it is spared from drawing all that grass again.
   outside.group.traverse((o) => o.layers.set(1));
@@ -264,8 +267,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
   ring.position.set(0, GATE.y, 0.52);
   front.add(ring);
-  const door = puzzleDoor(GATE.leaf, wood, coarse ? 1024 : 1536),
-    leaf = shine(door.group, 0.25);
+  const leaf = shine(wheelDoor(GATE.leaf, wood, coarse ? 1024 : 1536), 0.25);
   leaf.position.set(0, GATE.y, 0.2);
   front.add(leaf);
   const sill = mesh(
@@ -293,7 +295,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     c.width = image.width + pad * 2;
     c.height = image.height + pad * 2;
     x.shadowColor = '#000';
-    x.shadowBlur = 16;
+    x.shadowBlur = 9;
     x.shadowOffsetX = c.width * 2;
     x.drawImage(image, pad - c.width * 2, pad);
     const k = w / image.width,
@@ -368,7 +370,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           : doorFrame(DOOR.w, DOOR.h, 0.34, wood),
         0.25,
       ),
-      shine(plaque.group, 0.9),
+      shine(plaque.group, 0.3),
     );
     const floor = mesh(
       g,
@@ -514,6 +516,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     time = 0,
     arrival = 1,
     plain = false,
+    calm = 4,
     // Lights of the hall, and the walk out through the round door (0 to 1, or null).
     lit = 0,
     going: number | null = null;
@@ -580,6 +583,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       new THREE.Vector3(),
     ]);
   const flame = new THREE.Vector3(),
+    swing = { x: 0, z: 0, vx: 0.02, vz: 0 },
+    seenFrom = new THREE.Vector2(),
     out = new THREE.Vector3(),
     street0 = new THREE.Vector3(0, 1.66, 1.6),
     beyond = new THREE.Vector3(0, 1.7, 9);
@@ -739,10 +744,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       roll = dt / (still ? 0.01 : 3.3);
     openness = THREE.MathUtils.clamp(openness + (wide ? roll : -roll), 0, 1);
     lit = THREE.MathUtils.clamp(lit + (opened ? roll : -roll), 0, 1);
-    // First the rings turn and the W comes apart, then the heavy wheel starts to roll, turning
-    // exactly as far as it travels. Closing, the letter is put together again.
-    const away = THREE.MathUtils.smootherstep(openness, 0.24, 1) * 4.12;
-    door.turn(Math.max(THREE.MathUtils.smootherstep(openness, 0, 0.72), ajar * 0.045));
+    // A heavy wheel: it takes a moment to start and turns exactly as far as it travels.
+    const away = Math.max(ajar * 0.16, THREE.MathUtils.smootherstep(openness, 0, 1) * 4.12);
     leaf.position.x = away;
     leaf.rotation.z = -away / GATE.leaf;
     const light = Math.min(1, away / 2.6);
@@ -757,18 +760,28 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const beyondDoor = pose.at.z < -1 && going === null;
     outside.group.visible = !beyondDoor;
     street.shadow.autoUpdate = !beyondDoor;
-    if (!still) {
-      // A light wind: it swells and dies down, and the bulb swings with it.
-      const wind = 0.6 + 0.4 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1);
-      hang.rotation.z = (Math.sin(time * 1.05) * 0.026 + 0.008) * wind;
-      hang.rotation.x = Math.sin(time * 0.83 + 1.2) * 0.009 * wind;
+    if (!still && !beyondDoor) {
+      // The bulb hangs still until the view moves: then it lags behind, swings out and settles.
+      // Now and then a breath of wind reaches it too.
+      if ((calm -= dt) < 0) {
+        calm = 5 + Math.random() * 8;
+        swing.vx += (Math.random() - 0.4) * 0.022;
+        swing.vz += (Math.random() - 0.5) * 0.008;
+      }
+      swing.vx += (seenFrom.x - drift.x) * 0.075 - (swing.x * 2.4 + swing.vx * 0.42) * dt;
+      swing.vz += (drift.y - seenFrom.y) * 0.03 - (swing.z * 2.7 + swing.vz * 0.5) * dt;
+      swing.x = THREE.MathUtils.clamp(swing.x + swing.vx * dt, -0.075, 0.075);
+      swing.z = THREE.MathUtils.clamp(swing.z + swing.vz * dt, -0.03, 0.03);
+      hang.rotation.set(swing.z, 0, swing.x);
       outside.clock.value = time;
+      outside.fly(dt, time);
     }
+    seenFrom.copy(drift);
     bulb.group.getWorldPosition(flame);
     halo.position.x = flame.x;
     if (logoShadow) {
-      // Letters 11 cm off the wall: their shadow grows and shifts away from the bulb.
-      const grow = 1 + 0.11 / Math.max(0.4, flame.z - 0.53);
+      // Letters barely off the wall: the shadow stays close and shifts away from the bulb.
+      const grow = 1 + 0.016 / Math.max(0.4, flame.z - 0.44);
       logoShadow.scale.setScalar(grow);
       logoShadow.position.x = flame.x + (0 - flame.x) * grow;
       logoShadow.position.y = flame.y + (TOP + 0.49 - flame.y) * grow;
@@ -858,9 +871,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     });
     // Ahead of the guest: down the hall, or towards the round door on the way out.
-    hall.position.set(0, 3.5, pose.at.z - 2.4 + 5.2 * THREE.MathUtils.clamp(-walk, 0, 1));
-    hall.intensity = (9 + 10 * (1 - arrival)) * Math.max(0.25, lit);
-    dust.position.z = opened ? pose.at.z + 1 : 0;
+    hall.position.set(0, 3.7, pose.at.z - 1 + 3.8 * THREE.MathUtils.clamp(-walk, 0, 1));
+    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit);
+    dust.position.z = pose.at.z + 1;
     dust.position.y = Math.sin(time * 0.16) * 0.12;
     dust.rotation.y = Math.sin(time * 0.06) * 0.05;
     // No reflection to draw while the floor is behind a shut door.

@@ -1,84 +1,176 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise } from './building';
 
-// What lies outside the round door at night: panelling that grows out of its frame in waves,
-// and in front of it bare earth, stones and grass.
+// What lies outside the round door at night: a low brick wall, bare earth, stones, grass and
+// fireflies.
 
 const chance = (n: number) => {
   const v = Math.sin(n * 91.7 + 3.1) * 43758.5453;
   return v - Math.floor(v);
 };
 
-/** Four wavy boards on either side of the round frame, from the ground to half its height. */
-export function wavePanel(frame: { y: number; r: number }, reach: number, wood: THREE.Material) {
+/** A low brick wall on either side of the round frame, its bricks cut to the curve of the wood. */
+function bricks(frame: { y: number; r: number }, front: number, normalMap: THREE.Texture) {
   const group = new THREE.Group(),
-    boards = 4,
-    samples = 150,
-    deep = 0.075,
-    ease = 0.022;
-  /** Height of the line under board `k` (or over the last) at a distance from the door. */
-  const line = (k: number, x: number, side: number) => {
-    const part = k / boards,
-      swell =
-        0.2 * Math.sin((x - frame.r) * 1.15 + 0.5) +
-        0.075 * Math.sin((x - frame.r) * 2.3 + side * 0.9 + 1);
-    // Calm on the ground, and a full wave along the top.
-    return part * (frame.y + 0.02) + swell * part ** 1.4 + (k ? 0 : -0.15);
-  };
-  for (const side of [-1, 1])
-    for (let k = 0; k < boards; k++) {
-      const at: number[] = [],
-        uv: number[] = [],
-        index: number[] = [],
-        rows = [
-          [0, 0],
-          [0, 1],
-          [ease * 0.35, 2],
-          [ease, 3],
-          [0.5, 3],
-          [1 - ease, 3],
-          [1 - ease * 0.35, 2],
-          [1, 1],
-          [1, 0],
-        ],
-        out = deep - k * 0.006;
-      for (let i = 0; i <= samples; i++) {
-        const u = i / samples;
-        rows.forEach(([up, level], j) => {
-          let x = frame.r,
-            y = 0;
-          // The end of every board disappears under the round frame.
-          for (let n = 0; n < 4; n++) {
-            const low = line(k, x, side) + 0.004,
-              high = line(k + 1, x, side) - 0.004;
-            y = up === 0.5 ? (low + high) / 2 : up < 0.5 ? low + up : high - (1 - up);
-            const lift = Math.min(frame.r - 0.1, Math.abs(y - frame.y)),
-              start = Math.sqrt((frame.r - 0.09) ** 2 - lift ** 2 * 0.98);
-            x = start + (reach - start) * u ** 1.25;
-          }
-          at.push(x * side, y, [0, out - ease, out - ease * 0.35, out][level]);
-          // The grain runs with the wave.
-          uv.push(x + k * 0.9 + side * 0.4, k * 0.37 + j * 0.0001 + (y - line(k, x, side)));
-        });
-      }
-      const n = rows.length;
-      for (let i = 0; i < samples; i++)
-        for (let j = 0; j < n - 1; j++) {
-          const q = i * n + j;
-          if (side > 0) index.push(q, q + n, q + 1, q + 1, q + n, q + n + 1);
-          else index.push(q, q + 1, q + n, q + 1, q + n + 1, q + n);
-        }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.setIndex(index);
-      g.computeVertexNormals();
-      const board = new THREE.Mesh(toCreasedNormals(g, 0.5), wood);
-      board.castShadow = board.receiveShadow = true;
-      group.add(board);
+    long = 0.4,
+    high = 0.128,
+    joint = 0.016,
+    rows = 10,
+    base = -0.06,
+    reach = 11,
+    top = base + rows * (high + joint),
+    // Just under the frame, so no joint is left between wood and brick.
+    edge = (y: number) => Math.sqrt(Math.max(0, (frame.r - 0.07) ** 2 - (y - frame.y) ** 2)),
+    clay = new THREE.MeshStandardMaterial({
+      color: 0xb87a5e,
+      roughness: 0.93,
+      normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+    }),
+    mortar = new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 1 }),
+    whole: THREE.Matrix4[] = [],
+    m = new THREE.Matrix4(),
+    turn = new THREE.Quaternion(),
+    tilt = new THREE.Euler(),
+    shade = new THREE.Color(),
+    tone = (n: number) =>
+      shade.setHSL(
+        0.035 + chance(n) * 0.02,
+        0.08 + chance(n + 1) * 0.14,
+        0.62 + chance(n + 2) ** 1.5 * 0.34,
+      );
+  /** A flat piece whose inner end follows the frame. */
+  const cut = (side: number, y0: number, y1: number, end: number, depth: number) => {
+    const s = new THREE.Shape(),
+      steps = Math.max(5, Math.round((y1 - y0) / 0.03));
+    for (let i = 0; i <= steps; i++) {
+      const y = y0 + ((y1 - y0) * i) / steps;
+      if (i) s.lineTo(edge(y) * side, y);
+      else s.moveTo(edge(y) * side, y);
     }
+    s.lineTo(end * side, y1)
+      .lineTo(end * side, y0)
+      .closePath();
+    const b = Math.min(0.01, depth / 3);
+    return new THREE.ExtrudeGeometry(s, {
+      depth: depth - b,
+      bevelThickness: b,
+      bevelSize: b * 0.8,
+      bevelOffset: -b * 0.8,
+      bevelSegments: 2,
+    });
+  };
+  for (const side of [-1, 1]) {
+    const bed = new THREE.Mesh(cut(side, base, top - 0.02, reach, 0.045), mortar);
+    bed.position.z = front - 0.01;
+    bed.receiveShadow = true;
+    group.add(bed);
+    for (let row = 0; row < rows; row++) {
+      const y0 = base + row * (high + joint),
+        y1 = y0 + high,
+        start = Math.max(edge(y0), edge(y1)),
+        // Every other row is shifted by half a brick.
+        shift = (row % 2) * 0.5 * (long + joint);
+      let end = shift;
+      while (end < start + 0.09) end += long + joint;
+      const n = row * 17 + (side + 1) * 40,
+        material = clay.clone();
+      material.color.multiply(tone(n)).multiplyScalar(1.5);
+      const first = new THREE.Mesh(cut(side, y0, y1, end - joint, 0.075), material);
+      // Its picture is laid out in metres; the whole bricks show one repeat each.
+      const uv = first.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.2, uv.getY(i) * 2.2);
+      first.position.z = front;
+      first.receiveShadow = first.castShadow = true;
+      group.add(first);
+      for (let x = end; x < reach; x += long + joint) {
+        const k = n + x * 7.3;
+        turn.setFromEuler(tilt.set(0, (chance(k) - 0.5) * 0.02, (chance(k + 5) - 0.5) * 0.012));
+        whole.push(
+          m
+            .clone()
+            .compose(
+              new THREE.Vector3(
+                side * (x + long / 2),
+                (y0 + y1) / 2 + (chance(k + 3) - 0.5) * 0.004,
+                front + 0.0375 + (chance(k + 7) - 0.5) * 0.014,
+              ),
+              turn,
+              new THREE.Vector3(1 - chance(k + 9) * 0.012, 1, 1),
+            ),
+        );
+      }
+    }
+  }
+  const box = new RoundedBoxGeometry(long, high, 0.085, 1, 0.012),
+    rest = new THREE.InstancedMesh(box, clay, whole.length);
+  whole.forEach((at, i) => {
+    rest.setMatrixAt(i, at);
+    rest.setColorAt(i, tone(i * 3.7 + 11).multiplyScalar(1.5));
+  });
+  rest.castShadow = rest.receiveShadow = true;
+  group.add(rest);
   return group;
+}
+
+/** Fireflies: each flies towards a spot of its own choosing, changes its mind, and glows in turns. */
+function fireflies(count: number, front: number, glow: THREE.Texture) {
+  const at = new Float32Array(count * 3),
+    color = new Float32Array(count * 3),
+    spot = () =>
+      new THREE.Vector3(
+        (Math.random() - 0.5) * 13,
+        0.25 + Math.random() ** 1.4 * 3,
+        front + 0.5 + Math.random() * 5.5,
+      ),
+    flies = Array.from({ length: count }, () => ({
+      p: spot(),
+      v: new THREE.Vector3(),
+      goal: spot(),
+      rest: Math.random() * 4,
+      beat: 0.5 + Math.random() * 0.8,
+      phase: Math.random() * 9,
+    })),
+    g = new THREE.BufferGeometry(),
+    pull = new THREE.Vector3();
+  g.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  const points = new THREE.Points(
+    g,
+    new THREE.PointsMaterial({
+      size: 0.17,
+      map: glow,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  points.frustumCulled = false;
+  const move = (dt: number, time: number) => {
+    flies.forEach((f, i) => {
+      f.rest -= dt;
+      if (f.rest < 0 || f.p.distanceTo(f.goal) < 0.3) {
+        f.goal.copy(spot());
+        f.rest = 1.5 + Math.random() * 4;
+      }
+      pull.copy(f.goal).sub(f.p).normalize().multiplyScalar(0.55);
+      pull.x += (Math.random() - 0.5) * 5;
+      pull.y += (Math.random() - 0.5) * 5;
+      pull.z += (Math.random() - 0.5) * 3;
+      f.v.addScaledVector(pull, dt).multiplyScalar(1 - Math.min(1, dt * 0.9));
+      f.p.addScaledVector(f.v, dt);
+      f.p.toArray(at, i * 3);
+      // A slow glow, dark for about half of the time.
+      const lit = Math.max(0, Math.sin(time * f.beat + f.phase)) ** 1.6 * 1.1 + 0.04;
+      color.set([lit * 0.72, lit, lit * 0.1], i * 3);
+    });
+    g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+  };
+  move(0, 0);
+  return { points, move };
 }
 
 /** How far a spot is from the trodden path to the door: 0 on it, 1 well beside it. */
@@ -165,7 +257,12 @@ function stone(seed: number, flat: number) {
   return toCreasedNormals(g, 0.9);
 }
 
-export function yard(front: number, light: boolean) {
+export function yard(
+  front: number,
+  frame: { y: number; r: number },
+  glow: THREE.Texture,
+  light: boolean,
+) {
   const group = new THREE.Group(),
     clock = { value: 0 };
   const wide = 44,
@@ -339,5 +436,7 @@ export function yard(front: number, light: boolean) {
   grass.castShadow = !light;
   grass.receiveShadow = true;
   group.add(grass);
-  return { group, clock };
+  const flies = fireflies(light ? 16 : 24, front, glow);
+  group.add(flies.points, bricks(frame, front - 0.02, soil.normalMap));
+  return { group, clock, fly: flies.move };
 }
