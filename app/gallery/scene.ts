@@ -112,6 +112,31 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     x.fillStyle = g;
     x.fillRect(0, 0, s, s);
   });
+  // The light on the floor of a room and, in one piece, what of it falls out through the doorway: it
+  // is squeezed between the posts, then widens and fades in the hall.
+  const INWARD = 6,
+    OUTWARD = 3.4,
+    FLOOR = 5.2;
+  const indoors = glowTexture((x, s) => {
+    const image = x.createImageData(s, s);
+    for (let j = 0; j < s; j++)
+      for (let i = 0; i < s; i++) {
+        const z = (j / s) * (INWARD + OUTWARD) - INWARD,
+          across = Math.abs(i / s - 0.5) * FLOOR,
+          out = Math.max(0, z),
+          along = z < 0 ? Math.exp(-(((z + 2.7) / 2.6) ** 2)) : 0.34 * (1 - z / OUTWARD) ** 1.8,
+          half = DOOR.w / 2 - 0.02 + out * 0.36,
+          edge =
+            z < -0.3
+              ? Math.exp(-((across / 2.1) ** 2))
+              : THREE.MathUtils.smoothstep(half - across, 0, 0.05 + out * 0.4) *
+                Math.exp(-((across / (2.1 + out)) ** 2)),
+          k = (j * s + i) * 4;
+        image.data.fill(255, k, k + 3);
+        image.data[k + 3] = along * edge * 255;
+      }
+    x.putImageData(image, 0, 0);
+  });
   // Light falling through a doorway onto the floor: bright at the sill, fading and widening.
   const spill = glowTexture((x, s) => {
     const image = x.createImageData(s, s);
@@ -401,24 +426,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     const floor = mesh(
       g,
-      new THREE.PlaneGeometry(4.4, 3.2),
-      beam(spill, 0xffe3bd, 0.2),
+      new THREE.PlaneGeometry(FLOOR, INWARD + OUTWARD),
+      beam(indoors, 0xffe6c6, 0.4),
       0,
-      0.012,
-      1.6,
+      0.013,
+      (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
     floor.visible = !dark;
-    const pool = mesh(
-      g,
-      new THREE.PlaneGeometry(4.2, 4.2),
-      beam(radial, 0xffe9cc, 0.3),
-      0,
-      0.014,
-      -DEPTH,
-    );
-    pool.rotation.x = -Math.PI / 2;
-    pool.visible = !dark;
     const hit = mesh(
       g,
       new THREE.PlaneGeometry((dark ? ARCH : DOOR).w + 0.5, HEIGHT - 0.4),
@@ -434,7 +449,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       dark,
       plaque,
       floor,
-      pool,
       warmth: 0,
       center: new THREE.Vector3(side * (HALF + DEPTH), 1.42, z - (side ? 0 : DEPTH)),
     };
@@ -450,7 +464,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
 
   // Three lamps serve every room: only the rooms around the guest are ever in sight.
   const lamps = [0, 1, 2].map(() => {
-    const l = new THREE.SpotLight(0xfff0da, 0, 9, 0.62, 0.85, 1.4);
+    const l = new THREE.SpotLight(0xfff0da, 0, 8, 1.22, 1, 1.4);
     l.castShadow = !coarse;
     l.shadow.mapSize.set(1024, 1024);
     l.shadow.bias = -0.0006;
@@ -903,18 +917,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       room.g.visible = near || !opened;
       if (!near) return;
       room.warmth += ((hovered === i || inside === i ? 1 : 0) - room.warmth) * ease(5);
-      room.floor.material.opacity = 0.2 + room.warmth * 0.22;
+      room.floor.material.opacity = 0.4 + room.warmth * 0.2;
       room.plaque.light.opacity = 0.8 + room.warmth * 0.15;
-      room.pool.material.opacity = 0.3 + room.warmth * 0.12;
       const lamp = lamps[i % 3];
       if (Math.abs(i - here) < 1.5) {
         const { side, z } = place[i],
-          reach = DEPTH - 1.5;
+          reach = DEPTH - 0.7;
         lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
-        lamp.target.position.copy(room.center).setY(1.05);
+        lamp.target.position.copy(room.center).setY(0);
         lamp.intensity =
           (room.dark ? 0 : 1) *
-          (27 + room.warmth * 9) *
+          (30 + room.warmth * 9) *
           THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
       }
     });

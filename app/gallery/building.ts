@@ -345,7 +345,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
       side: THREE.DoubleSide,
     });
     const plate = new THREE.Group();
-    plate.position.set(0, plateY, 0.03);
+    plate.position.set(0, plateY, 0.004);
     plate.rotation.x = -0.12;
     group.add(plate);
     for (const y of [0, 0.007]) {
@@ -358,7 +358,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     lip.position.set(0, 0.004, depth);
     plate.add(lip);
     // Fixed to the wall by a rail with a screw at either end, never quite in the same position.
-    put(soft(plateW + 0.02, 0.1, 0.022, 0.008), alu, 0, plateY + 0.03, 0.012);
+    put(soft(plateW + 0.02, 0.1, 0.022, 0.008), alu, 0, plateY + 0.03, 0.009);
     for (const side of [-1, 1]) {
       const screw = put(
         new THREE.CylinderGeometry(0.014, 0.016, 0.012, 14),
@@ -420,7 +420,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
       h = Math.round(VIEW.h * VIEW.px),
       px = VIEW.px,
       row = (y: number) => (top - y) * px,
-      y0 = row(plateY - 0.07),
+      y0 = row(plateY - 0.09),
       y1 = row(doorTop + 0.3),
       wide = (t: number) => (1.06 + t * 0.2) * plateW * px,
       [thrown, t] = canvas2d(w, h);
@@ -449,6 +449,9 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     s.lineTo(w / 2 + wide(1) / 2 - w * 2, y1 + 4);
     s.lineTo(w / 2 - wide(1) / 2 - w * 2, y1 + 4);
     s.fill();
+    // Right behind the plate no light gets through at all: it sits tight against the wall.
+    s.shadowBlur = 3;
+    s.fillRect(w / 2 - (plateW * px) / 2 - w * 2, row(plateY + 0.07), plateW * px, 0.17 * px);
     s.globalCompositeOperation = 'destination-out';
     s.shadowBlur = 3.5;
     s.drawImage(thrown, -w * 2, 0);
@@ -458,6 +461,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     l.globalAlpha = 0.93;
     l.drawImage(dark, 0, 0);
     l.globalAlpha = 1;
+    l.fillRect(w / 2 - (plateW * px) / 2, row(plateY + 0.07), plateW * px, 0.13 * px);
     // Nothing to shine on where the doorway is open.
     const sill = row(doorTop),
       dw = doorWidth * px + 20,

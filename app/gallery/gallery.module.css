@@ -38,29 +38,44 @@
   content: '';
   position: absolute;
   inset: auto 0 0;
-  height: 46%;
+  height: 54%;
   pointer-events: none;
-  background: linear-gradient(to top, #0b0c0bf2 12%, #0b0c0b99 48%, transparent);
+  background: linear-gradient(
+    to top,
+    #0b0c0bf2 10%,
+    #0b0c0ba6 38%,
+    #0b0c0b59 58%,
+    #0b0c0b21 76%,
+    #0b0c0b0a 89%,
+    transparent
+  );
 }
 .gallery[data-stage='door']::after {
   height: 130px;
-  background: linear-gradient(to top, #0b0c0be6 10%, transparent);
+  background: linear-gradient(to top, #0b0c0be6 8%, #0b0c0b73 45%, #0b0c0b1f 76%, transparent);
 }
 /* In a room the words stand on the left, the piece on the right. */
 .gallery[data-stage='room']::after {
   inset: 0;
   height: auto;
   background:
-    linear-gradient(to right, #0b0c0bf5 22%, #0b0c0b8c 46%, transparent 68%),
-    linear-gradient(to top, #0b0c0be6 4%, transparent 26%);
+    linear-gradient(
+      to right,
+      #0b0c0bf5 18%,
+      #0b0c0b94 42%,
+      #0b0c0b3d 58%,
+      #0b0c0b0f 70%,
+      transparent 80%
+    ),
+    linear-gradient(to top, #0b0c0be6 3%, #0b0c0b66 16%, #0b0c0b1a 27%, transparent 36%);
 }
 .top::before {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 0 0 auto;
-  height: 130px;
-  background: linear-gradient(#0b0c0bb3, transparent);
+  height: 170px;
+  background: linear-gradient(#0b0c0bb3, #0b0c0b57 38%, #0b0c0b17 72%, transparent);
 }
 .gallery > section,
 .gallery > nav,
@@ -558,7 +573,7 @@
   .gallery[data-stage='room']::after {
     inset: auto 0 0;
     height: 62%;
-    background: linear-gradient(to top, #0b0c0b 40%, #0b0c0bcc 70%, transparent);
+    background: linear-gradient(to top, #0b0c0b 38%, #0b0c0bc4 64%, #0b0c0b47 84%, transparent);
   }
   .bar {
     gap: 0;
