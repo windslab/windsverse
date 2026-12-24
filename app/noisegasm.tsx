@@ -340,7 +340,16 @@ export default function Noisegasm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per loaded config
   }, [config, hasMusic]);
 
-  if (!config || !hasMusic) return null;
+  if (!config) return null;
+  if (!hasMusic)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogTitle>Noisegasm</DialogTitle>
+          <DialogDescription>Belum ada musik yang dipasang. Coba lagi nanti, ya.</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    );
   const title = nowPlaying.title || (youtube ? 'YouTube' : 'Noisegasm');
 
   return (

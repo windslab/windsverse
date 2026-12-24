@@ -1,0 +1,447 @@
+'use client';
+// The front page: a door, a hall, and a room for every feature. The 3D picture is only the view;
+// every room, button and piece of information is ordinary HTML on top of it, so it also works
+// with a keyboard, a screen reader, or on a device that cannot draw the gallery.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { ArrowLeft, ArrowRight, LayoutGrid, MapPin, ReceiptText, Star } from 'lucide-react';
+import { BrandMark } from '@/components/brand-mark';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { EMPTY_CAFE_ACTIVITY, type CafeActivity } from '@/lib/cafe-activity';
+import { hoursRange, openNow } from '@/lib/hours';
+import { money } from '@/lib/model';
+import type { BestSeller } from '../best-sellers';
+import LocationSection from '../location-section';
+import { reviewLink } from '../review-button';
+import TrackOrder from '../track-order';
+import type { GalleryApi } from './scene';
+import { ROOMS, type RoomId } from './rooms';
+import styles from './gallery.module.css';
+
+const CafeScene = dynamic(() => import('../scene-3d'), {
+  ssr: false,
+  loading: () => <p className={styles.cafeLoading}>Menyiapkan kafe 3D…</p>,
+});
+const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
+const TelescopeView = dynamic(() => import('../telescope'), { ssr: false });
+const VintageCamera = dynamic(() => import('../vintage-camera'), { ssr: false });
+const Noisegasm = dynamic(() => import('../noisegasm'), { ssr: false });
+const MemberDialog = dynamic(() => import('../member/member-dialog'), { ssr: false });
+
+const SEEN = 'winds-gallery-room';
+const CLOSED = { open: false, tv: 0, explore: 0 };
+const mark = () => ({ ...history.state, gallery: true });
+type Sheet = 'rooms' | 'track' | 'place' | null;
+const LAST = ROOMS.length - 1;
+
+export default function Gallery() {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    api = useRef<GalleryApi | null>(null);
+  const [ready, setReady] = useState(false),
+    [failed, setFailed] = useState(false),
+    [opened, setOpened] = useState(false),
+    [stop, setStop] = useState(0),
+    [inside, setInside] = useState<number | null>(null),
+    [sheet, setSheet] = useState<Sheet>(null),
+    [feature, setFeature] = useState<RoomId | null>(null),
+    [cafe, setCafe] = useState(CLOSED);
+  const [profile, setProfile] = useState<any>(null),
+    [best, setBest] = useState<BestSeller[]>([]),
+    [activity, setActivity] = useState<CafeActivity>(EMPTY_CAFE_ACTIVITY);
+  // What the scene needs to know if it finishes loading after the guest already moved on.
+  const now = useRef({ opened, stop, inside });
+  now.current = { opened, stop, inside };
+
+  const open = useCallback((at = 0, atOnce = false) => {
+    setOpened(true);
+    setStop(at);
+    api.current?.open(at, atOnce);
+  }, []);
+  const walk = useCallback((to: number) => {
+    const next = Math.max(0, Math.min(LAST, to));
+    setStop(next);
+    api.current?.walkTo(next);
+  }, []);
+  const step = useCallback((i: number | null) => {
+    if (i !== null) {
+      setOpened(true);
+      if (!now.current.opened) api.current?.open(i);
+      setStop(i);
+    }
+    setInside(i);
+    api.current?.enter(i);
+  }, []);
+  // Rooms are places in the address (#library, and #library/buka once something in it is open),
+  // so the phone's own Back button leaves the feature, then the room, and only then the site.
+  const enter = useCallback(
+    (i: number) => {
+      setSheet(null);
+      const at = '#' + ROOMS[i].id;
+      if (now.current.inside === null) history.pushState(mark(), '', at);
+      else history.replaceState(history.state, '', at);
+      step(i);
+    },
+    [step],
+  );
+  const leave = useCallback(() => {
+    if (history.state?.gallery) history.back();
+    else {
+      history.replaceState(history.state, '', location.pathname);
+      step(null);
+    }
+  }, [step]);
+  const shut = useCallback(() => {
+    setFeature(null);
+    setCafe(CLOSED);
+  }, []);
+  useEffect(() => {
+    const sync = () => {
+      const [id, more] = location.hash.slice(1).split('/'),
+        i = ROOMS.findIndex((r) => r.id === id);
+      if (!more) shut();
+      if ((i < 0 ? null : i) !== now.current.inside) step(i < 0 ? null : i);
+    };
+    // A link straight to a room, or the way back from the menu page.
+    if (location.hash.endsWith('/buka'))
+      history.replaceState(history.state, '', location.hash.replace('/buka', ''));
+    sync();
+    addEventListener('popstate', sync);
+    return () => removeEventListener('popstate', sync);
+  }, [shut, step]);
+  const events = useRef({ enter, open });
+  events.current = { enter, open };
+
+  useEffect(() => {
+    let alive = true;
+    // Coming back from the menu page: the door is still open, at the room they left from.
+    try {
+      const saved = sessionStorage.getItem(SEEN);
+      if (saved !== null && !location.hash) {
+        const at = Math.max(0, Math.min(LAST, Number(saved) || 0));
+        now.current = { ...now.current, opened: true, stop: at };
+        setOpened(true);
+        setStop(at);
+      }
+    } catch {}
+    // (A link straight to a room has opened the door too, in the effect above.)
+    const returning = now.current.opened || !!location.hash;
+    void (async () => {
+      try {
+        const [{ createGallery }] = await Promise.all([
+          import('./scene'),
+          Promise.race([
+            document.fonts.load("600 40px 'Hanken Grotesk'"),
+            new Promise((done) => setTimeout(done, 2500)),
+          ]),
+        ]);
+        if (!alive || !canvas.current) return;
+        api.current = createGallery(
+          canvas.current,
+          {
+            onPick: (target) =>
+              target === 'door' ? events.current.open() : events.current.enter(target),
+            onStop: setStop,
+          },
+          matchMedia('(prefers-reduced-motion: reduce)').matches,
+        );
+        const at = now.current;
+        if (at.opened) api.current.open(at.stop, returning);
+        if (at.inside !== null) api.current.enter(at.inside);
+        setReady(true);
+      } catch {
+        if (alive) setFailed(true);
+      }
+    })();
+    return () => {
+      alive = false;
+      api.current?.dispose();
+      api.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!opened) return;
+    try {
+      sessionStorage.setItem(SEEN, String(stop));
+    } catch {}
+  }, [opened, stop]);
+
+  // Nothing is drawn behind a full-screen feature.
+  const covered = cafe.open || feature === 'telescope' || feature === 'camera';
+  useEffect(() => api.current?.pause(covered), [covered, ready]);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const response = await fetch('/api/public', { cache: 'no-store' });
+        if (!response.ok) return;
+        const data: any = await response.json();
+        setProfile(data.settings?.[0] || {});
+        setBest(data.bestSellers || []);
+      } catch {}
+    };
+    void load();
+    const timer = setInterval(() => !document.hidden && void load(), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  // The live café is only asked for while it is being looked at.
+  const watching = cafe.open || (inside !== null && ROOMS[inside].id === 'kafe');
+  useEffect(() => {
+    if (!watching) return;
+    const load = async () => {
+      try {
+        const response = await fetch('/api/public?scene=1', { cache: 'no-store' });
+        if (response.ok)
+          setActivity({ ...EMPTY_CAFE_ACTIVITY, ...((await response.json()) as any) });
+      } catch {}
+    };
+    void load();
+    const timer = setInterval(() => !document.hidden && void load(), 3500);
+    return () => clearInterval(timer);
+  }, [watching]);
+
+  const busy = !!sheet || !!feature || cafe.open;
+  useEffect(() => {
+    if (busy || !opened) return;
+    const key = (e: KeyboardEvent) => {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+      if (e.key === 'Escape' && inside !== null) leave();
+      else if (inside === null && (e.key === 'ArrowRight' || e.key === 'ArrowUp')) walk(stop + 1);
+      else if (inside === null && (e.key === 'ArrowLeft' || e.key === 'ArrowDown')) walk(stop - 1);
+      else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [busy, opened, inside, stop, leave, walk]);
+  const panel = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (inside !== null) panel.current?.focus({ preventScroll: true });
+  }, [inside]);
+
+  const start = (id: RoomId) => {
+    history.pushState(mark(), '', '#' + id + '/buka');
+    if (id === 'memoirs') setCafe({ open: true, tv: 1, explore: 0 });
+    else if (id === 'windstopia') setCafe({ open: true, tv: 0, explore: 1 });
+    else if (id === 'kafe') setCafe({ open: true, tv: 0, explore: 0 });
+    else setFeature(id);
+  };
+  /** Closes what is open; a feature opened from inside the café only returns to the café. */
+  const close = () => {
+    if (!cafe.open && location.hash.endsWith('/buka')) history.back();
+    else setFeature(null);
+  };
+  const room = inside === null ? null : ROOMS[inside],
+    here = ROOMS[stop],
+    name = profile?.name || 'Winds Space',
+    isOpen = profile ? openNow(profile) : null,
+    hours = profile ? hoursRange(profile) : '',
+    review = reviewLink(profile);
+
+  return (
+    <main className={styles.gallery} data-stage={!opened ? 'door' : room ? 'room' : 'hall'}>
+      <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
+      <h1 className={styles.hidden}>{name}</h1>
+      <header className={styles.top}>
+        <a href="/" className={styles.brand} aria-label={name}>
+          <BrandMark logo={profile?.logo} />
+          {hours && (
+            <span>
+              {isOpen !== null && <b>{isOpen ? 'Buka sekarang' : 'Sedang tutup'}</b>}
+              {hours} WITA
+            </span>
+          )}
+        </a>
+        <a href="/login" className={styles.staff}>
+          Area staf
+        </a>
+      </header>
+
+      {failed && !room && (
+        <section className={styles.plain} aria-label="Semua ruangan">
+          <RoomList onPick={enter} />
+        </section>
+      )}
+
+      {!opened && !failed && (
+        <section className={styles.door}>
+          <p>Ada {ROOMS.length} ruangan di dalam. Silakan lihat-lihat.</p>
+          <button type="button" className={styles.primary} onClick={() => open()}>
+            Buka pintu
+          </button>
+        </section>
+      )}
+
+      {opened && !room && !failed && (
+        <section className={styles.hall} aria-label="Lorong galeri">
+          <div className={styles.caption} aria-live="polite">
+            <h2>{here.name}</h2>
+            <p>{here.line}</p>
+          </div>
+          <div className={styles.steps}>
+            <button
+              type="button"
+              className={styles.round}
+              aria-label="Ruangan sebelumnya"
+              disabled={stop === 0}
+              onClick={() => walk(stop - 1)}
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <button type="button" className={styles.primary} onClick={() => enter(stop)}>
+              Masuk ruangan
+            </button>
+            <button
+              type="button"
+              className={styles.round}
+              aria-label="Ruangan berikutnya"
+              disabled={stop === LAST}
+              onClick={() => walk(stop + 1)}
+            >
+              <ArrowRight size={20} />
+            </button>
+          </div>
+          <nav className={styles.names} aria-label="Pilih ruangan">
+            {ROOMS.map((r, i) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-current={i === stop || undefined}
+                onClick={() => walk(i)}
+              >
+                {r.name}
+              </button>
+            ))}
+          </nav>
+        </section>
+      )}
+
+      {room && (
+        <section className={styles.room} aria-labelledby="room-name" key={room.id}>
+          <h2 id="room-name" ref={panel} tabIndex={-1}>
+            {room.name}
+          </h2>
+          <p>{room.text}</p>
+          {room.id === 'menu' && best.length > 0 && (
+            <ol className={styles.best} aria-label="Terlaris minggu ini">
+              {best.slice(0, 3).map((item) => (
+                <li key={item.id}>
+                  <span>{item.name}</span>
+                  <span>{money(item.price)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {room.id === 'kafe' && (
+            <p className={styles.live}>
+              {activity.making + activity.queued > 0
+                ? `${activity.making + activity.queued} pesanan sedang disiapkan.`
+                : 'Bar sedang santai, belum ada antrean.'}
+            </p>
+          )}
+          <div className={styles.actions}>
+            {room.id === 'menu' ? (
+              <a className={styles.primary} href="/menu">
+                {room.action}
+              </a>
+            ) : (
+              <button type="button" className={styles.primary} onClick={() => start(room.id)}>
+                {room.action}
+              </button>
+            )}
+            <button type="button" className={styles.quiet} onClick={leave}>
+              <ArrowLeft size={18} /> {failed ? 'Semua ruangan' : 'Kembali ke lorong'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <nav className={styles.bar} aria-label="Pintasan">
+        <button type="button" onClick={() => setSheet('rooms')}>
+          <LayoutGrid size={18} /> Semua ruangan
+        </button>
+        <button type="button" onClick={() => setSheet('track')}>
+          <ReceiptText size={18} /> Lacak pesanan
+        </button>
+        {(hours || profile?.address || profile?.mapsEmbed) && (
+          <button type="button" onClick={() => setSheet('place')}>
+            <MapPin size={18} /> Lokasi
+          </button>
+        )}
+        {review && (
+          <a href={review} target="_blank" rel="noopener noreferrer">
+            <Star size={18} /> Beri ulasan
+          </a>
+        )}
+      </nav>
+
+      <Dialog open={!!sheet} onOpenChange={(on) => !on && setSheet(null)}>
+        <DialogContent className={styles.sheet + (sheet === 'track' ? ' ' + styles.narrow : '')}>
+          <DialogTitle className={sheet === 'rooms' ? styles.sheetTitle : styles.hidden}>
+            {sheet === 'track' ? 'Lacak pesanan' : sheet === 'place' ? 'Lokasi' : 'Semua ruangan'}
+          </DialogTitle>
+          <DialogDescription className={styles.hidden}>
+            {sheet === 'rooms' ? 'Pilih ruangan yang ingin dimasuki.' : 'Winds Space'}
+          </DialogDescription>
+          {sheet === 'rooms' && (
+            <>
+              <RoomList onPick={enter} />
+              <a href="/klasik" className={styles.classic}>
+                Pakai tampilan lama
+              </a>
+            </>
+          )}
+          {sheet === 'track' && <TrackOrder />}
+          {sheet === 'place' && <LocationSection profile={profile} />}
+        </DialogContent>
+      </Dialog>
+
+      {cafe.open && (
+        <div className={styles.cafe}>
+          <CafeScene
+            activity={activity}
+            paused={feature === 'telescope'}
+            tvRequest={cafe.tv}
+            exploreRequest={cafe.explore}
+            onTelescopeClick={() => setFeature('telescope')}
+            onBookshelfClick={() => setFeature('library')}
+          />
+          <button
+            type="button"
+            className={styles.exit}
+            onClick={() => (location.hash.endsWith('/buka') ? history.back() : shut())}
+          >
+            <ArrowLeft size={18} /> Kembali ke galeri
+          </button>
+        </div>
+      )}
+      {feature === 'library' && <PublicLibrary open onOpenChange={close} />}
+      {feature === 'telescope' && (
+        <TelescopeView open onOpenChange={close} onReturnToCafe={close} />
+      )}
+      {feature === 'camera' && <VintageCamera open onOpenChange={close} />}
+      {feature === 'member' && <MemberDialog onClose={close} />}
+      {/* The café's music starts behind the door and plays on through every room. */}
+      {opened && (
+        <Noisegasm
+          open={feature === 'radio'}
+          onOpenChange={(on: boolean) => (on ? setFeature('radio') : close())}
+        />
+      )}
+    </main>
+  );
+}
+
+function RoomList({ onPick }: { onPick: (i: number) => void }) {
+  return (
+    <ul className={styles.list}>
+      {ROOMS.map((r, i) => (
+        <li key={r.id}>
+          <button type="button" onClick={() => onPick(i)}>
+            <strong>{r.name}</strong>
+            <span>{r.line}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
