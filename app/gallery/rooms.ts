@@ -43,7 +43,7 @@ export const ROOMS: Room[] = [
     id: 'radio',
     name: 'Noisegasm',
     line: 'Musik pilihan Winds Space',
-    text: 'Putar musik yang menemani suasana kafe, dari gramofon kami.',
+    text: 'Putar musik yang menemani suasana kafe.',
     action: 'Putar musik',
   },
   {
@@ -63,8 +63,8 @@ export const ROOMS: Room[] = [
   {
     id: 'telescope',
     name: 'Windstronout',
-    line: 'Intip langit malam lewat teleskop',
-    text: 'Arahkan teleskop ke bulan, planet, dan bintang di atas Pangkep.',
+    line: 'Planetarium virtual',
+    text: 'Lihat bulan, planet, dan bintang di langit Pangkep dari ruangan yang gelap.',
     action: 'Lihat langit',
   },
 ];

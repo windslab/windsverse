@@ -299,7 +299,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     }),
     bulb = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
 
-  return (text: string, doorway = true): Sign => {
+  return (text: string): Sign => {
     const group = new THREE.Group(),
       letters = stencil(text),
       ratio = letters.width / letters.height,
@@ -459,7 +459,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     l.arcTo(w / 2 - dw / 2, sill - 10, w / 2, sill - 10, r);
     l.arcTo(w / 2 + dw / 2, sill - 10, w / 2 + dw / 2, h, r);
     l.lineTo(w / 2 + dw / 2, h);
-    if (doorway) l.fill();
+    l.fill();
     const map = new THREE.CanvasTexture(wallLight);
     map.anisotropy = 8;
     const light = new THREE.MeshBasicMaterial({

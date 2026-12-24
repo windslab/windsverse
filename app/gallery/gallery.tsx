@@ -4,7 +4,7 @@
 // with a keyboard, a screen reader, or on a device that cannot draw the gallery.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowLeft, ArrowRight, LayoutGrid, MapPin, ReceiptText, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LayoutGrid, LogOut, MapPin, ReceiptText, Star } from 'lucide-react';
 import { BrandMark } from '@/components/brand-mark';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EMPTY_CAFE_ACTIVITY, type CafeActivity } from '@/lib/cafe-activity';
@@ -33,6 +33,8 @@ const CLOSED = { open: false, tv: 0, explore: 0 };
 const mark = () => ({ ...history.state, gallery: true });
 type Sheet = 'rooms' | 'track' | 'place' | null;
 const LAST = ROOMS.length - 1;
+/** The stop before the first room: at the round door, seen from inside. */
+const EXIT = -1;
 
 export default function Gallery() {
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -41,6 +43,7 @@ export default function Gallery() {
     [failed, setFailed] = useState(false),
     [opened, setOpened] = useState(false),
     [arriving, setArriving] = useState(false),
+    [leaving, setLeaving] = useState(false),
     [stop, setStop] = useState(0),
     [inside, setInside] = useState<number | null>(null),
     [sheet, setSheet] = useState<Sheet>(null),
@@ -60,12 +63,25 @@ export default function Gallery() {
     api.current?.open(at, atOnce);
   }, []);
   const walk = useCallback((to: number) => {
-    const next = Math.max(0, Math.min(LAST, to));
+    const next = Math.max(EXIT, Math.min(LAST, to));
     setStop(next);
     api.current?.walkTo(next);
   }, []);
+  const wentOut = useCallback(() => {
+    setLeaving(false);
+    setOpened(false);
+    setStop(0);
+    try {
+      sessionStorage.removeItem(SEEN);
+    } catch {}
+  }, []);
+  const goOut = useCallback(() => {
+    setLeaving(true);
+    api.current?.exit();
+  }, []);
   const step = useCallback((i: number | null) => {
     if (i !== null) {
+      setLeaving(false);
       setOpened(true);
       if (!now.current.opened) api.current?.open(i);
       setStop(i);
@@ -110,8 +126,8 @@ export default function Gallery() {
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, [shut, step]);
-  const events = useRef({ enter, open });
-  events.current = { enter, open };
+  const events = useRef({ enter, open, goOut, wentOut });
+  events.current = { enter, open, goOut, wentOut };
 
   useEffect(() => {
     let alive = true;
@@ -141,7 +157,12 @@ export default function Gallery() {
           canvas.current,
           {
             onPick: (target) =>
-              target === 'door' ? events.current.open() : events.current.enter(target),
+              target !== 'door'
+                ? events.current.enter(target)
+                : now.current.opened
+                  ? events.current.goOut()
+                  : events.current.open(),
+            onOut: () => events.current.wentOut(),
             onStop: setStop,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -163,7 +184,7 @@ export default function Gallery() {
   useEffect(() => {
     if (!opened) return;
     try {
-      sessionStorage.setItem(SEEN, String(stop));
+      sessionStorage.setItem(SEEN, String(Math.max(0, stop)));
     } catch {}
   }, [opened, stop]);
 
@@ -210,7 +231,7 @@ export default function Gallery() {
 
   const busy = !!sheet || !!feature || cafe.open;
   useEffect(() => {
-    if (busy || !opened) return;
+    if (busy || !opened || leaving) return;
     const key = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
       if (e.key === 'Escape' && inside !== null) leave();
@@ -221,7 +242,7 @@ export default function Gallery() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [busy, opened, inside, stop, leave, walk]);
+  }, [busy, opened, leaving, inside, stop, leave, walk]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (inside !== null) panel.current?.focus({ preventScroll: true });
@@ -239,7 +260,8 @@ export default function Gallery() {
     else setFeature(null);
   };
   const room = inside === null ? null : ROOMS[inside],
-    here = ROOMS[stop],
+    atExit = stop === EXIT,
+    here = atExit ? { name: 'Pintu keluar', line: 'Kembali ke halaman depan' } : ROOMS[stop],
     name = profile?.name || 'Winds Space',
     isOpen = profile ? openNow(profile) : null,
     hours = profile ? hoursRange(profile) : '',
@@ -282,10 +304,10 @@ export default function Gallery() {
       {opened && !room && !failed && (
         <section
           className={styles.hall}
-          data-arriving={arriving || undefined}
+          data-arriving={arriving || leaving || undefined}
           aria-label="Lorong galeri"
         >
-          <div className={styles.caption} aria-live="polite">
+          <div className={styles.caption} data-exit={atExit || undefined} aria-live="polite">
             <h2>{here.name}</h2>
             <p>{here.line}</p>
           </div>
@@ -293,15 +315,21 @@ export default function Gallery() {
             <button
               type="button"
               className={styles.round}
-              aria-label="Ruangan sebelumnya"
-              disabled={stop === 0}
+              aria-label={stop === 0 ? 'Ke pintu keluar' : 'Ruangan sebelumnya'}
+              disabled={atExit}
               onClick={() => walk(stop - 1)}
             >
               <ArrowLeft size={20} />
             </button>
-            <button type="button" className={styles.primary} onClick={() => enter(stop)}>
-              Masuk ruangan
-            </button>
+            {atExit ? (
+              <button type="button" className={styles.primary} onClick={goOut}>
+                <LogOut size={18} /> Keluar
+              </button>
+            ) : (
+              <button type="button" className={styles.primary} onClick={() => enter(stop)}>
+                Masuk ruangan
+              </button>
+            )}
             <button
               type="button"
               className={styles.round}

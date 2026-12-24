@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { fillet, plasterMaps, roomShell, signMaker, soft, wall } from './building';
-import { blackHole } from './portal';
-import { ceiling, doorFrame, roundDoor, roundFrame, woodMaps } from './wood';
+import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
+import { curtain } from './curtain';
+import { ceiling, doorFrame, lattice, roundDoor, roundFrame, woodMaps } from './wood';
 import { ROOMS } from './rooms';
-import { ON_PLINTH, piece, type Piece } from './objects';
 
-// The gallery: a facade with a double door, a long hall, and a lit room behind every doorway.
-// Rooms alternate left and right; the last one closes the hall.
+// The gallery: a facade with a round door, a long hall, and an empty room behind every doorway.
+// Rooms alternate left and right; the last one closes the hall. Stop -1 is the round door itself,
+// seen from inside: the way out.
 const HALF = 3.4,
   HEIGHT = 4.9,
   FIRST = 6.6,
@@ -19,14 +19,17 @@ const HALF = 3.4,
   // The round front door: its opening, its frame and the leaf that rolls into the wall.
   GATE = { y: 2.02, open: 1.95, frame: 2.42, leaf: 2.04 },
   TOP = GATE.y + GATE.frame,
-  // The last room lies beyond a black hole that hangs in front of the end wall.
-  HOLE = { y: 1.84, z: -END + 1.15 },
-  BEYOND = 1.4,
+  // Lattices along the top and the foot of the walls.
+  CROWN = 0.32,
+  BASE = 0.27,
+  EXIT = -1,
   EYE = 1.62,
   DEPTH = 3.1;
 
 export type GalleryEvents = {
   onPick: (target: number | 'door') => void;
+  /** The guest has walked out: the street and the closed door are in view again. */
+  onOut: () => void;
   onStop: (stop: number) => void;
 };
 export type GalleryApi = ReturnType<typeof createGallery>;
@@ -174,26 +177,61 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       new THREE.PlaneGeometry(END, 1.5),
       beam(down, 0xffe6c4, 0.2),
       side * (HALF - 0.012),
-      HEIGHT - 0.77,
+      HEIGHT - CROWN - 0.75,
       -END / 2,
     );
     wash.rotation.y = (-side * Math.PI) / 2;
-    mesh(
-      scene,
-      new THREE.BoxGeometry(0.05, 0.03, END),
-      new THREE.MeshBasicMaterial({ color: 0xffe9c9 }),
-      side * (HALF - 0.05),
-      HEIGHT - 0.03,
-      -END / 2,
-    );
   }
-  mesh(scene, wall(HALF * 2 + 1, HEIGHT, []), plaster, -HALF - 0.5, 0, -END);
+  mesh(
+    scene,
+    wall(HALF * 2 + 1, HEIGHT, [{ at: HALF + 0.5, ...DOOR }]),
+    plaster,
+    -HALF - 0.5,
+    0,
+    -END,
+  );
   // (0, 0) of a fillet is its corner, with the walls running to -x and -z from there.
   mesh(scene, fillet(HEIGHT), plaster, HALF, 0, -END).rotation.y = Math.PI / 2;
   mesh(scene, fillet(HEIGHT), plaster, -HALF, 0, -END).rotation.y = Math.PI;
   const roof = ceiling(HALF * 2, END, STEP / 2, wood);
   roof.position.y = HEIGHT;
   scene.add(shine(roof, 0.12));
+  {
+    const at = (x: number, z: number) => new THREE.Vector2(x, z),
+      r = 0.4,
+      arc = (side: number) =>
+        Array.from({ length: 9 }, (_, i) => {
+          const t = (Math.PI * (side < 0 ? 2 : 3)) / 2 + (i / 8) * (Math.PI / 2);
+          return at(side * (HALF - r) + Math.cos(t) * r, -END + r + Math.sin(t) * r);
+        }),
+      gap = DOOR.w / 2 + 0.13,
+      doors = (side: number) => place.filter((p) => p.side === side).map((p) => p.z),
+      foot: THREE.Vector2[][] = [];
+    // Around the hall, broken off at every doorway and at the round frame.
+    let run = [at(-HALF, 0)];
+    for (const z of doors(-1)) {
+      foot.push([...run, at(-HALF, z + gap)]);
+      run = [at(-HALF, z - gap)];
+    }
+    foot.push([...run, ...arc(-1), at(-gap, -END)]);
+    run = [at(gap, -END), ...arc(1)];
+    for (const z of doors(1).reverse()) {
+      foot.push([...run, at(HALF, z - gap)]);
+      run = [at(HALF, z + gap)];
+    }
+    foot.push([...run, at(HALF, 0)], [at(HALF, 0), at(1.5, 0)], [at(-1.5, 0), at(-HALF, 0)]);
+    const around = [
+      [at(-HALF, 0), ...arc(-1), ...arc(1), at(HALF, 0)],
+      [at(HALF, 0), at(-HALF, 0)],
+    ];
+    // Warm light hides behind the upper lattice; behind the lower one it is dark.
+    const glow = new THREE.MeshBasicMaterial({ color: 0xc79a62, side: THREE.DoubleSide }),
+      dark = new THREE.MeshBasicMaterial({ color: 0x0d0906, side: THREE.DoubleSide });
+    scene.add(
+      shine(lattice(around, HEIGHT - CROWN, CROWN, wood, glow), 0.2),
+      shine(lattice(foot, 0, BASE, wood, dark), 0.2),
+    );
+  }
 
   // The facade, seen from the street at night.
   const front = new THREE.Group();
@@ -206,7 +244,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     0,
     0.42,
   );
-  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.56, wood), 0.25);
+  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
   ring.position.set(0, GATE.y, 0.52);
   front.add(ring);
   const leaf = shine(roundDoor(GATE.leaf, wood), 0.25);
@@ -260,54 +298,47 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const targets: THREE.Mesh[] = [];
   const rooms = ROOMS.map((room, i) => {
     const g = new THREE.Group(),
-      { side } = place[i],
-      // Seen from the hall this one is not a doorway but a black hole.
-      portal = i === LAST,
-      z = place[i].z - (portal ? BEYOND : 0);
+      { side, z } = place[i],
+      // The planetarium: kept dark, behind a sheer curtain.
+      dark = room.id === 'telescope';
     g.position.set(side * HALF, 0, z);
     g.rotation.y = (-side * Math.PI) / 2;
     scene.add(g);
     const none = new THREE.MeshBasicMaterial({ visible: false }),
-      tint = room.id === 'telescope' ? 0x232834 : room.id === 'windstopia' ? 0xcfdcdf : 0xe6e2d9,
+      tint = dark ? 0x0d0f15 : room.id === 'windstopia' ? 0xcfdcdf : 0xe6e2d9,
       shellCoat = plasterOf(tint);
     shellCoat.vertexColors = true;
     const shell = mesh(g, roomShell(5, 5.5, 4), shellCoat, 0, 0, -0.3);
     shell.receiveShadow = true;
     const lid = mesh(g, new THREE.PlaneGeometry(3.8, 5), plasterOf(tint), 0, 4, -2.8);
     lid.rotation.x = Math.PI / 2;
-    const plaque = sign(room.name, !portal);
-    if (portal) plaque.group.position.z = BEYOND;
-    else g.add(shine(doorFrame(DOOR.w, DOOR.h, 0.34, wood), 0.25));
-    g.add(shine(plaque.group, 0.9));
+    const plaque = sign(room.name.toUpperCase());
+    g.add(shine(doorFrame(DOOR.w, DOOR.h, 0.34, wood), 0.25), shine(plaque.group, 0.9));
+    const veil = dark ? curtain(DOOR.w + 0.3, DOOR.h + 0.12) : null;
+    if (veil) {
+      veil.group.position.set(0, DOOR.h + 0.13, -0.46);
+      g.add(veil.group);
+    }
     const floor = mesh(
       g,
       new THREE.PlaneGeometry(4.4, 3.2),
-      beam(spill, room.id === 'telescope' ? 0xa9bfff : 0xffe3bd, 0.2),
+      beam(spill, 0xffe3bd, 0.2),
       0,
       0.012,
       1.6,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !portal;
+    floor.visible = !dark;
     const pool = mesh(
       g,
       new THREE.PlaneGeometry(4.2, 4.2),
-      beam(radial, room.id === 'telescope' ? 0x9db4ff : 0xffe9cc, 0.3),
+      beam(radial, 0xffe9cc, 0.3),
       0,
       0.014,
       -DEPTH,
     );
     pool.rotation.x = -Math.PI / 2;
-    const art: Piece = piece(room.id),
-      turn = new THREE.Group();
-    turn.position.set(0, 1.44, -DEPTH);
-    turn.add(shine(art.group, 0.4));
-    g.add(turn);
-    if (ON_PLINTH.includes(room.id)) {
-      const plinth = mesh(g, soft(1.15, 1.06, 1.15, 0.045), plasterOf(0xf4f1ea), 0, 0.5, -DEPTH);
-      plinth.rotation.y = 0.03;
-      plinth.castShadow = plinth.receiveShadow = true;
-    }
+    pool.visible = !dark;
     const hit = mesh(
       g,
       new THREE.PlaneGeometry(DOOR.w + 0.5, HEIGHT - 0.4),
@@ -316,17 +347,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (HEIGHT - 0.4) / 2,
       0.05,
     );
-    if (portal) hit.position.z = HOLE.z - z;
     hit.userData.pick = i;
     targets.push(hit);
     return {
       g,
-      art,
+      dark,
+      veil,
       plaque,
-      turn,
       floor,
       pool,
-      spin: 0,
       warmth: 0,
       center: new THREE.Vector3(side * (HALF + DEPTH), 1.42, z - (side ? 0 : DEPTH)),
     };
@@ -334,35 +363,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const gateHit = mesh(
     front,
     new THREE.CircleGeometry(GATE.frame + 0.1, 32),
-    new THREE.MeshBasicMaterial({ visible: false }),
+    new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }),
     0,
     GATE.y,
     0.6,
   );
-
-  const hole = blackHole(1.8, coarse);
-  hole.mesh.position.set(0, HOLE.y, HOLE.z);
-  scene.add(hole.mesh);
-  // Its light on the wall behind and the floor below.
-  const embers = [
-    mesh(
-      scene,
-      new THREE.PlaneGeometry(6.6, 5),
-      beam(radial, 0xff9a4a, 0.3),
-      0,
-      HOLE.y,
-      -END + 0.02,
-    ),
-    mesh(
-      scene,
-      new THREE.PlaneGeometry(6.4, 5),
-      beam(radial, 0xff8a3c, 0.3),
-      0,
-      0.013,
-      HOLE.z + 0.4,
-    ),
-  ];
-  embers[1].rotation.x = -Math.PI / 2;
 
   // Three lamps serve every room: only the rooms around the guest are ever in sight.
   const lamps = [0, 1, 2].map(() => {
@@ -460,7 +465,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     paused = false,
     portrait = false,
     time = 0,
-    arrival = 1;
+    arrival = 1,
+    // Lights of the hall, and the walk out through the round door (0 to 1, or null).
+    lit = 0,
+    going: number | null = null;
   const pointer = new THREE.Vector2(),
     drift = new THREE.Vector2();
   const pose: Pose = {
@@ -470,6 +478,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     },
     want: Pose = { at: new THREE.Vector3(), look: new THREE.Vector3(), shift: new THREE.Vector2() };
   const standAt = (i: number, at: THREE.Vector3, look: THREE.Vector3) => {
+    if (i === EXIT) {
+      at.set(0, EYE, portrait ? -9.6 : -8);
+      look.set(0, portrait ? 1.9 : 1.95, 0);
+      return;
+    }
     const { side, z } = place[i];
     if (!side) {
       at.set(0, EYE, z + (portrait ? 8 : 6));
@@ -518,6 +531,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       new THREE.Vector3(0, 1.62, -2.3),
       new THREE.Vector3(),
     ]);
+  const out = new THREE.Vector3(),
+    street0 = new THREE.Vector3(0, 1.66, 1.6),
+    beyond = new THREE.Vector3(0, 1.7, 9);
   const jump = () => {
     walk = target;
     aim();
@@ -548,14 +564,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     ray.setFromCamera(pointer, camera);
     if (!opened) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
-    if (inside !== null) return null;
+    if (inside !== null || going !== null) return null;
+    if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
     return hit ? (hit.object.userData.pick as number) : null;
   };
   let grab: { x: number; y: number; from: number; moved: boolean; id: number } | null = null,
     settle = 0;
   const say = () => {
-    const now = THREE.MathUtils.clamp(Math.round(target), 0, LAST);
+    const now = THREE.MathUtils.clamp(Math.round(target), EXIT, LAST);
     if (now !== stop) events.onStop((stop = now));
   };
   const down_ = (e: PointerEvent) => {
@@ -564,19 +581,21 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const move = (e: PointerEvent) => {
     hovered = under(e);
-    canvas.style.cursor = hovered !== null ? 'pointer' : opened ? 'grab' : 'default';
+    canvas.style.cursor =
+      hovered !== null ? 'pointer' : opened && inside === null ? 'grab' : 'default';
     if (!grab || grab.id !== e.pointerId) return;
     const dx = e.clientX - grab.x,
       dy = e.clientY - grab.y;
     if (!grab.moved && Math.hypot(dx, dy) < 9) return;
     grab.moved = true;
-    if (inside !== null) {
-      rooms[inside].spin += dx * 0.009;
-      grab.x = e.clientX;
-      grab.y = e.clientY;
-    } else if (opened) {
+    if (inside !== null || going !== null) return;
+    if (opened) {
       const pull = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      target = THREE.MathUtils.clamp(grab.from - (pull / Math.min(innerWidth, 700)) * 2, 0, LAST);
+      target = THREE.MathUtils.clamp(
+        grab.from - (pull / Math.min(innerWidth, 700)) * 2,
+        EXIT,
+        LAST,
+      );
       settle = 0;
       say();
     }
@@ -609,12 +628,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (!opened || inside !== null) return;
+    if (!opened || inside !== null || going !== null) return;
     const step =
       (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode ? 24 : 1);
     target = THREE.MathUtils.clamp(
       target + THREE.MathUtils.clamp(step, -120, 120) * 0.0022,
-      0,
+      EXIT,
       LAST,
     );
     settle = 0.35;
@@ -665,21 +684,50 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     const ease = (speed: number) => (still ? 1 : 1 - Math.exp(-dt * speed));
     walk += (target - walk) * ease(5);
-    ajar += ((!opened && hovered === 'door' ? 0.42 : 0) - ajar) * ease(5);
-    openness = THREE.MathUtils.clamp(openness + (opened ? dt / (still ? 0.01 : 2.4) : 0), 0, 1);
+    ajar += ((hovered === 'door' ? 0.42 : 0) - ajar) * ease(5);
+    // It rolls shut again behind the guest.
+    const wide = going !== null ? opened : opened && arrival < 1,
+      roll = dt / (still ? 0.01 : 2.4);
+    openness = THREE.MathUtils.clamp(openness + (wide ? roll : -roll), 0, 1);
+    lit = THREE.MathUtils.clamp(lit + (opened ? roll : -roll), 0, 1);
     // A heavy wheel: it takes a moment to start and turns exactly as far as it travels.
     const away = Math.max(ajar, THREE.MathUtils.smootherstep(openness, 0, 1) * 4.12);
     leaf.position.x = away;
     leaf.rotation.z = -away / GATE.leaf;
-    leaf.visible = openness < 1;
     const light = Math.min(1, away / 2.6);
     sill.material.opacity = 0.05 + light * 0.5;
     sill.position.x = (light - 1) * 1.2 * (away > 0.02 ? 1 : 0);
     sill.scale.x = 0.4 + light * 0.6;
-    street.intensity = 46 * (1 - openness * 0.7);
+    street.intensity = 46 * (1 - lit * 0.7);
 
     aim();
-    if (arrival < 1) {
+    let seen = 1;
+    if (going !== null) {
+      going += dt / 3.4;
+      if (opened) {
+        // Out through the opening into the dark, and then the front of the door comes into view.
+        const u = THREE.MathUtils.smootherstep(going, 0.2, 0.72);
+        pose.at.lerpVectors(out, street0, u);
+        pose.look.lerp(beyond, ease(3));
+        pose.shift.multiplyScalar(1 - ease(3));
+        seen = 1 - THREE.MathUtils.smoothstep(going, 0.5, 0.68);
+        if (going >= 0.7) {
+          opened = false;
+          target = walk = stop = 0;
+          aim();
+          pose.at.copy(want.at).z += 1.6;
+          pose.look.copy(want.look);
+          pose.shift.copy(want.shift);
+          drift.set(0, 0);
+          seen = 0;
+          events.onOut();
+        }
+      } else {
+        pose.at.lerp(want.at, ease(2.2));
+        seen = THREE.MathUtils.smoothstep(going, 0.7, 1);
+        if (going >= 1) going = null;
+      }
+    } else if (arrival < 1) {
       // Straight through the middle of the open doors, and only then towards a room.
       arrival = Math.min(1, arrival + dt / 5.6);
       const go = THREE.MathUtils.clamp((arrival - 0.2) / 0.8, 0, 1),
@@ -710,17 +758,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
-    // Through the black hole there is only dark, until the sky on the other side.
-    const at = pose.at.z,
-      seen =
-        at > HOLE.z
-          ? THREE.MathUtils.smoothstep(at - HOLE.z, 0.3, 1.5)
-          : THREE.MathUtils.smoothstep(-END - 0.4 - at, 0, 0.32);
     renderer.toneMappingExposure = 1.05 * seen;
-    hole.mesh.visible = embers[0].visible = embers[1].visible = at > HOLE.z && walk > LAST - 3.2;
-    hole.uniforms.time.value = still ? 4 : time;
-    hole.uniforms.power.value = 1 + rooms[LAST].warmth * 0.5;
-    hole.mesh.position.y = HOLE.y + (still ? 0 : Math.sin(time * 0.6) * 0.05);
     camera.setViewOffset(w, h, pose.shift.x * w, pose.shift.y * h, w, h);
 
     const here = inside ?? walk;
@@ -732,29 +770,26 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       room.floor.material.opacity = 0.2 + room.warmth * 0.22;
       room.plaque.light.opacity = 0.8 + room.warmth * 0.15;
       room.pool.material.opacity = 0.3 + room.warmth * 0.12;
-      if (!still) {
-        room.spin *= grab && inside === i ? 1 : 1 - Math.min(1, dt * 0.35);
-        room.art.tick?.(time);
+      if (room.veil) {
+        const { time: clock, part } = room.veil.uniforms;
+        clock.value = still ? 0 : time;
+        part.value += ((inside === i ? 1 : room.warmth * 0.12) - part.value) * ease(3);
       }
-      room.turn.rotation.y = (still ? 0 : Math.sin(time * 0.32 + i) * 0.3) + room.spin;
-      room.turn.scale.setScalar(1 + room.warmth * 0.05);
       const lamp = lamps[i % 3];
       if (Math.abs(i - here) < 1.5) {
         const { side, z } = place[i],
           reach = DEPTH - 1.5;
-        lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach + BEYOND));
+        lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
         lamp.target.position.copy(room.center).setY(1.05);
-        lamp.color.setHex(ROOMS[i].id === 'telescope' ? 0xcfdcff : 0xfff0da);
         lamp.intensity =
-          (27 + room.warmth * 9) * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
+          (room.dark ? 0 : 1) *
+          (27 + room.warmth * 9) *
+          THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
       }
     });
-    hall.position.set(0, 3.5, pose.at.z - 2.4);
-    // The end of the hall is left dim, for the black hole to light by itself.
-    hall.intensity =
-      (1 - 0.72 * THREE.MathUtils.smoothstep(here, LAST - 1, LAST)) *
-      (9 + 10 * (1 - arrival)) *
-      Math.max(0.25, openness);
+    // Ahead of the guest: down the hall, or towards the round door on the way out.
+    hall.position.set(0, 3.5, pose.at.z - 2.4 + 5.2 * THREE.MathUtils.clamp(-walk, 0, 1));
+    hall.intensity = (9 + 10 * (1 - arrival)) * Math.max(0.25, lit);
     dust.position.z = opened ? pose.at.z + 1 : 0;
     dust.position.y = Math.sin(time * 0.16) * 0.12;
     dust.rotation.y = Math.sin(time * 0.06) * 0.05;
@@ -770,11 +805,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   return {
     /** Opens the door. `at once`: the guest was already inside earlier. */
     open(at: number, atOnce = false) {
+      going = null;
       opened = true;
       target = stop = at;
       walk = at;
       if (atOnce) {
-        openness = 1;
+        lit = 1;
         jump();
       } else if (!still) {
         arrival = 0;
@@ -784,12 +820,31 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     },
     walkTo(i: number) {
-      target = stop = THREE.MathUtils.clamp(i, 0, LAST);
+      target = stop = THREE.MathUtils.clamp(i, EXIT, LAST);
+    },
+    /** Out through the round door, back to the street. */
+    exit() {
+      if (!opened || going !== null) return;
+      if (still) {
+        opened = false;
+        target = stop = 0;
+        lit = 0;
+        jump();
+        events.onOut();
+        return;
+      }
+      hovered = null;
+      grab = null;
+      arrival = 1;
+      out.copy(pose.at);
+      going = 0;
     },
     /** Steps into a room, or back to the hall. */
     enter(i: number | null) {
-      if (inside !== null && i === null) rooms[inside].spin = 0;
-      if (i !== null) target = stop = i;
+      if (i !== null) {
+        target = stop = i;
+        going = null;
+      }
       inside = i;
       hovered = null;
     },

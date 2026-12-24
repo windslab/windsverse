@@ -121,11 +121,15 @@ export function roundDoor(r: number, wood: THREE.MeshStandardMaterial) {
   ]) {
     const m = new THREE.Mesh(
       new THREE.ShapeGeometry(grip, 24),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide }),
     );
     m.scale.set(size * 0.95, size * 1.25, 1);
     m.position.set(-r + 0.2, 0, z);
     door.add(m);
+    // The same on the inside.
+    const back = m.clone();
+    back.position.z = -z;
+    door.add(back);
   }
   return door;
 }
@@ -288,5 +292,105 @@ export function ceiling(
     beams.setColorAt(i, new THREE.Color().setScalar(0.8 + chance(i + 5) * 0.25));
   }
   group.add(beams);
+  return group;
+}
+
+/**
+ * A wooden lattice where wall meets ceiling or floor: two rails with upright slats between them.
+ * Each run follows the foot of a wall in plan (x, z), with the hall on its right-hand side.
+ */
+export function lattice(
+  runs: THREE.Vector2[][],
+  bottom: number,
+  height: number,
+  wood: THREE.Material,
+  behind: THREE.Material,
+) {
+  const group = new THREE.Group(),
+    rail = 0.075,
+    // Offset from the wall and height of a rail's outline, its two free edges eased.
+    outline = (y: number, deep: number) => [
+      [0, y],
+      [deep - 0.014, y],
+      [deep, y + 0.014],
+      [deep, y + rail - 0.014],
+      [deep - 0.014, y + rail],
+      [0, y + rail],
+    ],
+    sweep = (run: THREE.Vector2[], profile: number[][], m: THREE.Material) => {
+      const at: number[] = [],
+        uv: number[] = [],
+        index: number[] = [];
+      let along = 0;
+      run.forEach((p, i) => {
+        const before = run[Math.max(0, i - 1)],
+          after = run[Math.min(run.length - 1, i + 1)],
+          d = after.clone().sub(before).normalize();
+        if (i) along += p.distanceTo(before);
+        for (const [off, y] of profile) {
+          at.push(p.x - d.y * off, y, p.y + d.x * off);
+          uv.push(along, y + off);
+        }
+      });
+      const n = profile.length;
+      for (let i = 0; i < run.length - 1; i++)
+        for (let k = 0; k < n - 1; k++) {
+          const q = i * n + k;
+          index.push(q, q + n, q + 1, q + 1, q + n, q + n + 1);
+        }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(index);
+      g.computeVertexNormals();
+      const creased = toCreasedNormals(g, 0.5);
+      group.add(new THREE.Mesh(creased, m));
+    },
+    places: THREE.Matrix4[] = [],
+    turn = new THREE.Quaternion(),
+    up = new THREE.Vector3(0, 1, 0),
+    one = new THREE.Vector3(1, 1, 1),
+    gap = 0.13;
+  for (const run of runs) {
+    sweep(run, outline(bottom, 0.075), wood);
+    sweep(run, outline(bottom + height - rail, 0.075), wood);
+    sweep(
+      run,
+      [
+        [0.006, bottom + rail / 2],
+        [0.006, bottom + height - rail / 2],
+      ],
+      behind,
+    );
+    let next = gap / 2;
+    for (let i = 1; i < run.length; i++) {
+      const d = run[i].clone().sub(run[i - 1]),
+        long = d.length();
+      d.normalize();
+      turn.setFromAxisAngle(up, Math.atan2(-d.y, d.x));
+      for (; next < long; next += gap) {
+        const p = run[i - 1].clone().addScaledVector(d, next);
+        places.push(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(p.x - d.y * 0.03, bottom + height / 2, p.y + d.x * 0.03),
+            turn,
+            one,
+          ),
+        );
+      }
+      next -= long;
+    }
+  }
+  const slats = new THREE.InstancedMesh(
+      grain(new THREE.BoxGeometry(0.045, height - rail, 0.05), (x, y, z) => [y, x + z]),
+      wood,
+      places.length,
+    ),
+    shade = new THREE.Color();
+  places.forEach((m, i) => {
+    slats.setMatrixAt(i, m);
+    slats.setColorAt(i, shade.setScalar(0.82 + ((i * 0.618) % 1) * 0.3));
+  });
+  group.add(slats);
   return group;
 }
