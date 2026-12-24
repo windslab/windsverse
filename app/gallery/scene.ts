@@ -5,7 +5,7 @@ import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
-import { menuTable } from './menu-table';
+import { menuTable, studio } from './menu-table';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -466,8 +466,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   menu.g.add(shine(table.group, 0.55));
   const beamer = new THREE.SpotLight(0xfff1dc, 0, 9, 0.34, 0.7, 1.4);
   // The glazed snacks and the china catch more of the room than the plaster does.
+  const softBoxes = new THREE.PMREMGenerator(renderer),
+    boxes = studio(menu.g.rotation.y),
+    sheen = softBoxes.fromScene(boxes, 0.01).texture;
+  softBoxes.dispose();
+  boxes.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   table.group.traverse((o) => {
     const m = (o as THREE.Mesh).material;
+    if (m instanceof THREE.MeshStandardMaterial && m.userData.studio) {
+      m.envMap = sheen;
+      m.envMapIntensity = m.userData.studio;
+      return;
+    }
     if (m instanceof THREE.MeshStandardMaterial && m.roughness < 0.25 && !m.transparent)
       m.envMapIntensity = 0.9;
   });
@@ -1058,7 +1068,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)
-    mirror.visible = !plain && (opened || openness > 0 || since < 0.2);
+    // Up close at the menu table the floor is out of sight.
+    mirror.visible = !plain && piece === null && (opened || openness > 0 || since < 0.2);
+    // Nothing moves under the room lamps once the guest stands inside: their shadows can rest.
+    const resting = inside !== null && Math.abs(target - walk) < 0.001;
+    for (const lamp of lamps) lamp.shadow.autoUpdate = !resting;
     renderer.render(scene, camera);
   };
   size();
@@ -1146,6 +1160,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       });
       mirror.dispose();
       environment.dispose();
+      sheen.dispose();
       renderer.dispose();
     },
   };

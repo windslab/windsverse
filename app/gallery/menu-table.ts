@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise } from './building';
 
@@ -45,7 +44,8 @@ const { smoothstep, lerp } = THREE.MathUtils;
 const bodyAt = (y: number) => 3.45 + ((y - 0.3) / 8.6) * 0.65;
 const FULL = 9.75;
 
-type Drink = { stops: [number, string][]; swirl: number; drip: number; top: string };
+type Drink = { stops: [number, string][]; swirl: number; drip: number; top: string; clear: number };
+/** `clear`: how far one can look into the drink at the ice, 0 to 1. */
 const DRINKS: Drink[] = [
   // Milk on top, coffee and palm sugar below.
   {
@@ -61,6 +61,7 @@ const DRINKS: Drink[] = [
     swirl: 0.24,
     drip: 0.05,
     top: '#bd8d5b',
+    clear: 0.12,
   },
   // Dark chocolate running down into milk.
   {
@@ -76,27 +77,29 @@ const DRINKS: Drink[] = [
     swirl: 0.12,
     drip: 0.3,
     top: '#38150a',
+    clear: 0.2,
   },
-  // Black coffee, nearly opaque, over a thick layer of green apple syrup.
+  // Reddish black coffee, lighter among the ice, melting into green apple syrup below.
   {
     stops: [
-      [0, '#573012'],
-      [0.06, '#38200d'],
-      [0.35, '#2d180a'],
-      [0.7, '#231207'],
-      [0.77, '#1c1905'],
-      [0.8, '#0c3f0a'],
-      [0.9, '#08500e'],
-      [1, '#053508'],
+      [0, '#8a4220'],
+      [0.14, '#6b2b12'],
+      [0.34, '#481a0a'],
+      [0.52, '#3f1a08'],
+      [0.66, '#4c3009'],
+      [0.78, '#5b5a0e'],
+      [0.89, '#648413'],
+      [1, '#6c9a16'],
     ],
-    swirl: 0.035,
-    drip: 0.05,
-    top: '#241007',
+    swirl: 0.17,
+    drip: 0.1,
+    top: '#6b2c13',
+    clear: 0.42,
   },
 ];
 
 /** What one sees through the plastic: the layers of the drink, painted once and laid around the cup. */
-function drinkMap({ stops, swirl, drip }: Drink, seed: number) {
+function drinkMap({ stops, swirl, drip, clear }: Drink, seed: number) {
   const w = 1024,
     h = 372,
     c = document.createElement('canvas'),
@@ -139,7 +142,7 @@ function drinkMap({ stops, swirl, drip }: Drink, seed: number) {
           lerp(from.r, to.r, f) * grain * 255,
           lerp(from.g, to.g, f) * grain * 255,
           lerp(from.b, to.b, f) * grain * 255,
-          255,
+          255 * (1 - clear * (1 - smoothstep(v, 0.02, 0.36))),
         ],
         (j * sw + i) * 4,
       );
@@ -154,6 +157,56 @@ function drinkMap({ stops, swirl, drip }: Drink, seed: number) {
   map.wrapS = THREE.RepeatWrapping;
   map.anisotropy = 8;
   return map;
+}
+
+/** Marks a material as lit by the photo studio below; the scene hands it those reflections. */
+function inStudio<T extends THREE.Material>(material: T, strength: number) {
+  material.userData.studio = strength;
+  return material;
+}
+/**
+ * What the wet things reflect: tall soft boxes beside and above them, as when a drink is
+ * photographed. They stand to the sides, so the print in front stays clear.
+ */
+export function studio(facing: number) {
+  const scene = new THREE.Scene(),
+    set = new THREE.Group(),
+    lamp = (angle: number, wide: number, y: number, high: number, power: number) => {
+      const one = new THREE.Mesh(
+        new THREE.PlaneGeometry(wide, high),
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(1, 0.95, 0.87).multiplyScalar(power),
+          side: THREE.DoubleSide,
+        }),
+      );
+      one.position.set(Math.sin(angle) * 5, y, Math.cos(angle) * 5);
+      one.lookAt(0, y > 4 ? 0 : y, 0);
+      set.add(one);
+    };
+  scene.background = new THREE.Color(0x57524a);
+  lamp(-1.95, 2.2, 1, 6, 9);
+  lamp(2.2, 1, 1, 6, 11);
+  lamp(-1.05, 0.5, 1.4, 4.5, 3);
+  lamp(Math.PI, 5, 4.6, 2.4, 5);
+  set.rotation.y = facing;
+  scene.add(set);
+  return scene;
+}
+
+/** A splinter of crushed ice: a lump with flat broken faces. */
+function shard(seed: number) {
+  const g = new THREE.IcosahedronGeometry(1, 1),
+    p = g.attributes.position,
+    v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const key = (n: number) => Math.round(n * 50),
+      far = 0.62 + hash(key(v.x) + seed * 31, key(v.y), key(v.z)) * 0.5;
+    v.multiplyScalar(far);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 function cups() {
@@ -197,15 +250,21 @@ function cups() {
         blending: THREE.AdditiveBlending,
         ...extra,
       }),
-    clear = gloss({ roughness: 0.12 }),
-    seal = gloss({ roughness: 0.2, opacity: 0.45 }),
-    ice = new THREE.MeshStandardMaterial({
-      color: 0xf4f1ea,
-      transparent: true,
-      opacity: 0.42,
-      roughness: 0.12,
-    }),
-    cube = new RoundedBoxGeometry(2.5, 2.2, 2.4, 3, 0.35),
+    clear = inStudio(gloss({ roughness: 0.1 }), 1),
+    seal = inStudio(gloss({ roughness: 0.16, opacity: 0.5 }), 0.7),
+    ice = inStudio(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xdfeaf0,
+        emissiveIntensity: 0.16,
+        transparent: true,
+        opacity: 0.46,
+        roughness: 0.08,
+        flatShading: true,
+      }),
+      1.5,
+    ),
+    shards = [1, 2, 3].map(shard),
     ink = new THREE.MeshStandardMaterial({
       color: 0x131313,
       roughness: 0.55,
@@ -250,32 +309,68 @@ function cups() {
       at = body.attributes.position,
       uv = body.attributes.uv;
     for (let k = 0; k < at.count; k++) uv.setY(k, (at.getY(k) - 0.42) / (FULL - 0.42));
-    const liquid = new THREE.Mesh(
-      body,
-      new THREE.MeshStandardMaterial({ map: drinkMap(drink, 11 + i * 9), roughness: 0.42 }),
-    );
+    // Wet and lit from within a little, as light passes through a real drink.
+    const map = drinkMap(drink, 11 + i * 9),
+      wet = (extra: THREE.MeshPhysicalMaterialParameters) =>
+        inStudio(
+          new THREE.MeshPhysicalMaterial({
+            roughness: 0.32,
+            clearcoat: 1,
+            clearcoatRoughness: 0.04,
+            transparent: true,
+            ...extra,
+          }),
+          1,
+        ),
+      liquid = new THREE.Mesh(
+        body,
+        wet({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.22 }),
+      ),
+      surface = new THREE.Mesh(
+        new THREE.CircleGeometry(4.33, 64).rotateX(-Math.PI / 2),
+        wet({ color: drink.top, roughness: 0.12, opacity: 1 - drink.clear }),
+      );
     liquid.castShadow = true;
-    const surface = new THREE.Mesh(
-      new THREE.CircleGeometry(4.33, 64).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: drink.top, roughness: 0.6 }),
-    );
     surface.position.y = FULL;
+    liquid.renderOrder = surface.renderOrder = 2;
     g.add(liquid, surface);
-    for (let k = 0; k < 4; k++) {
-      const one = new THREE.Mesh(cube, ice),
-        a = k * 1.62 + i * 0.7;
-      one.position.set(Math.cos(a) * 2.1, FULL - 0.72 + hash(k, i, 5) * 0.35, Math.sin(a) * 2.1);
-      one.rotation.set(hash(k, i, 1) * 0.5, a * 1.7, hash(k, i, 2) * 0.5);
-      g.add(one);
-    }
+    // Crushed ice: heaped up to the lid in the middle, pressed against the side around it.
+    const many = 40,
+      place = new THREE.Object3D();
+    shards.forEach((form, kind) => {
+      const heap = new THREE.InstancedMesh(form, ice, many);
+      for (let k = 0; k < many; k++) {
+        const pick = (q: number) => hash(k * 3 + kind, i + 1, q),
+          size = 0.42 + pick(1) * 0.5,
+          out = pick(2) ** 0.4 * (4.35 - size),
+          a = pick(3) * Math.PI * 2;
+        place.position.set(
+          Math.cos(a) * out,
+          FULL - 1.5 + pick(4) * (2.55 - out * 0.12),
+          Math.sin(a) * out,
+        );
+        // Below the collar the cup is narrower.
+        if (place.position.y < 9.2) {
+          place.position.x *= 0.9;
+          place.position.z *= 0.9;
+        }
+        place.position.y = Math.min(place.position.y, 10.85 - size);
+        place.rotation.set(pick(5) * 6, pick(6) * 6, pick(7) * 6);
+        place.scale.set(size, size * (0.65 + pick(8) * 0.35), size * (0.75 + pick(9) * 0.4));
+        place.updateMatrix();
+        heap.setMatrixAt(k, place.matrix);
+      }
+      heap.renderOrder = 1;
+      g.add(heap);
+    });
     const top = new THREE.Mesh(lid, film),
       sealed = new THREE.Mesh(lid, seal);
     top.position.y = sealed.position.y = 10.98;
     const shine = new THREE.Mesh(shape, clear),
       mark = new THREE.Mesh(print, ink);
-    mark.renderOrder = 2;
-    shine.renderOrder = 3;
-    sealed.renderOrder = 3;
+    mark.renderOrder = 3;
+    shine.renderOrder = 4;
+    sealed.renderOrder = 4;
     g.add(new THREE.Mesh(shape, film), top, mark, shine, sealed);
     return g;
   });
@@ -303,11 +398,11 @@ function fried(base: THREE.BufferGeometry, shape: (v: THREE.Vector3, color: THRE
 }
 const tint = (hex: number) => new THREE.Color(hex);
 
-/** A fried meatball tossed in sauce: round but never a ball, its crust smoothed by the glaze. */
+/** A fried meatball tossed in sauce: pressed by hand and a little flat, with dents and lumps. */
 function meatball(seed: number, fine: number) {
-  const gold = tint(0x7a330e),
-    brown = tint(0x5a220a),
-    burnt = tint(0x3a1506),
+  const gold = tint(0x9a4c17),
+    brown = tint(0x74310d),
+    burnt = tint(0x431a07),
     crumb = tint(0xa35a22);
   return fried(new THREE.SphereGeometry(1.36, fine, Math.round(fine * 0.7)), (v, color) => {
     const n = v.clone().normalize(),
@@ -317,7 +412,12 @@ function meatball(seed: number, fine: number) {
       skin = at(6),
       grit = at(17),
       crack = smoothstep(0.05 - Math.abs(at(1.9) - 0.5), 0, 0.045) * smoothstep(at(1.3), 0.46, 0.6);
-    v.multiplyScalar(0.98 + lumps * 0.07 + skin * 0.04 + grit * 0.012 - crack * 0.05);
+    v.multiplyScalar(
+      0.84 + lumps * 0.3 + at(3.1) * 0.12 + skin * 0.045 + grit * 0.014 - crack * 0.06,
+    );
+    // Flattened, longer one way than the other, and settled on its underside.
+    v.set(v.x * (1.02 + hash(seed, 1, 1) * 0.16), v.y * (0.7 + hash(seed, 2, 1) * 0.1), v.z);
+    if (v.y < -0.62) v.y = -0.62 + (v.y + 0.62) * 0.35;
     color
       .copy(gold)
       .lerp(brown, smoothstep(lumps * 0.3 + skin * 0.35 + grit * 0.35, 0.36, 0.64))
@@ -500,6 +600,67 @@ const hollow = (y: number, round: number): Flat[] =>
     return [(1 - Math.sin(a)) * round, y + (1 - Math.cos(a)) * round];
   });
 
+/** Sambal tumis: coarse ground chilli in its own red oil, with seeds and bits of skin. */
+function sambal() {
+  const g = new THREE.Group(),
+    paste = tint(0x6e0d04),
+    dark = tint(0x360602),
+    oil = tint(0x9a2404),
+    disc = new THREE.RingGeometry(0.001, 1.57, 56, 20).rotateX(-Math.PI / 2),
+    p = disc.attributes.position,
+    colors = new Float32Array(p.count * 3),
+    color = new THREE.Color(),
+    height = (x: number, z: number) => {
+      const out = Math.hypot(x, z) / 1.57,
+        lumps = cloud(x * 2.3 + 5, 1, z * 2.3 + 5) * 0.34 + cloud(x * 6 + 9, 2, z * 6 + 9) * 0.2;
+      // Heaped in the middle; the oil gathers, smooth and flat, along the side.
+      return 1.52 + (0.16 + lumps) * (1 - smoothstep(out, 0.62, 1));
+    };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i),
+      y = height(x, z);
+    p.setY(i, y);
+    color
+      .copy(dark)
+      .lerp(paste, smoothstep(y, 1.66, 1.92))
+      .lerp(oil, smoothstep(Math.hypot(x, z), 1, 1.5));
+    color.toArray(colors, i * 3);
+  }
+  disc.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  disc.computeVertexNormals();
+  const oily = (extra: THREE.MeshStandardMaterialParameters) =>
+      inStudio(
+        new THREE.MeshStandardMaterial({
+          roughness: 0.2,
+          ...extra,
+        }),
+        0.7,
+      ),
+    base = new THREE.Mesh(disc, oily({ vertexColors: true })),
+    place = new THREE.Object3D(),
+    bits = (form: THREE.BufferGeometry, material: THREE.Material, many: number, seed: number) => {
+      const all = new THREE.InstancedMesh(form, material, many);
+      for (let k = 0; k < many; k++) {
+        const a = hash(k, seed, 1) * Math.PI * 2,
+          out = Math.sqrt(hash(k, seed, 2)) * 1.38,
+          x = Math.cos(a) * out,
+          z = Math.sin(a) * out;
+        place.position.set(x, height(x, z) + 0.02, z);
+        place.rotation.set(hash(k, seed, 3) - 0.5, hash(k, seed, 4) * 6, hash(k, seed, 5) - 0.5);
+        place.scale.setScalar(0.7 + hash(k, seed, 6) * 0.7);
+        place.updateMatrix();
+        all.setMatrixAt(k, place.matrix);
+      }
+      g.add(all);
+    };
+  base.receiveShadow = true;
+  g.add(base);
+  bits(new THREE.SphereGeometry(0.075, 8, 6).scale(1, 0.4, 0.75), oily({ color: 0xc98a3a }), 34, 1);
+  bits(new THREE.SphereGeometry(0.17, 7, 5).scale(1, 0.35, 0.55), oily({ color: 0x8a1003 }), 40, 2);
+  return g;
+}
+
 function plate() {
   const g = new THREE.Group(),
     china = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22 }),
@@ -521,7 +682,7 @@ function plate() {
     );
   one.castShadow = one.receiveShadow = true;
   g.add(one);
-  // A small cup of chilli sauce in the front corner.
+  // A small cup of fried sambal in the front corner.
   const pot = new THREE.Group(),
     wall = new THREE.Mesh(
       lathe(
@@ -538,26 +699,10 @@ function plate() {
         48,
       ),
       china,
-    ),
-    chilli = lathe(
-      [
-        [0, 1.62],
-        [0.7, 1.6],
-        [1.3, 1.56],
-        [1.56, 1.62],
-      ],
-      48,
-    ),
-    p = chilli.attributes.position;
-  for (let i = 0; i < p.count; i++)
-    p.setY(i, p.getY(i) + (cloud(p.getX(i) * 1.6, 3, p.getZ(i) * 1.6) - 0.5) * 0.14);
-  chilli.computeVertexNormals();
-  const sauce = new THREE.Mesh(
-    chilli,
-    new THREE.MeshStandardMaterial({ color: 0x7d0702, roughness: 0.16, side: THREE.DoubleSide }),
-  );
-  wall.castShadow = wall.receiveShadow = sauce.receiveShadow = true;
-  pot.add(wall, sauce);
+    );
+  const relish = sambal();
+  wall.castShadow = wall.receiveShadow = true;
+  pot.add(wall, relish);
   pot.position.set(3, 0.45, 3);
   g.add(pot);
   return g;
@@ -582,7 +727,15 @@ function puddle() {
 
 function snacks(light: boolean) {
   const crust = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56 }),
-    glazed = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.17 });
+    glazed = inStudio(
+      new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        roughness: 0.45,
+        clearcoat: 0.75,
+        clearcoatRoughness: 0.26,
+      }),
+      0.5,
+    );
   const serve = (
     shapes: THREE.BufferGeometry[],
     places: [number, number, number, number][],
@@ -595,7 +748,7 @@ function snacks(light: boolean) {
         turn = (k: number) => hash(i, kind + 1, k) - 0.5;
       one.position.set(x, y, z);
       if (flat) one.rotation.set(turn(1) * 0.16, turn(2) * 1.2, turn(3) * 0.16);
-      else one.rotation.set(turn(1) * 6, turn(2) * 6, turn(3) * 6);
+      else one.rotation.set(turn(1) * 0.6, turn(2) * 6, turn(3) * 0.6);
       one.castShadow = one.receiveShadow = true;
       g.add(one);
     });
@@ -603,22 +756,22 @@ function snacks(light: boolean) {
   };
   const fine = light ? 40 : 64,
     side = light ? 14 : 22,
-    balls = [1, 2, 3].map((n) => meatball(n, fine)),
+    balls = [1, 2, 3, 4, 5].map((n) => meatball(n, fine)),
     blocks = [tofu(1, side), tofu(2, side), tofu(3, side, true)];
   const bakso = serve(
     balls,
     [
-      [0, -3, 1.8, -2.9],
-      [1, -0.2, 1.8, -3.2],
-      [2, 2.6, 1.8, -2.8],
-      [1, -3.2, 1.8, -0.1],
-      [2, -0.4, 1.8, -0.4],
-      [0, 2.4, 1.8, -0.3],
-      [2, -2.9, 1.8, 2.7],
-      [0, -0.3, 1.8, 2.4],
-      [1, -1.7, 3.95, -1.7],
-      [0, 1.1, 3.95, -1.6],
-      [2, -1.6, 3.95, 1],
+      [0, -3, 1.2, -2.9],
+      [1, -0.1, 1.2, -3.2],
+      [2, 2.7, 1.2, -2.8],
+      [3, -3.2, 1.2, -0.1],
+      [4, -0.4, 1.2, -0.4],
+      [0, 2.4, 1.2, -0.3],
+      [2, -2.9, 1.2, 2.7],
+      [1, -0.2, 1.2, 2.4],
+      [4, -1.7, 2.75, -1.7],
+      [3, 1.1, 2.75, -1.6],
+      [2, -1.6, 2.75, 1],
     ],
     glazed,
     false,
