@@ -16,7 +16,7 @@ import TrackOrder from '../track-order';
 import type { GalleryApi } from './scene';
 import { SHEETS } from './menu-leaf';
 import { bookPages, FACES, type Category, type Product } from './menu-pages';
-import { BOOK, BOOK_ID, PIECES } from './pieces';
+import { BOOK, BOOK_ID, PIECES, DISPLAY, DISPLAY_ID } from './pieces';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
 
@@ -38,7 +38,7 @@ const LAST = ROOMS.length - 1;
 /** The stop before the first room: at the round door, seen from inside. */
 const EXIT = -1;
 /** What something on the menu table, or the book beside it, is called in the address. */
-const place = (i: number) => (i === BOOK ? BOOK_ID : PIECES[i].id);
+const place = (i: number) => (i === BOOK ? BOOK_ID : i === DISPLAY ? DISPLAY_ID : PIECES[i].id);
 
 export default function Gallery() {
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -112,7 +112,7 @@ export default function Gallery() {
     (i: number | null) => {
       if (i === null && history.state?.piece) return history.back();
       if (i === null) history.replaceState(history.state, '', '#menu');
-      else if (now.current.piece === null)
+      else if (now.current.piece === null || (now.current.piece === DISPLAY && i < PIECES.length))
         history.pushState({ ...mark(), piece: true }, '', '#menu/' + place(i));
       else history.replaceState(history.state, '', '#menu/' + place(i));
       show(i);
@@ -149,7 +149,13 @@ export default function Gallery() {
       if (!more) shut();
       if ((i < 0 ? null : i) !== now.current.inside) step(i < 0 ? null : i);
       const at =
-        id !== 'menu' ? -1 : more === BOOK_ID ? BOOK : PIECES.findIndex((one) => one.id === more);
+        id !== 'menu'
+          ? -1
+          : more === BOOK_ID
+            ? BOOK
+            : more === DISPLAY_ID
+              ? DISPLAY
+              : PIECES.findIndex((one) => one.id === more);
       show(at < 0 ? null : at);
     };
     // A link straight to a room, or the way back from the menu page.
@@ -277,9 +283,10 @@ export default function Gallery() {
       if (e.key === 'Escape' && piece !== null) look(null);
       else if (piece === BOOK && e.key === 'ArrowRight') turn(1);
       else if (piece === BOOK && e.key === 'ArrowLeft') turn(-1);
-      else if (piece !== null && e.key === 'ArrowRight') look((piece + 1) % PIECES.length);
+      else if (piece !== null && e.key === 'ArrowRight')
+        look(piece === DISPLAY ? 0 : (piece + 1) % PIECES.length);
       else if (piece !== null && e.key === 'ArrowLeft')
-        look((piece + PIECES.length - 1) % PIECES.length);
+        look(piece === DISPLAY ? PIECES.length - 1 : (piece + PIECES.length - 1) % PIECES.length);
       else if (e.key === 'Escape' && inside !== null) leave();
       else if (inside === null && (e.key === 'ArrowRight' || e.key === 'ArrowUp')) walk(stop + 1);
       else if (inside === null && (e.key === 'ArrowLeft' || e.key === 'ArrowDown')) walk(stop - 1);
@@ -311,7 +318,8 @@ export default function Gallery() {
       reading && leaf > 0
         ? [side <= 0 ? leaf * 2 - 3 : -1, side >= 0 ? leaf * 2 - 2 : -1].filter((i) => pages[i])
         : [],
-    shown = piece !== null && !reading && inside !== null ? PIECES[piece] : null,
+    near = piece === DISPLAY && inside !== null,
+    shown = piece !== null && piece < BOOK && inside !== null ? PIECES[piece] : null,
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const room = inside === null ? null : ROOMS[inside],
@@ -468,12 +476,18 @@ export default function Gallery() {
         <section
           className={styles.room}
           aria-labelledby="room-name"
-          key={room.id + (shown ? shown.id : '')}
+          key={room.id + (shown ? shown.id : near ? DISPLAY_ID : '')}
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
-            {shown ? shown.name : room.name}
+            {shown ? shown.name : near ? 'Best Seller' : room.name}
           </h2>
-          <p>{shown ? shown.line : room.text}</p>
+          <p>
+            {shown
+              ? shown.line
+              : near
+                ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
+                : room.text}
+          </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
               {money(offer(shown)!.price)}
@@ -482,25 +496,37 @@ export default function Gallery() {
           )}
           {room.id === 'menu' && !shown && (
             <ul className={styles.best}>
-              {!failed && (
-                <li>
-                  <button type="button" onClick={() => look(BOOK)}>
-                    <span>Buku menu</span>
-                  </button>
-                </li>
+              {!failed && !near && (
+                <>
+                  <li>
+                    <button type="button" onClick={() => look(BOOK)}>
+                      <span>Buku menu</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => look(DISPLAY)}>
+                      <span>Etalase best seller</span>
+                    </button>
+                  </li>
+                </>
               )}
-              {PIECES.map((one, i) => (
-                <li key={one.id}>
-                  <button type="button" onClick={() => look(i)}>
-                    <span>{one.name}</span>
-                    {offer(one) && <span>{money(offer(one)!.price)}</span>}
-                  </button>
-                </li>
-              ))}
+              {(near || failed) &&
+                PIECES.map((one, i) => (
+                  <li key={one.id}>
+                    <button type="button" onClick={() => look(i)}>
+                      <span>{one.name}</span>
+                      {offer(one) && <span>{money(offer(one)!.price)}</span>}
+                    </button>
+                  </li>
+                ))}
             </ul>
           )}
           <div className={styles.actions}>
-            {shown ? (
+            {near ? (
+              <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                <ArrowLeft size={18} /> Kembali ke ruangan
+              </button>
+            ) : shown ? (
               <>
                 <button
                   type="button"

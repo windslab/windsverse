@@ -278,12 +278,28 @@ function cups() {
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
+  const pale = ink.clone();
+  pale.color.set(0xf4f1ea);
   new THREE.TextureLoader().load('/gallery/cup-print.webp?v=1', (map) => {
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     ink.map = map;
     ink.opacity = 1;
     ink.needsUpdate = true;
+    // The same drawing in white for the dark americano.
+    const { width, height } = map.image as HTMLImageElement,
+      c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const x = c.getContext('2d')!;
+    x.drawImage(map.image as HTMLImageElement, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, width, height);
+    pale.map = new THREE.CanvasTexture(c);
+    pale.map.anisotropy = 8;
+    pale.opacity = 1;
+    pale.needsUpdate = true;
   });
   // The print, 5.5 by 5.5, laid around the cup.
   const print = new THREE.PlaneGeometry(5.5, 5.5, 28, 8),
@@ -376,7 +392,7 @@ function cups() {
       sealed = new THREE.Mesh(lid, seal);
     top.position.y = sealed.position.y = 10.98;
     const shine = new THREE.Mesh(shape, clear),
-      mark = new THREE.Mesh(print, ink);
+      mark = new THREE.Mesh(print, i === 2 ? pale : ink);
     mark.renderOrder = 3;
     shine.renderOrder = 4;
     sealed.renderOrder = 4;
@@ -1112,5 +1128,5 @@ export function menuTable(light: boolean, wood: THREE.Material) {
   });
   // Only the table shows in the polished floor.
   for (const one of group.children.slice(2)) one.traverse((o) => o.layers.set(1));
-  return { group, pieces, hits, top: SIDE * SCALE };
+  return { group, pieces, hits, top: SIDE * SCALE, half: HALF * SCALE };
 }

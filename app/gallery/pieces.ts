@@ -35,3 +35,7 @@ export const PIECES = [
 /** The menu book beside the table comes after the pieces on it, with an address of its own. */
 export const BOOK = PIECES.length;
 export const BOOK_ID = 'buku';
+
+/** The whole display, seen from close by. */
+export const DISPLAY = BOOK + 1;
+export const DISPLAY_ID = 'etalase';

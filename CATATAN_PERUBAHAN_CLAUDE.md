@@ -1468,4 +1468,6 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Gerakan halaman dihitung di `menu-leaf.ts`; `tests/menu-leaf.test.ts` memastikan tidak ada halaman yang saling menembus.
 - Kedua sisi lembar buku dipakai: satu jenis menu per halaman, urut sesuai kategori kafe. Di HP satu halaman tampil sekaligus.
 - Font buku: Gloock (judul), Young Serif (menu), Crimson Pro miring (keterangan); lisensi OFL ikut disimpan di `public/gallery/fonts/`. Gambar ukirannya digambar di `menu-art.ts`.
-- Buku diam di sisi kanan stand. Logo Winds Space dipahat di dinding belakang (`engrave.ts`).
+- Buku diam di sisi kanan stand. Logo Winds Space dipahat di badan etalase (`engrave.ts`), kalimat tentang Winds Space ada di dinding belakang.
+- Papan di atas pintu Menu berbentuk logo, jadi bayangannya juga logo. Sablon americano putih.
+- Masuk ruangan: kamera bergerak halus lewat pintu lalu memperlihatkan seluruh ruangan. Etalase (`#menu/etalase`) dan buku baru didekati setelah ditekan.

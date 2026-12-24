@@ -307,12 +307,13 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
   const alu = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.82, metalness: 0.15 }),
     bulb = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
 
-  return (text: string): Sign => {
+  /** The name of a room, or a drawing (white is metal) that the plate is cut along. */
+  return (text: string, emblem?: string): Sign => {
     const group = new THREE.Group(),
-      letters = stencil(text),
+      letters = emblem ? canvas2d(1024, 373)[0] : stencil(text),
       ratio = letters.width / letters.height,
-      depth = 0.42,
-      plateW = Math.min(2.7, depth * ratio * 1.12 + 0.12);
+      depth = emblem ? 0.52 : 0.42,
+      plateW = emblem ? 1.5 : Math.min(2.7, depth * ratio * 1.12 + 0.12);
     const put = (
       geometry: THREE.BufferGeometry,
       m: THREE.Material,
@@ -330,9 +331,20 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     const pw = 1024,
       ph = Math.round((pw * depth) / plateW),
       [face, f] = canvas2d(pw, ph);
-    f.drawImage(brushed, 0, 0, pw, ph);
-    f.globalCompositeOperation = 'destination-out';
-    f.drawImage(letters, pw * 0.03, ph * 0.02, pw * 0.94, ph * 0.94);
+    const punch = () => {
+      f.globalCompositeOperation = 'source-over';
+      f.clearRect(0, 0, pw, ph);
+      f.drawImage(brushed, 0, 0, pw, ph);
+      f.globalCompositeOperation = emblem ? 'destination-in' : 'destination-out';
+      if (emblem) f.drawImage(letters, 0, 0, pw, ph);
+      else f.drawImage(letters, pw * 0.03, ph * 0.02, pw * 0.94, ph * 0.94);
+      if (!emblem) return;
+      // Thin bars hold the letters that would otherwise fall out of their frame.
+      f.globalCompositeOperation = 'destination-over';
+      f.fillStyle = '#c9cbcb';
+      for (const y of [0.4, 0.68]) f.fillRect(pw * 0.02, ph * y, pw * 0.54, ph * 0.014);
+    };
+    punch();
     const cut = new THREE.CanvasTexture(face);
     cut.colorSpace = THREE.SRGBColorSpace;
     cut.anisotropy = 8;
@@ -354,9 +366,18 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
       m.position.set(0, y, depth / 2);
       plate.add(m);
     }
-    const lip = new THREE.Mesh(soft(plateW + 0.02, 0.05, 0.016, 0.007), alu);
-    lip.position.set(0, 0.004, depth);
-    plate.add(lip);
+    if (emblem)
+      // Two arms carry it from the rail to the upper edge of its frame.
+      for (const x of [-0.36, 0.1]) {
+        const arm = new THREE.Mesh(soft(0.03, 0.012, depth * 0.3, 0.004), alu);
+        arm.position.set(x * plateW, 0.002, depth * 0.14);
+        plate.add(arm);
+      }
+    else {
+      const lip = new THREE.Mesh(soft(plateW + 0.02, 0.05, 0.016, 0.007), alu);
+      lip.position.set(0, 0.004, depth);
+      plate.add(lip);
+    }
     // Fixed to the wall by a rail with a screw at either end, never quite in the same position.
     put(soft(plateW + 0.02, 0.1, 0.022, 0.008), alu, 0, plateY + 0.03, 0.009);
     for (const side of [-1, 1]) {
@@ -423,56 +444,63 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
       y0 = row(plateY - 0.09),
       y1 = row(doorTop + 0.3),
       wide = (t: number) => (1.06 + t * 0.2) * plateW * px,
-      [thrown, t] = canvas2d(w, h);
-    for (let y = Math.floor(y0); y < y1; y++) {
-      const v = (y - y0) / (y1 - y0),
-        span = wide(v) * 0.94;
-      t.drawImage(
-        letters,
-        0,
-        Math.max(0, v) * (letters.height - 1),
-        letters.width,
-        1,
-        w / 2 - span / 2,
-        y,
-        span,
-        1.4,
-      );
-    }
-    const [dark, s] = canvas2d(w, h);
-    s.shadowColor = '#000';
-    s.shadowOffsetX = w * 2;
-    s.shadowBlur = 16;
-    s.beginPath();
-    s.moveTo(w / 2 - wide(0) / 2 - w * 2, y0 - 8);
-    s.lineTo(w / 2 + wide(0) / 2 - w * 2, y0 - 8);
-    s.lineTo(w / 2 + wide(1) / 2 - w * 2, y1 + 4);
-    s.lineTo(w / 2 - wide(1) / 2 - w * 2, y1 + 4);
-    s.fill();
-    // Right behind the plate no light gets through at all: it sits tight against the wall.
-    s.shadowBlur = 3;
-    s.fillRect(w / 2 - (plateW * px) / 2 - w * 2, row(plateY + 0.07), plateW * px, 0.17 * px);
-    s.globalCompositeOperation = 'destination-out';
-    s.shadowBlur = 3.5;
-    s.drawImage(thrown, -w * 2, 0);
-    const [wallLight, l] = canvas2d(w, h);
-    l.drawImage(pool, 0, 0, w, h);
-    l.globalCompositeOperation = 'destination-out';
-    l.globalAlpha = 0.93;
-    l.drawImage(dark, 0, 0);
-    l.globalAlpha = 1;
-    l.fillRect(w / 2 - (plateW * px) / 2, row(plateY + 0.07), plateW * px, 0.13 * px);
-    // Nothing to shine on where the doorway is open.
-    const sill = row(doorTop),
-      dw = doorWidth * px + 20,
-      r = round * px;
-    l.beginPath();
-    l.moveTo(w / 2 - dw / 2, h);
-    l.lineTo(w / 2 - dw / 2, sill + r);
-    l.arcTo(w / 2 - dw / 2, sill - 10, w / 2, sill - 10, r);
-    l.arcTo(w / 2 + dw / 2, sill - 10, w / 2 + dw / 2, h, r);
-    l.lineTo(w / 2 + dw / 2, h);
-    l.fill();
+      [wallLight, l] = canvas2d(w, h);
+    const paint = () => {
+      const [thrown, t] = canvas2d(w, h);
+      for (let y = Math.floor(y0); y < y1; y++) {
+        const v = (y - y0) / (y1 - y0),
+          span = wide(v) * 0.94;
+        t.drawImage(
+          letters,
+          0,
+          Math.max(0, v) * (letters.height - 1),
+          letters.width,
+          1,
+          w / 2 - span / 2,
+          y,
+          span,
+          1.4,
+        );
+      }
+      const [dark, s] = canvas2d(w, h);
+      s.shadowColor = '#000';
+      s.shadowOffsetX = w * 2;
+      if (!emblem) {
+        s.shadowBlur = 16;
+        s.beginPath();
+        s.moveTo(w / 2 - wide(0) / 2 - w * 2, y0 - 8);
+        s.lineTo(w / 2 + wide(0) / 2 - w * 2, y0 - 8);
+        s.lineTo(w / 2 + wide(1) / 2 - w * 2, y1 + 4);
+        s.lineTo(w / 2 - wide(1) / 2 - w * 2, y1 + 4);
+        s.fill();
+        // Right behind the plate no light gets through at all: it sits tight against the wall.
+        s.shadowBlur = 3;
+        s.fillRect(w / 2 - (plateW * px) / 2 - w * 2, row(plateY + 0.07), plateW * px, 0.17 * px);
+        s.globalCompositeOperation = 'destination-out';
+      }
+      s.shadowBlur = 3.5;
+      s.drawImage(thrown, -w * 2, 0);
+      l.globalCompositeOperation = 'source-over';
+      l.clearRect(0, 0, w, h);
+      l.drawImage(pool, 0, 0, w, h);
+      l.globalCompositeOperation = 'destination-out';
+      l.globalAlpha = 0.93;
+      l.drawImage(dark, 0, 0);
+      l.globalAlpha = 1;
+      l.fillRect(w / 2 - (plateW * px) / 2, row(plateY + 0.07), plateW * px, 0.13 * px);
+      // Nothing to shine on where the doorway is open.
+      const sill = row(doorTop),
+        dw = doorWidth * px + 20,
+        r = round * px;
+      l.beginPath();
+      l.moveTo(w / 2 - dw / 2, h);
+      l.lineTo(w / 2 - dw / 2, sill + r);
+      l.arcTo(w / 2 - dw / 2, sill - 10, w / 2, sill - 10, r);
+      l.arcTo(w / 2 + dw / 2, sill - 10, w / 2 + dw / 2, h, r);
+      l.lineTo(w / 2 + dw / 2, h);
+      l.fill();
+    };
+    paint();
     const map = new THREE.CanvasTexture(wallLight);
     map.anisotropy = 8;
     const light = new THREE.MeshBasicMaterial({
@@ -484,6 +512,20 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
       blending: THREE.AdditiveBlending,
     });
     put(new THREE.PlaneGeometry(VIEW.w, VIEW.h), light, 0, top - VIEW.h / 2, 0.006);
+    if (emblem) {
+      const drawing = new Image();
+      drawing.onload = () => {
+        const x = letters.getContext('2d')!;
+        x.drawImage(drawing, 0, 0, letters.width, letters.height);
+        const image = x.getImageData(0, 0, letters.width, letters.height);
+        for (let i = 0; i < image.data.length; i += 4) image.data[i + 3] = image.data[i];
+        x.putImageData(image, 0, 0);
+        punch();
+        paint();
+        cut.needsUpdate = map.needsUpdate = true;
+      };
+      drawing.src = emblem;
+    }
     return { group, light };
   };
 }

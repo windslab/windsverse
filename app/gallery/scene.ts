@@ -9,7 +9,7 @@ import { engraving } from './engrave';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
-import { BOOK } from './pieces';
+import { BOOK, DISPLAY } from './pieces';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -37,10 +37,19 @@ const HALF = 3.4,
   EXIT = -1,
   EYE = 1.62,
   DEPTH = 3.1,
-  // How far in front of the middle of the table the menu book stands.
-  STAND = 0.98,
-  // The carved logo on the wall behind the table.
-  LOGO = { w: 1.9, y: 2.2, ratio: 0.364 },
+  // The menu room: how far in the middle of the table stands, and how far in front of it the book.
+  TABLE = 4.15,
+  STAND = 2.1,
+  LAMP = 1.9,
+  // The logo carved into the front of the table.
+  LOGO = { w: 0.84, y: 0.85, ratio: 0.364 },
+  // The words on the wall behind it.
+  WORDS = [
+    'Winds Space is a hyper',
+    'realistic painting project',
+    'that uses space and time',
+    'as the medium',
+  ],
   MENU = ROOMS.findIndex((room) => room.id === 'menu');
 
 export type GalleryEvents = {
@@ -433,7 +442,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     shell.receiveShadow = true;
     const lid = mesh(g, new THREE.PlaneGeometry(dark ? 4.8 : 3.8, 5), plasterOf(tint), 0, 4, -2.8);
     lid.rotation.x = Math.PI / 2;
-    const plaque = (dark ? archSign : sign)(room.name.toUpperCase());
+    const plaque = (dark ? archSign : sign)(
+      room.name.toUpperCase(),
+      i === MENU ? '/gallery/logo-engraved.webp?v=1' : undefined,
+    );
     g.add(
       shine(
         dark
@@ -475,7 +487,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   // The menu room: a table with its own lamp on the ceiling, a narrow beam with crisp shadows.
   const table = menuTable(coarse, wood),
     menu = rooms[MENU];
-  table.group.position.z = -DEPTH;
+  table.group.position.z = -TABLE;
   menu.g.add(shine(table.group, 0.55));
   // In front of it the menu book on its stand.
   const book = menuBook(
@@ -484,36 +496,80 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     new THREE.MeshStandardMaterial({ color: 0xcbc6bb, roughness: 0.8, dithering: true }),
     coarse,
   );
-  book.group.position.set(0, 0, -DEPTH + STAND);
+  book.group.position.set(0, 0, -TABLE + STAND);
   book.group.children[2].traverse((o) => o.layers.set(1));
   const grain = (wood as THREE.MeshStandardMaterial).envMapIntensity;
   menu.g.add(shine(book.group, 0.1));
   book.brass.envMapIntensity = 0.8;
   (wood as THREE.MeshStandardMaterial).envMapIntensity = grain;
-  // The name of the house, cut into the middle of the back wall, with a little light on it.
+  // The name of the house, cut into the front of the table.
   const engraved = engraving(
     new THREE.TextureLoader().load('/gallery/logo-engraved.webp?v=1'),
     LOGO.w,
     LOGO.w * LOGO.ratio,
-    0.03,
+    0.014,
   );
-  engraved.position.set(0, LOGO.y, -5.77);
+  engraved.position.set(0, LOGO.y, -TABLE + table.half + 0.003);
   engraved.layers.set(1);
   menu.g.add(engraved);
-  const wash = mesh(menu.g, new THREE.PlaneGeometry(4.2, 2.6), beam(radial, 0xffe6c6, 0.13));
-  wash.position.set(0, LOGO.y + 0.2, -5.76);
+  // On the wall behind it, what the house is about, as at the start of an exhibition.
+  const sheet = document.createElement('canvas');
+  sheet.width = coarse ? 1024 : 2048;
+  sheet.height = sheet.width / 2;
+  const words = new THREE.CanvasTexture(sheet);
+  words.colorSpace = THREE.SRGBColorSpace;
+  words.anisotropy = 8;
+  const caption = mesh(
+    menu.g,
+    new THREE.PlaneGeometry(2.7, 1.35),
+    new THREE.MeshStandardMaterial({
+      map: words,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.7,
+    }),
+    0,
+    2.82,
+    -5.77,
+  );
+  caption.layers.set(1);
+  void new FontFace('Gloock', 'url(/gallery/fonts/Gloock-Regular.ttf?v=1)').load().then(
+    (face) => {
+      document.fonts.add(face);
+      const x = sheet.getContext('2d')!,
+        w = sheet.width;
+      x.font = `400 ${w * 0.078}px Gloock, Georgia, serif`;
+      x.textAlign = 'center';
+      x.fillStyle = '#1b1915';
+      WORDS.forEach((line, i) => x.fillText(line, w / 2, w * (0.11 + i * 0.106)));
+      words.needsUpdate = true;
+    },
+    () => {},
+  );
+  const wash = mesh(menu.g, new THREE.PlaneGeometry(4.6, 2.8), beam(radial, 0xffe6c6, 0.2));
+  wash.position.set(0, 2.7, -5.76);
   wash.layers.set(1);
+  const tableHit = mesh(
+    menu.g,
+    new THREE.BoxGeometry(table.half * 2, table.top, table.half * 2),
+    new THREE.MeshBasicMaterial({ visible: false }),
+    0,
+    table.top / 2,
+    -TABLE,
+  );
+  tableHit.layers.set(1);
+  tableHit.userData.piece = DISPLAY;
   const bookHit = mesh(
     menu.g,
     new THREE.BoxGeometry(1.04, 1.02, 0.62),
     new THREE.MeshBasicMaterial({ visible: false }),
     0,
     0.51,
-    -DEPTH + STAND,
+    -TABLE + STAND,
   );
   bookHit.layers.set(1);
   bookHit.userData.piece = BOOK;
-  const beamer = new THREE.SpotLight(0xfff1dc, 0, 9, 0.42, 0.7, 1.4);
+  const beamer = new THREE.SpotLight(0xfff1dc, 0, 9, 0.5, 0.7, 1.4);
   // The glazed snacks and the china catch more of the room than the plaster does.
   const softBoxes = new THREE.PMREMGenerator(renderer),
     boxes = studio(menu.g.rotation.y),
@@ -538,8 +594,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   beamer.shadow.normalBias = 0.004;
   beamer.shadow.radius = 4;
   beamer.shadow.autoUpdate = false;
-  beamer.position.set(1.05, 3.72, -DEPTH + 1.45);
-  beamer.target.position.set(0, table.top - 0.1, -DEPTH + 0.35);
+  beamer.position.set(1.05, 3.72, -TABLE + LAMP);
+  beamer.target.position.set(0, table.top - 0.1, -TABLE + 0.35);
   const black = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }),
     can = mesh(menu.g, new THREE.CylinderGeometry(0.07, 0.07, 0.24, 24), black),
     aimCan = () => {
@@ -549,7 +605,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       can.translateY(-0.13);
     };
   aimCan();
-  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 1.05, 3.88, -DEPTH + 1.45);
+  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 1.05, 3.88, -TABLE + LAMP);
   menu.g.add(beamer, beamer.target);
 
   const gateHit = mesh(
@@ -614,7 +670,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const reflect = mirror.onBeforeRender;
   let skipped = 0;
   mirror.onBeforeRender = (...args) => {
-    if (piece !== null && ++skipped % 6) return;
+    if (piece !== null && !glide && ++skipped % 6) return;
     reflect.apply(mirror, args);
   };
   const matte = mesh(
@@ -740,9 +796,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (!portrait) want.shift.y = 0.05;
     } else if (inside === MENU) {
       if (piece === null) {
-        const far = portrait ? Math.min(3.4, 1.45 / (0.89 * camera.aspect)) : 3.2;
-        want.at.set(Math.sin(around) * far, portrait ? 2.35 : 2.05, Math.cos(around) * far);
-        want.look.set(0, portrait ? 1.12 : 1.22, 0);
+        // From the doorway: the whole room. Walking around the table one stays inside its walls.
+        const far = TABLE + (portrait ? 0.9 : 1.1);
+        want.at.set(Math.sin(around) * 1.7, portrait ? 2.2 : 2.05, Math.cos(around) * far);
+        want.look.set(0, portrait ? 1.4 : 1.2, 0);
+      } else if (piece === DISPLAY) {
+        const far = portrait ? Math.min(3.3, 1.45 / (0.89 * camera.aspect)) : 2.75;
+        want.at.set(Math.sin(around) * far * 0.85, portrait ? 2.6 : 2.45, Math.cos(around) * far);
+        want.look.set(0, portrait ? 1.1 : 1.02, 0);
       } else if (piece === BOOK) {
         // Straight in front of the page; on a phone only the right-hand one fits.
         const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
@@ -770,13 +831,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         want.look.copy(middle);
         want.at.copy(middle).add(a.set(0, Math.sin(up) * far, Math.cos(up) * far));
       }
-      want.at.z -= DEPTH;
-      want.look.z -= DEPTH;
+      want.at.z -= TABLE;
+      want.look.z -= TABLE;
       menu.g.localToWorld(want.at);
       menu.g.localToWorld(want.look);
       want.shift.set(
-        portrait ? 0 : piece === null ? -0.2 : -0.215,
-        portrait ? 0.19 : piece === null ? 0.05 : 0,
+        portrait ? 0 : piece === null ? -0.17 : -0.215,
+        portrait ? (piece === null ? 0.16 : 0.19) : 0,
       );
     } else if (inside !== null) {
       const { side, z } = place[inside],
@@ -809,7 +870,21 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     out = new THREE.Vector3(),
     street0 = new THREE.Vector3(0, 1.66, 1.6),
     beyond = new THREE.Vector3(0, 1.7, 9);
+  /** On the way from one standpoint to the next; `via` is the doorway in between. */
+  let glide: (Pose & { via: THREE.Vector3 | null; time: number; t: number }) | null = null;
+  const setOff = (time: number, room: number | null = null) => {
+    if (still || !opened || arrival < 1 || going !== null) return;
+    glide = {
+      at: pose.at.clone(),
+      look: pose.look.clone(),
+      shift: pose.shift.clone(),
+      via: room === null ? null : rooms[room].g.localToWorld(new THREE.Vector3(0, 1.8, 1.7)),
+      time,
+      t: 0,
+    };
+  };
   const jump = () => {
+    glide = null;
     walk = target;
     aim();
     pose.at.copy(want.at);
@@ -822,10 +897,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       h = canvas.clientHeight || innerHeight;
     const was = portrait;
     portrait = w / h < 0.85;
-    // On a phone the carved logo fits between the two buttons at the top.
-    engraved.scale.setScalar(portrait ? 0.74 : 1);
-    engraved.position.y = LOGO.y - (portrait ? 0.38 : 0);
-    wash.position.y = engraved.position.y + 0.2;
+    // On a phone the words fit between the buttons at the top and the drinks.
+    caption.scale.setScalar(portrait ? 0.88 : 1);
+    caption.position.y = portrait ? 2.47 : 2.82;
     if (piece === BOOK && was !== portrait) {
       side = 1;
       tell();
@@ -872,13 +946,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     ray.setFromCamera(pointer, camera);
     if (!opened) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
-    if (inside === MENU && piece === null) ray.layers.enable(1);
-    touched =
-      inside === MENU && piece === null
-        ? ((ray.intersectObjects([...table.hits, bookHit])[0]?.object.userData.piece as
-            | number
-            | undefined) ?? null)
-        : null;
+    touched = null;
+    if (inside === MENU && (piece === null || piece === DISPLAY)) {
+      ray.layers.enable(1);
+      const all = piece === null ? [tableHit, bookHit] : [];
+      const hit = ray.intersectObjects([...table.hits, ...all])[0]?.object.userData.piece as
+        | number
+        | undefined;
+      // From the doorway one first steps up to the display, and then to what stands on it.
+      if (hit !== undefined) touched = piece === null && hit !== BOOK ? DISPLAY : hit;
+    }
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
@@ -934,7 +1011,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           slide = 0;
           book.drag(by);
         }
-      } else if (piece !== null) turnedTo += (e.clientX - grab.last) * 0.011;
+      } else if (piece !== null && piece !== DISPLAY) turnedTo += (e.clientX - grab.last) * 0.011;
       else {
         const far = portrait ? 0.5 : 0.95;
         aroundTo = THREE.MathUtils.clamp(aroundTo - (e.clientX - grab.last) * 0.005, -far, far);
@@ -1121,7 +1198,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       aside += (toward - aside) * ease(slide ? 14 : 4.5);
       // The lamp swings over to what is being looked at.
       const at = beamer.target.position,
-        to = -DEPTH + (inside !== MENU || piece === null ? 0.35 : piece === BOOK ? STAND : 0);
+        to =
+          -TABLE +
+          (inside !== MENU || piece === null
+            ? 0.8
+            : piece === BOOK
+              ? STAND
+              : piece === DISPLAY
+                ? 0.35
+                : 0);
       if (Math.abs(to - at.z) > 0.002) {
         at.z += (to - at.z) * ease(3);
         aimCan();
@@ -1175,6 +1260,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         .lerp(ahead, THREE.MathUtils.smootherstep(u, 0.05, 0.6))
         .lerp(want.look, THREE.MathUtils.smootherstep(u, 0.5, 1));
       pose.shift.lerpVectors(from.shift, want.shift, u);
+    } else if (glide) {
+      // Sets off gently, passes through the middle of the doorway and comes to rest as gently.
+      glide.t = Math.min(1, glide.t + dt / glide.time);
+      const u = THREE.MathUtils.smootherstep(glide.t, 0, 1);
+      if (glide.via) {
+        a.lerpVectors(glide.at, glide.via, u);
+        b.lerpVectors(glide.via, want.at, u);
+        pose.at.lerpVectors(a, b, u);
+      } else pose.at.lerpVectors(glide.at, want.at, u);
+      pose.look.lerpVectors(glide.look, want.look, u);
+      pose.shift.lerpVectors(glide.shift, want.shift, u);
+      if (glide.t === 1) glide = null;
     } else {
       pose.at.lerp(want.at, ease(3.2));
       pose.look.lerp(want.look, ease(3.2));
@@ -1186,7 +1283,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       still || (inside === MENU && piece === BOOK)
         ? 0
         : inside === MENU
-          ? piece === null
+          ? piece === null || piece === DISPLAY
             ? 0.5
             : 0.25
           : 1;
@@ -1291,6 +1388,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         target = stop = i;
         going = null;
       }
+      if (i !== inside) setOff(i === null ? 2.2 : 3, i ?? inside);
       inside = i;
       hovered = touched = piece = null;
       book.turn(0);
@@ -1299,7 +1397,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     },
     /** Steps up to one of the things on the menu table, or back from it. */
     look(i: number | null) {
-      if (i !== piece) turned = turnedTo = 0;
+      if (i !== piece) {
+        turned = turnedTo = 0;
+        // Only a step within the room: on the way in the glide has begun already.
+        if (inside === MENU && !glide?.via) setOff(1.9);
+      }
       piece = i;
       touched = null;
       if (i !== BOOK) {
