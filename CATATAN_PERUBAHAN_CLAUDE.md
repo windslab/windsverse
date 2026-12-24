@@ -1441,8 +1441,10 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
   sederhana, tanpa file model. Kafe 3D dan fitur lain baru dimuat saat dibuka.
 - Plakat ruangan: pelat aluminium hitam doff berlubang huruf dengan lampu di atasnya; nama di dinding adalah
   bayangannya, digambar sekali ke tekstur di `signMaker`. Logo pintu: `public/windsverse-logo.webp`.
-- Ruang Menu sudah berisi (`menu-table.ts`, nama dan teks di `pieces.ts`): meja kubus putih berbevel tipis dengan Iced
-  Coffee Aren, Winds Chocolate, Green Apple Americano, bakso goreng, dan tahu goreng. Cup 14 oz dibuat dalam skala
+- Ruang Menu sudah berisi (`menu-table.ts`, nama dan teks di `pieces.ts`): meja putih berbevel tipis yang sisi belakangnya
+  melengkung dan menyatu dengan tiga anak tangga melingkar, bergaris kayu tipis; di atasnya Iced
+  Coffee Aren, Winds Chocolate, Green Apple Americano, bakso goreng, dan tahu goreng
+  (piring putih persegi dengan cup saus sambal). Cup 14 oz dibuat dalam skala
   sentimeter dengan sablon 5,5 x 5,5 cm (`public/gallery/cup-print.webp?v=1`; naikkan angkanya bila gambar diganti).
   Geser untuk mengitari meja, tekan sajian untuk melihat dari dekat (`/#menu/aren`), geser lagi untuk memutarnya.
   Harga dan status diambil dari menu kafe berdasarkan nama produk; tanpa produk yang cocok, harga tidak tampil.

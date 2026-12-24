@@ -460,11 +460,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     };
   });
   // The menu room: a table with its own lamp on the ceiling, a narrow beam with crisp shadows.
-  const table = menuTable(coarse),
+  const table = menuTable(coarse, wood),
     menu = rooms[MENU];
   table.group.position.z = -DEPTH;
   menu.g.add(shine(table.group, 0.55));
   const beamer = new THREE.SpotLight(0xfff1dc, 0, 9, 0.34, 0.7, 1.4);
+  // The glazed snacks and the china catch more of the room than the plaster does.
+  table.group.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    if (m instanceof THREE.MeshStandardMaterial && m.roughness < 0.25 && !m.transparent)
+      m.envMapIntensity = 0.9;
+  });
   beamer.castShadow = true;
   beamer.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
   beamer.shadow.camera.near = 1;
@@ -657,9 +663,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (!portrait) want.shift.y = 0.05;
     } else if (inside === MENU) {
       if (piece === null) {
-        const far = portrait ? Math.min(3.3, 1.42 / (0.89 * camera.aspect)) : 1.95;
+        const far = portrait ? Math.min(3.3, 1.42 / (0.89 * camera.aspect)) : 2.1;
         want.at.set(Math.sin(around) * far, portrait ? 2.2 : 2.08, Math.cos(around) * far);
-        want.look.set(0, table.top + (portrait ? 0.02 : 0.05), 0);
+        want.look.set(0, table.top + (portrait ? 0.1 : 0.14), 0);
       } else {
         const { middle, drink } = table.pieces[piece],
           far = Math.max(drink ? 0.92 : 0.86, (drink ? 0.34 : 0.46) / (0.89 * camera.aspect)),

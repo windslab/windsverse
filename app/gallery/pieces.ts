@@ -21,13 +21,13 @@ export const PIECES = [
   {
     id: 'bakso',
     name: 'Bakso Goreng',
-    line: 'Bakso yang digoreng sampai kecokelatan.',
+    line: 'Bakso goreng berbalut saus tumis, dengan saus sambal.',
     find: /^bakso goreng$/i,
   },
   {
     id: 'tahu',
     name: 'Tahu Goreng',
-    line: 'Tahu yang digoreng sampai keemasan.',
+    line: 'Tahu yang digoreng sampai keemasan, dengan saus sambal.',
     find: /^tahu goreng$/i,
   },
 ] as const;

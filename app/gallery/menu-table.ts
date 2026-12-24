@@ -3,13 +3,17 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise } from './building';
 
-// The menu room: a white cube with three iced drinks and two plates of snacks on it. Everything is
-// measured in centimetres as in the café (a 14 oz cup, its print 5.5 by 5.5) and then shown larger
-// than life, the way a gallery would.
+// The menu room: a white table whose back half is round, with a curved flight of three steps rising
+// from it. An iced drink stands on every step, two plates of snacks in front. Everything is measured
+// in centimetres as in the café (a 14 oz cup, its print 5.5 by 5.5) and shown larger than life.
 
 /** Metres in the room for every centimetre on the table. */
 const SCALE = 0.029,
-  SIDE = 38;
+  SIDE = 38,
+  HALF = SIDE / 2,
+  // The stairs: how far the open middle reaches, and how high every step is.
+  WELL = 6.4,
+  RISE = 3.4;
 
 const hash = (x: number, y: number, z: number) => {
   const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
@@ -41,7 +45,7 @@ const { smoothstep, lerp } = THREE.MathUtils;
 const bodyAt = (y: number) => 3.45 + ((y - 0.3) / 8.6) * 0.65;
 const FULL = 9.75;
 
-type Drink = { stops: [number, string][]; swirl: number; drip: number; ice: string; top: string };
+type Drink = { stops: [number, string][]; swirl: number; drip: number; top: string };
 const DRINKS: Drink[] = [
   // Milk on top, coffee and palm sugar below.
   {
@@ -56,7 +60,6 @@ const DRINKS: Drink[] = [
     ],
     swirl: 0.24,
     drip: 0.05,
-    ice: '#fff6e6',
     top: '#bd8d5b',
   },
   // Dark chocolate running down into milk.
@@ -72,29 +75,28 @@ const DRINKS: Drink[] = [
     ],
     swirl: 0.12,
     drip: 0.3,
-    ice: '#e0a878',
     top: '#38150a',
   },
-  // Americano over green apple.
+  // Black coffee, nearly opaque, over a thick layer of green apple syrup.
   {
     stops: [
-      [0, '#6b4128'],
-      [0.18, '#53301c'],
-      [0.5, '#3a1a0b'],
-      [0.7, '#331c08'],
-      [0.8, '#38380a'],
-      [0.9, '#4a6210'],
-      [1, '#3a5212'],
+      [0, '#573012'],
+      [0.06, '#38200d'],
+      [0.35, '#2d180a'],
+      [0.7, '#231207'],
+      [0.77, '#1c1905'],
+      [0.8, '#0c3f0a'],
+      [0.9, '#08500e'],
+      [1, '#053508'],
     ],
-    swirl: 0.07,
-    drip: 0.03,
-    ice: '#d9a27a',
-    top: '#5d3821',
+    swirl: 0.035,
+    drip: 0.05,
+    top: '#241007',
   },
 ];
 
-/** What one sees through the plastic: the layers of the drink, with ice pressed against the side. */
-function drinkMap({ stops, swirl, drip, ice }: Drink, seed: number) {
+/** What one sees through the plastic: the layers of the drink, painted once and laid around the cup. */
+function drinkMap({ stops, swirl, drip }: Drink, seed: number) {
   const w = 1024,
     h = 372,
     c = document.createElement('canvas'),
@@ -147,73 +149,9 @@ function drinkMap({ stops, swirl, drip, ice }: Drink, seed: number) {
   small.getContext('2d')!.putImageData(image, 0, 0);
   x.imageSmoothingQuality = 'high';
   x.drawImage(small, 0, 0, w, h);
-  x.fillStyle = x.strokeStyle = ice;
-  for (let i = 0; i < 15; i++) {
-    const s = 62 + hash(i, seed, 3) * 34,
-      px = ((i * 0.618 + hash(i, seed, 1) * 0.06) % 1) * w,
-      py = 26 + hash(i, seed, 2) * 165;
-    for (const off of [-w, 0, w]) {
-      x.save();
-      x.translate(px + off, py);
-      x.rotate((hash(i, seed, 4) - 0.5) * 1.6);
-      x.filter = 'blur(3px)';
-      x.beginPath();
-      x.roundRect(-s / 2, -s / 2, s, s * 0.86, 16);
-      x.globalAlpha = 0.13;
-      x.fill();
-      x.filter = 'blur(1.5px)';
-      x.globalAlpha = 0.2;
-      x.lineWidth = 3;
-      x.stroke();
-      x.globalAlpha = 0.16;
-      x.beginPath();
-      x.moveTo(-s * 0.3, -s * 0.22);
-      x.lineTo(s * 0.1, -s * 0.3);
-      x.stroke();
-      x.restore();
-    }
-  }
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
-  map.anisotropy = 8;
-  return map;
-}
-
-/** Drops of water on the outside of a cold cup. */
-function dropMap() {
-  const s = 512,
-    c = document.createElement('canvas'),
-    x = c.getContext('2d')!,
-    height = new Float32Array(s * s);
-  c.width = c.height = s;
-  for (let i = 0; i < 620; i++) {
-    const r = 1.5 + hash(i, 1, 7) ** 4 * 8,
-      cx = hash(i, 2, 7) * s,
-      cy = hash(i, 3, 7) * s;
-    for (let b = -Math.ceil(r * 1.3); b <= r * 1.3; b++)
-      for (let a = -Math.ceil(r); a <= r; a++) {
-        const d = Math.hypot(a, b / 1.25) / r;
-        if (d >= 1) continue;
-        const at = ((Math.floor(cy + b) + s) % s) * s + ((Math.floor(cx + a) + s) % s);
-        height[at] = Math.max(height[at], Math.sqrt(1 - d * d) * r * 0.5);
-      }
-  }
-  const image = x.createImageData(s, s);
-  for (let y = 0; y < s; y++)
-    for (let q = 0; q < s; q++) {
-      const dx = height[y * s + ((q + 1) % s)] - height[y * s + ((q + s - 1) % s)],
-        dy = height[((y + s - 1) % s) * s + q] - height[((y + 1) % s) * s + q],
-        n = 1 / Math.hypot(dx * 0.5, dy * 0.5, 1);
-      image.data.set(
-        [128 - dx * 0.5 * n * 127, 128 - dy * 0.5 * n * 127, 128 + n * 127, 255],
-        (y * s + q) * 4,
-      );
-    }
-  x.putImageData(image, 0, 0);
-  const map = new THREE.CanvasTexture(c);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(3, 1.3);
   map.anisotropy = 8;
   return map;
 }
@@ -245,7 +183,7 @@ function cups() {
     film = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.05,
+      opacity: 0.03,
       roughness: 0.5,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -259,8 +197,8 @@ function cups() {
         blending: THREE.AdditiveBlending,
         ...extra,
       }),
-    wet = gloss({ normalMap: dropMap(), normalScale: new THREE.Vector2(0.55, 0.55) }),
-    seal = gloss({ roughness: 0.2 }),
+    clear = gloss({ roughness: 0.12 }),
+    seal = gloss({ roughness: 0.2, opacity: 0.45 }),
     ice = new THREE.MeshStandardMaterial({
       color: 0xf4f1ea,
       transparent: true,
@@ -333,7 +271,7 @@ function cups() {
     const top = new THREE.Mesh(lid, film),
       sealed = new THREE.Mesh(lid, seal);
     top.position.y = sealed.position.y = 10.98;
-    const shine = new THREE.Mesh(shape, wet),
+    const shine = new THREE.Mesh(shape, clear),
       mark = new THREE.Mesh(print, ink);
     mark.renderOrder = 2;
     shine.renderOrder = 3;
@@ -365,13 +303,13 @@ function fried(base: THREE.BufferGeometry, shape: (v: THREE.Vector3, color: THRE
 }
 const tint = (hex: number) => new THREE.Color(hex);
 
-/** A fried meatball: round but never a ball, blistered, with a crack or two where it burst. */
+/** A fried meatball tossed in sauce: round but never a ball, its crust smoothed by the glaze. */
 function meatball(seed: number, fine: number) {
-  const gold = tint(0x9c5a24),
-    brown = tint(0x6a3311),
-    burnt = tint(0x3a1808),
-    crumb = tint(0xc08a52);
-  return fried(new THREE.SphereGeometry(1.75, fine, Math.round(fine * 0.7)), (v, color) => {
+  const gold = tint(0x7a330e),
+    brown = tint(0x5a220a),
+    burnt = tint(0x3a1506),
+    crumb = tint(0xa35a22);
+  return fried(new THREE.SphereGeometry(1.36, fine, Math.round(fine * 0.7)), (v, color) => {
     const n = v.clone().normalize(),
       s = seed * 13.7,
       at = (k: number) => cloud(n.x * k + s, n.y * k + s * 0.7, n.z * k - s),
@@ -379,7 +317,7 @@ function meatball(seed: number, fine: number) {
       skin = at(6),
       grit = at(17),
       crack = smoothstep(0.05 - Math.abs(at(1.9) - 0.5), 0, 0.045) * smoothstep(at(1.3), 0.46, 0.6);
-    v.multiplyScalar(0.97 + lumps * 0.07 + skin * 0.05 + grit * 0.055 - crack * 0.09);
+    v.multiplyScalar(0.98 + lumps * 0.07 + skin * 0.04 + grit * 0.012 - crack * 0.05);
     color
       .copy(gold)
       .lerp(brown, smoothstep(lumps * 0.3 + skin * 0.35 + grit * 0.35, 0.36, 0.64))
@@ -423,91 +361,376 @@ function tofu(seed: number, fine: number, cut = false) {
   });
 }
 
-function plate() {
-  const one = new THREE.Mesh(
-    lathe([
-      [0, 0.02],
-      [3.7, 0],
-      [3.9, 0.12],
-      [5.6, 0.62],
-      [6.35, 1.02],
-      [6.5, 1.16],
-      [6.42, 1.27],
-      [6.2, 1.2],
-      [5.4, 0.86],
-      [4.3, 0.5],
-      [0, 0.46],
-    ]),
-    // Dark glazed clay, so the gold of the frying stands out.
-    new THREE.MeshStandardMaterial({ color: 0x1c1d1b, roughness: 0.5, side: THREE.DoubleSide }),
+// ---- Outlines seen from above, and forms drawn around them.
+
+type Flat = [number, number];
+const line = (a: Flat, b: Flat, n = 60) =>
+  Array.from({ length: n + 1 }, (_, i): Flat => [lerp(a[0], b[0], i / n), lerp(a[1], b[1], i / n)]);
+/** Part of a circle around the middle; the angle runs from the right by the back to the left. */
+const arc = (radius: number, from: number, to: number, n = 90) =>
+  Array.from({ length: n + 1 }, (_, i): Flat => {
+    const a = lerp(from, to, i / n);
+    return [Math.cos(a) * radius, -Math.sin(a) * radius];
+  });
+/** Joins lines and arcs into one outline and rounds the corners between them (0: no corner). */
+function outline(parts: Flat[][], corners: number[]) {
+  const far = (a: Flat, b: Flat) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    cut = parts.map((part, i) => {
+      const before = corners[(i + parts.length - 1) % parts.length],
+        after = corners[i];
+      return part.filter(
+        (p) => far(p, part[0]) >= before - 1e-6 && far(p, part[part.length - 1]) >= after + 1e-3,
+      );
+    }),
+    points: Flat[] = [];
+  cut.forEach((part, i) => {
+    points.push(...part);
+    if (!corners[i]) return;
+    const a = part[part.length - 1],
+      b = parts[i][parts[i].length - 1],
+      c = cut[(i + 1) % cut.length][0];
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10,
+        mix = (q: 0 | 1) => (1 - t) ** 2 * a[q] + 2 * t * (1 - t) * b[q] + t * t * c[q];
+      points.push([mix(0), mix(1)]);
+    }
+  });
+  return points;
+}
+const square = (half: number, corner: number) =>
+  outline(
+    [
+      line([half, half], [half, -half]),
+      line([half, -half], [-half, -half]),
+      line([-half, -half], [-half, half]),
+      line([-half, half], [half, half]),
+    ],
+    [corner, corner, corner, corner],
   );
+
+/**
+ * Carries a profile (how far out, how high) along an outline. A closed one may be covered at its
+ * last height; an open one runs thin towards both ends.
+ */
+function sweep(path: Flat[], profile: Flat[], closed = true, cover = true) {
+  const n = path.length,
+    m = profile.length,
+    at: number[] = [],
+    normal: number[] = [],
+    uv: number[] = [],
+    index: number[] = [];
+  let run = 0;
+  const outward = path.map((_, i): Flat => {
+    const a = path[closed ? (i + n - 1) % n : Math.max(0, i - 1)],
+      b = path[closed ? (i + 1) % n : Math.min(n - 1, i + 1)],
+      size = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // Outlines run from the right by the back to the left.
+    return [(a[1] - b[1]) / size, (b[0] - a[0]) / size];
+  });
+  const rings = closed ? n + 1 : n;
+  for (let i = 0; i < rings; i++) {
+    const p = path[i % n],
+      o = outward[i % n],
+      thin = closed ? 1 : smoothstep(Math.min(i, n - 1 - i), 0, 14);
+    if (i) run += Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]);
+    profile.forEach(([d, h], k) => {
+      const a = profile[Math.max(0, k - 1)],
+        b = profile[Math.min(m - 1, k + 1)],
+        size = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        out = (b[1] - a[1]) / size,
+        up = -(b[0] - a[0]) / size,
+        base = closed ? 0 : profile[0][1];
+      at.push(p[0] + o[0] * d * thin, base + (h - base) * thin, p[1] + o[1] * d * thin);
+      normal.push(o[0] * out, up, o[1] * out);
+      uv.push(run * SCALE, h * SCALE);
+    });
+  }
+  for (let i = 0; i < rings - 1; i++)
+    for (let k = 0; k < m - 1; k++) {
+      const a = i * m + k,
+        b = a + m;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  if (closed && cover) {
+    const [d, h] = profile[m - 1],
+      first = at.length / 3,
+      rim = path.map(
+        (p, i) => new THREE.Vector2(p[0] + outward[i][0] * d, p[1] + outward[i][1] * d),
+      );
+    for (const p of rim) {
+      at.push(p.x, h, p.y);
+      normal.push(0, 1, 0);
+      uv.push(p.x * SCALE, p.y * SCALE);
+    }
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(rim, []))
+      index.push(first + a, first + b, first + c);
+  }
+  // Every face looks the way its normals do.
+  const side = (q: number) => new THREE.Vector3().fromArray(at, q * 3);
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = index.slice(i, i + 3),
+      face = side(b)
+        .sub(side(a))
+        .cross(side(c).sub(side(a)));
+    if (face.dot(new THREE.Vector3().fromArray(normal, a * 3)) < 0) {
+      index[i + 1] = c;
+      index[i + 2] = b;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+/** A wall from one height to another with a thin bevel around the top. */
+const bevelled = (from: number, to: number, round = 0.5): Flat[] => [
+  [0, from],
+  [0, to - round - 0.4],
+  ...Array.from({ length: 8 }, (_, i): Flat => {
+    const a = (i / 7) * (Math.PI / 2);
+    return [(Math.cos(a) - 1) * round, to + (Math.sin(a) - 1) * round];
+  }),
+];
+/** The hollow that lets a riser flow into the step below it. */
+const hollow = (y: number, round: number): Flat[] =>
+  Array.from({ length: 8 }, (_, i): Flat => {
+    const a = (i / 7) * (Math.PI / 2);
+    return [(1 - Math.sin(a)) * round, y + (1 - Math.cos(a)) * round];
+  });
+
+function plate() {
+  const g = new THREE.Group(),
+    china = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22 }),
+    one = new THREE.Mesh(
+      sweep(square(5.9, 2.2), [
+        [-1.7, 0],
+        [-1.3, 0.04],
+        [-0.5, 0.5],
+        [-0.06, 0.96],
+        [0, 1.08],
+        [-0.07, 1.18],
+        [-0.2, 1.18],
+        [-0.36, 1.06],
+        [-0.8, 0.66],
+        [-1.1, 0.5],
+        [-1.4, 0.45],
+      ]),
+      china,
+    );
   one.castShadow = one.receiveShadow = true;
+  g.add(one);
+  // A small cup of chilli sauce in the front corner.
+  const pot = new THREE.Group(),
+    wall = new THREE.Mesh(
+      lathe(
+        [
+          [0, 0.02],
+          [1.25, 0],
+          [1.36, 0.1],
+          [1.72, 1.8],
+          [1.75, 1.92],
+          [1.68, 1.98],
+          [1.6, 1.9],
+          [1.5, 1.4],
+        ],
+        48,
+      ),
+      china,
+    ),
+    chilli = lathe(
+      [
+        [0, 1.62],
+        [0.7, 1.6],
+        [1.3, 1.56],
+        [1.56, 1.62],
+      ],
+      48,
+    ),
+    p = chilli.attributes.position;
+  for (let i = 0; i < p.count; i++)
+    p.setY(i, p.getY(i) + (cloud(p.getX(i) * 1.6, 3, p.getZ(i) * 1.6) - 0.5) * 0.14);
+  chilli.computeVertexNormals();
+  const sauce = new THREE.Mesh(
+    chilli,
+    new THREE.MeshStandardMaterial({ color: 0x7d0702, roughness: 0.16, side: THREE.DoubleSide }),
+  );
+  wall.castShadow = wall.receiveShadow = sauce.receiveShadow = true;
+  pot.add(wall, sauce);
+  pot.position.set(3, 0.45, 3);
+  g.add(pot);
+  return g;
+}
+
+/** What is left of the stir-fry sauce under the meatballs. */
+function puddle() {
+  const shape = new THREE.Shape();
+  for (let i = 0; i <= 80; i++) {
+    const a = (i / 80) * Math.PI * 2,
+      r = 3.25 + (cloud(Math.cos(a) * 1.7 + 4, Math.sin(a) * 1.7 + 4, 2) - 0.5) * 2.2;
+    shape.lineTo(Math.cos(a) * r - 0.75, Math.sin(a) * r + 0.75);
+  }
+  const one = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x4a1605, roughness: 0.1 }),
+  );
+  one.position.y = 0.48;
+  one.receiveShadow = true;
   return one;
 }
 
 function snacks(light: boolean) {
-  const crust = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56 });
+  const crust = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56 }),
+    glazed = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.17 });
   const serve = (
     shapes: THREE.BufferGeometry[],
     places: [number, number, number, number][],
+    material: THREE.Material,
     flat: boolean,
   ) => {
     const g = new THREE.Group();
-    g.add(plate());
     places.forEach(([kind, x, y, z], i) => {
-      const one = new THREE.Mesh(shapes[kind], crust),
+      const one = new THREE.Mesh(shapes[kind], material),
         turn = (k: number) => hash(i, kind + 1, k) - 0.5;
       one.position.set(x, y, z);
-      if (flat) one.rotation.set(turn(1) * 0.16, turn(2) * 2.4, turn(3) * 0.16);
+      if (flat) one.rotation.set(turn(1) * 0.16, turn(2) * 1.2, turn(3) * 0.16);
       else one.rotation.set(turn(1) * 6, turn(2) * 6, turn(3) * 6);
       one.castShadow = one.receiveShadow = true;
       g.add(one);
     });
     return g;
   };
-  const fine = light ? 48 : 76,
+  const fine = light ? 40 : 64,
+    side = light ? 14 : 22,
     balls = [1, 2, 3].map((n) => meatball(n, fine)),
-    blocks = [tofu(1, light ? 14 : 22), tofu(2, light ? 14 : 22), tofu(3, light ? 14 : 22, true)];
+    blocks = [tofu(1, side), tofu(2, side), tofu(3, side, true)];
   const bakso = serve(
     balls,
     [
-      [0, -2.1, 2.15, 1.9],
-      [1, 1.5, 2.15, 2.3],
-      [2, 3.3, 2.25, -0.9],
-      [0, 0.4, 2.15, -1.3],
-      [1, -3.2, 2.25, -1.5],
-      [2, -0.4, 2.35, -4.1],
-      [1, -0.9, 4.75, -0.2],
-      [2, 1.75, 4.7, 0.3],
+      [0, -3, 1.8, -2.9],
+      [1, -0.2, 1.8, -3.2],
+      [2, 2.6, 1.8, -2.8],
+      [1, -3.2, 1.8, -0.1],
+      [2, -0.4, 1.8, -0.4],
+      [0, 2.4, 1.8, -0.3],
+      [2, -2.9, 1.8, 2.7],
+      [0, -0.3, 1.8, 2.4],
+      [1, -1.7, 3.95, -1.7],
+      [0, 1.1, 3.95, -1.6],
+      [2, -1.6, 3.95, 1],
     ],
+    glazed,
     false,
   );
   const tahu = serve(
     blocks,
     [
-      [0, -2.6, 1.72, 1.5],
-      [1, 2.7, 1.72, 1.2],
-      [1, -2.3, 1.72, -2.2],
-      [0, 1.6, 1.72, -2.5],
-      [2, 0.1, 4.02, -0.3],
+      [0, -2.5, 1.5, -2.7],
+      [1, 1.5, 1.5, -2.8],
+      [1, -2.7, 1.5, 1.7],
+      [0, 0.4, 1.5, 0.5],
+      [2, -0.9, 3.45, -1],
     ],
+    crust,
     true,
   );
+  for (const one of tahu.children) one.scale.setScalar(0.86);
   // The cut one shows its white side to the guest.
-  tahu.children[5].rotation.set(0.05, 0.32, -0.04);
+  tahu.children[4].rotation.set(0.05, 0.32, -0.04);
+  bakso.add(puddle(), plate());
+  tahu.add(plate());
   return [bakso, tahu];
 }
 
-export function menuTable(light: boolean) {
+/** The table and its stairs, one white form from the floor up to the highest step. */
+function stairs(wood: THREE.Material) {
+  const g = new THREE.Group(),
+    white = new THREE.MeshStandardMaterial({ color: 0xcbc6bb, roughness: 0.8, dithering: true }),
+    put = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+      const one = new THREE.Mesh(geometry, material);
+      one.castShadow = one.receiveShadow = true;
+      g.add(one);
+    },
+    // Straight in front, round at the back: the curve of the stairs, carried down to the floor.
+    body = outline(
+      [
+        line([HALF, HALF], [HALF, 0]),
+        arc(HALF, 0, Math.PI, 160),
+        line([-HALF, 0], [-HALF, HALF]),
+        line([-HALF, HALF], [HALF, HALF]),
+      ],
+      [0, 0, 6, 6],
+    );
+  // It stands on a set-back walnut foot, so the white seems to float.
+  put(
+    sweep(
+      body.map(([x, z]): Flat => [x * 0.93, z * 0.93]),
+      bevelled(0, 3, 0.1),
+    ),
+    wood,
+  );
+  put(
+    sweep(body, [[-3, 2.6], [-0.5, 2.6], [-0.15, 2.75], [0, 3.1], ...bevelled(3.4, SIDE)]),
+    white,
+  );
+  // A fine walnut line below every edge, on the table as on the steps.
+  const inlay = (path: Flat[], out: number, top: number) =>
+    put(
+      sweep(
+        path,
+        [
+          [out, top - 1.35],
+          [out, top - 1],
+        ],
+        true,
+        false,
+      ),
+      wood,
+    );
+  inlay(body, 0.02, SIDE);
+  for (let i = 0; i < 3; i++) {
+    const end = Math.PI * (1 - i / 3),
+      // Each step stands a hair proud of the one it grows out of.
+      grow = 0.03 + i * 0.03,
+      top = SIDE + RISE * (i + 1),
+      on = (radius: number): Flat => [Math.cos(end) * radius, -Math.sin(end) * radius],
+      step = outline(
+        [
+          arc(HALF, 0, end, 60 * (3 - i)),
+          line(on(HALF), on(WELL)),
+          arc(WELL, end, 0, 40 * (3 - i)),
+          line([WELL, 0], [HALF, 0]),
+        ],
+        [1.1, 1.1, 1.1, 1.1],
+      );
+    put(
+      sweep(
+        step,
+        bevelled(SIDE - 6, top).map(([d, h]): Flat => [d + grow, h]),
+      ),
+      white,
+    );
+    inlay(step, grow + 0.02, top);
+    const foot = i
+      ? line(on(HALF - 0.9), on(WELL + 0.9), 70)
+      : outline(
+          [
+            line([-HALF + 0.9, 0], [-WELL, 0]),
+            arc(WELL, Math.PI, 0, 120),
+            line([WELL, 0], [HALF - 0.9, 0]),
+          ],
+          [1.1, 1.1, 0],
+        );
+    put(sweep(foot, hollow(top - RISE, 1.1), false), white);
+  }
+  return g;
+}
+
+export function menuTable(light: boolean, wood: THREE.Material) {
   const group = new THREE.Group();
   group.scale.setScalar(SCALE);
-  const block = new THREE.Mesh(
-    new RoundedBoxGeometry(SIDE, SIDE, SIDE, 4, 0.55),
-    new THREE.MeshStandardMaterial({ color: 0xf3f1eb, roughness: 0.78, dithering: true }),
-  );
-  block.position.y = SIDE / 2;
-  block.castShadow = block.receiveShadow = true;
-  group.add(block);
+  group.add(stairs(wood));
 
   // Soft darkness where things touch: the floor cannot catch a shadow by itself.
   const c = document.createElement('canvas');
@@ -537,24 +760,28 @@ export function menuTable(light: boolean) {
   ground.position.y = 0.6;
   group.add(ground);
 
-  const places = [
-    [-11.4, -7],
-    [0, -7],
-    [11.4, -7],
-    [-8.2, 9],
-    [8.2, 9],
-  ];
+  // One drink in the middle of every step, the plates in front of the stairs.
+  const middle = (HALF + WELL) / 2,
+    places = [
+      ...[5, 3, 1].map((k, i) => [
+        Math.cos((k * Math.PI) / 6) * middle,
+        SIDE + RISE * (i + 1),
+        -Math.sin((k * Math.PI) / 6) * middle,
+      ]),
+      [-8.6, SIDE, 9.2],
+      [8.6, SIDE, 9.2],
+    ];
   const hits: THREE.Mesh[] = [];
   const pieces = [...cups(), ...snacks(light)].map((one, i) => {
-    const [px, pz] = places[i],
+    const [px, py, pz] = places[i],
       drink = i < 3,
       stand = new THREE.Group(),
       hit = new THREE.Mesh(
         new THREE.CylinderGeometry(drink ? 5 : 6.6, drink ? 5 : 6.6, drink ? 11.4 : 6.6, 16),
         new THREE.MeshBasicMaterial({ visible: false }),
       ),
-      shade = under(drink ? 11 : 15.5, 0.5);
-    stand.position.set(px, SIDE, pz);
+      shade = under(drink ? 10 : 15, 0.45);
+    stand.position.set(px, py, pz);
     shade.position.y = 0.05;
     hit.position.y = drink ? 5.7 : 3.3;
     hit.userData.piece = i;
@@ -564,11 +791,11 @@ export function menuTable(light: boolean) {
     return {
       turn: one,
       /** Its middle, in metres from the foot of the table. */
-      middle: new THREE.Vector3(px, SIDE + (drink ? 5.4 : 2.7), pz).multiplyScalar(SCALE),
+      middle: new THREE.Vector3(px, py + (drink ? 5.4 : 2), pz).multiplyScalar(SCALE),
       drink,
     };
   });
-  // Only the cube shows in the polished floor.
+  // Only the table shows in the polished floor.
   for (const one of group.children.slice(2)) one.traverse((o) => o.layers.set(1));
   return { group, pieces, hits, top: SIDE * SCALE };
 }
