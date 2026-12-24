@@ -489,7 +489,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   beamer.shadow.normalBias = 0.004;
   beamer.shadow.radius = 4;
   beamer.shadow.autoUpdate = false;
-  beamer.position.set(-1.05, 3.72, -DEPTH + 1.45);
+  beamer.position.set(1.05, 3.72, -DEPTH + 1.45);
   beamer.target.position.set(0, table.top, -DEPTH);
   const black = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }),
     can = mesh(menu.g, new THREE.CylinderGeometry(0.07, 0.07, 0.24, 24), black);
@@ -497,7 +497,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   can.lookAt(menu.g.localToWorld(beamer.target.position.clone()));
   can.rotateX(Math.PI / 2);
   can.translateY(-0.13);
-  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, -1.05, 3.88, -DEPTH + 1.45);
+  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 1.05, 3.88, -DEPTH + 1.45);
   menu.g.add(beamer, beamer.target);
 
   const gateHit = mesh(

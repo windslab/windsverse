@@ -252,18 +252,22 @@ function cups() {
       }),
     clear = inStudio(gloss({ roughness: 0.1 }), 1),
     seal = inStudio(gloss({ roughness: 0.16, opacity: 0.5 }), 0.7),
-    ice = inStudio(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xdfeaf0,
-        emissiveIntensity: 0.16,
-        transparent: true,
-        opacity: 0.46,
-        roughness: 0.08,
-        flatShading: true,
-      }),
-      1.5,
-    ),
+    // The ice has taken on the colour of its drink and lets most of it through.
+    iceIn = (color: string) => {
+      const melted = tint(0xffffff).lerp(new THREE.Color(color), 0.7);
+      return inStudio(
+        new THREE.MeshStandardMaterial({
+          color: melted,
+          emissive: melted,
+          emissiveIntensity: 0.1,
+          transparent: true,
+          opacity: 0.3,
+          roughness: 0.14,
+          flatShading: true,
+        }),
+        0.3,
+      );
+    },
     shards = [1, 2, 3].map(shard),
     ink = new THREE.MeshStandardMaterial({
       color: 0x131313,
@@ -336,7 +340,10 @@ function cups() {
     g.add(liquid, surface);
     // A handful of crushed ice afloat, most of every piece below the surface.
     const many = 9,
+      ice = iceIn(drink.top),
+      sunk = iceIn(drink.top),
       place = new THREE.Object3D();
+    sunk.depthWrite = false;
     shards.forEach((form, kind) => {
       const heap = new THREE.InstancedMesh(form, ice, many);
       for (let k = 0; k < many; k++) {
@@ -356,8 +363,14 @@ function cups() {
         place.updateMatrix();
         heap.setMatrixAt(k, place.matrix);
       }
+      // Drawn twice: under the surface before the drink, and above it after, so that the drink
+      // shows through the ice and not the wall behind the cup.
+      const above = new THREE.InstancedMesh(form, ice, many);
+      above.instanceMatrix.copy(heap.instanceMatrix);
+      heap.material = sunk;
       heap.renderOrder = 1;
-      g.add(heap);
+      above.renderOrder = 2.5;
+      g.add(heap, above);
     });
     const top = new THREE.Mesh(lid, film),
       sealed = new THREE.Mesh(lid, seal);
@@ -427,8 +440,8 @@ function tofu(seed: number, fine: number) {
   const gold = tint(0xb5762a),
     light = tint(0xcf9c50),
     edge = tint(0x854812),
-    dough = tint(0x6f5648),
-    pale = tint(0x947868),
+    dough = tint(0x80624f),
+    pale = tint(0x917160),
     half = new THREE.Vector3(1.22, 1.4, 1.22);
   return fried(new THREE.BoxGeometry(2, 2, 2, fine, fine, fine), (v, color) => {
     const s = seed * 7.3,
@@ -887,15 +900,13 @@ function snacks(light: boolean) {
     shapes: THREE.BufferGeometry[],
     places: [number, number, number, number][],
     material: THREE.Material,
-    flat: boolean,
   ) => {
     const g = new THREE.Group();
     places.forEach(([kind, x, y, z], i) => {
       const one = new THREE.Mesh(shapes[kind], material),
         turn = (k: number) => hash(i, kind + 1, k) - 0.5;
       one.position.set(x, y, z);
-      if (flat) one.rotation.set(turn(1) * 0.1, turn(2) * 0.7, turn(3) * 0.1);
-      else one.rotation.set(turn(1) * 0.6, turn(2) * 6, turn(3) * 0.6);
+      one.rotation.set(turn(1) * 0.6, turn(2) * 6, turn(3) * 0.6);
       one.castShadow = one.receiveShadow = true;
       g.add(one);
     });
@@ -918,23 +929,26 @@ function snacks(light: boolean) {
       [3, 1.5, 3.6, -1.5],
     ],
     glazed,
-    false,
   );
-  const tahu = serve(
-    blocks,
-    [
-      [0, -3, 1.95, -2.9],
-      [1, -0.2, 1.95, -3.1],
-      [2, 2.7, 1.95, -2.9],
-      [1, -3.1, 1.95, 0],
-      [0, -0.2, 1.95, -0.2],
-      [2, -2.4, 1.95, 2.9],
-      [2, -1.7, 4.85, -1.7],
-      [1, 1, 4.85, -1.9],
-    ],
-    crust,
-    true,
-  );
+  // Some stand, some lie with their filling towards the guest, one leans on its neighbour.
+  const lying = Math.PI / 2,
+    tahu = new THREE.Group();
+  for (const [kind, x, y, z, pitch, yaw, roll] of [
+    [0, -2.9, 1.95, -2.9, 0, 0.25, 0],
+    [1, 0, 1.95, -3.1, 0, -0.15, 0],
+    [2, 2.8, 1.77, -3, lying, 0.45, 0],
+    [1, -3, 1.77, 0.2, lying, -0.4, 0],
+    [0, -0.1, 1.95, -0.2, 0, 0.4, 0],
+    [2, -1.2, 1.77, 2.7, lying, 0.3, 0],
+    [2, 2.75, 2.25, -0.35, 0.9, -0.2, 0.06],
+    [0, -1.5, 4.85, -2.3, lying, -0.12, 0.05],
+  ]) {
+    const one = new THREE.Mesh(blocks[kind], crust);
+    one.position.set(x, y, z);
+    one.rotation.set(pitch, yaw, roll, 'YXZ');
+    one.castShadow = one.receiveShadow = true;
+    tahu.add(one);
+  }
   bakso.add(garnish(bakso.children.slice() as THREE.Mesh[]), pool(), plate());
   tahu.add(leaf(), plate());
   return [bakso, tahu];
@@ -943,6 +957,8 @@ function snacks(light: boolean) {
 /** The table and its stairs, one white form from the floor up to the highest step. */
 function stairs(wood: THREE.Material) {
   const g = new THREE.Group(),
+    // Drawn rising to the right, then turned over: the highest step stands on the left.
+    flip = (path: Flat[]) => path.map(([x, z]): Flat => [-x, z]).reverse(),
     white = new THREE.MeshStandardMaterial({ color: 0xcbc6bb, roughness: 0.8, dithering: true }),
     put = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
       const one = new THREE.Mesh(geometry, material);
@@ -992,14 +1008,16 @@ function stairs(wood: THREE.Material) {
       grow = 0.03 + i * 0.03,
       top = SIDE + RISE * (i + 1),
       on = (radius: number): Flat => [Math.cos(end) * radius, -Math.sin(end) * radius],
-      step = outline(
-        [
-          arc(HALF, 0, end, 60 * (3 - i)),
-          line(on(HALF), on(WELL)),
-          arc(WELL, end, 0, 40 * (3 - i)),
-          line([WELL, 0], [HALF, 0]),
-        ],
-        [1.1, 1.1, 1.1, 1.1],
+      step = flip(
+        outline(
+          [
+            arc(HALF, 0, end, 60 * (3 - i)),
+            line(on(HALF), on(WELL)),
+            arc(WELL, end, 0, 40 * (3 - i)),
+            line([WELL, 0], [HALF, 0]),
+          ],
+          [1.1, 1.1, 1.1, 1.1],
+        ),
       );
     put(
       sweep(
@@ -1019,7 +1037,7 @@ function stairs(wood: THREE.Material) {
           ],
           [1.1, 1.1, 0],
         );
-    put(sweep(foot, hollow(top - RISE, 1.1), false), white);
+    put(sweep(flip(foot), hollow(top - RISE, 1.1), false), white);
   }
   return g;
 }
@@ -1062,7 +1080,7 @@ export function menuTable(light: boolean, wood: THREE.Material) {
     places = [
       ...[5, 3, 1].map((k, i) => [
         Math.cos((k * Math.PI) / 6) * middle,
-        SIDE + RISE * (i + 1),
+        SIDE + RISE * (3 - i),
         -Math.sin((k * Math.PI) / 6) * middle,
       ]),
       [-8.6, SIDE, 9.2],
