@@ -5,7 +5,9 @@ import { Books, Joinery, dice } from './bookcase';
 import { Curios, floorPlants, foliage, tinted } from './curios';
 import { armchair, floorLamp, pillow, roundCarpet, weave, wool } from './reading-chair';
 import { SECTIONS } from './shelves';
-import { STORY } from './story';
+import { banner } from './banner';
+import { lettering } from './lettering';
+import { zodiac } from './zodiac';
 import { MOTIFS, stainedGlass, starrySky } from './stained-glass';
 import { clayCoat, clayMaps, clayTone } from './yard';
 
@@ -81,7 +83,7 @@ const NICHE = 0.62,
   LEDGE = { r: 2.6, drop: 0.42, from: LANDING + 0.1, to: END - 0.02 },
   POST = LANDING + 0.78;
 export const SCREEN = { w: 0.19, h: 0.332, y: 1.44 },
-  BANNER = { a: rad(-21), w: 1.5, low: 1, high: 6.8, text: 3.5 };
+  BANNER = { a: rad(-21), w: 1.5, low: 1, high: 6.8, text: 3.64 };
 
 // Each over the middle of a step, from which a ladder leads up to it.
 const WINDOWS = [
@@ -1209,99 +1211,50 @@ function hanging() {
   };
 }
 
-/** Black cloth from under the ceiling to a metre above the floor. */
-function banner(coarse: boolean) {
+/** The mural overhead, and the name of the room in raised letters over the shelves of the gallery. */
+function gilding(brass: THREE.MeshStandardMaterial, coarse: boolean) {
   const group = new THREE.Group(),
-    { w, low, high, text } = BANNER,
-    ink = 0x131312,
-    sheet = document.createElement('canvas');
-  sheet.width = coarse ? 1024 : 1400;
-  sheet.height = Math.round((sheet.width * text) / w);
-  const x = sheet.getContext('2d')!,
-    W = sheet.width,
-    map = new THREE.CanvasTexture(sheet);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const write = () => {
-    x.fillStyle = '#131312';
-    x.fillRect(0, 0, W, sheet.height);
-    x.fillStyle = x.strokeStyle = '#efe8d8';
-    x.textAlign = 'center';
-    x.lineWidth = W * 0.004;
-    x.beginPath();
-    x.arc(W / 2, W * 0.12, W * 0.062, 0, 7);
-    x.stroke();
-    x.font = `400 ${W * 0.07}px 'Crimson Upright', Georgia, serif`;
-    x.fillText('W', W / 2, W * 0.143);
-    x.font = `400 ${W * 0.03}px 'Crimson Upright', Georgia, serif`;
-    x.fillText('T H E   S T O R Y   O F', W / 2, W * 0.265);
-    x.font = `400 ${W * 0.112}px 'Crimson Upright', Georgia, serif`;
-    x.fillText('Winds Space', W / 2, W * 0.37);
-    x.fillRect(W * 0.42, W * 0.415, W * 0.16, W * 0.003);
-    const size = W * 0.0455;
-    x.textAlign = 'left';
-    x.font = `400 ${size}px 'Crimson Upright', Georgia, serif`;
-    let y = W * 0.505;
-    STORY.forEach((part) => {
-      let line = '';
-      const put = () => {
-        x.fillText(line, W * 0.115, y);
-        y += size * 1.3;
-      };
-      for (const word of part.split(' ')) {
-        const next = line ? line + ' ' + word : word;
-        if (x.measureText(next).width > W * 0.77) {
-          put();
-          line = word;
-        } else line = next;
-      }
-      put();
-      y += size * 0.62;
-    });
-    x.fillText('— Winds', W * 0.115, y + size * 0.1);
-    map.needsUpdate = true;
-  };
-  write();
-  void new FontFace('Crimson Upright', 'url(/gallery/fonts/CrimsonPro-Regular.ttf?v=1)')
-    .load()
-    .then(
-      (face) => {
-        document.fonts.add(face);
-        write();
-      },
-      () => {},
+    from = EYE + 0.36,
+    leaf = new THREE.MeshStandardMaterial({
+      map: zodiac(from, R, FRONT - Z, coarse ? 1536 : 2048),
+      transparent: true,
+      depthWrite: false,
+      metalness: 0.85,
+      roughness: 0.36,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.3,
+    }),
+    mural = new THREE.Mesh(new THREE.CircleGeometry(R, 64), leaf);
+  leaf.emissiveMap = leaf.map;
+  mural.rotation.x = Math.PI / 2;
+  mural.position.set(0, H - 0.008, Z);
+  const { shapes, wide } = lettering('Winds Library'),
+    size = 0.7,
+    letters = new THREE.ExtrudeGeometry(shapes, {
+      depth: 0.09,
+      bevelSize: 0.008,
+      bevelThickness: 0.012,
+      bevelSegments: 2,
+      curveSegments: coarse ? 5 : 9,
+    }),
+    p = letters.attributes.position;
+  // Bent to the wall; from inside the tower one reads towards smaller angles.
+  for (let i = 0; i < p.count; i++)
+    p.setXYZ(
+      i,
+      ...at(
+        rad(166) - ((p.getX(i) - wide / 2) * size) / R,
+        R - 0.02 - p.getZ(i),
+        5.58 + p.getY(i) * size,
+      ),
     );
-  const cloth = (from: number, to: number) => {
-    const g = new THREE.PlaneGeometry(w, to - from, 48, 24).translate(0, (from + to) / 2, 0),
-      p = g.attributes.position;
-    // It hangs in soft folds, deeper towards the sides.
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i) / w,
-        y = p.getY(i),
-        deep = 0.008 + 0.05 * Math.abs(u) ** 1.5;
-      p.setZ(i, Math.sin(u * 27 + Math.sin(y * 0.6) * 0.8) * deep);
-    }
-    g.computeVertexNormals();
-    return g;
-  };
-  const words = new THREE.Mesh(
-      cloth(low, low + text),
-      new THREE.MeshStandardMaterial({ map, roughness: 0.95, side: THREE.DoubleSide }),
-    ),
-    plain = new THREE.Mesh(
-      cloth(low + text, high),
-      new THREE.MeshStandardMaterial({ color: ink, roughness: 0.95, side: THREE.DoubleSide }),
-    ),
-    rod = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, w + 0.16, 14).rotateZ(Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x8a6a3c, roughness: 0.4, metalness: 0.7 }),
-    );
-  rod.position.y = high;
-  words.receiveShadow = plain.receiveShadow = true;
-  group.add(words, plain, rod);
-  group.position.set(...at(BANNER.a, R - 0.2, 0));
-  group.rotation.y = BANNER.a - Math.PI / 2;
-  return { group, words };
+  letters.computeVertexNormals();
+  const gold = brass.clone();
+  gold.emissive.set(0x4a3413);
+  const name = new THREE.Mesh(letters, gold);
+  name.castShadow = true;
+  group.add(mural, name);
+  return { group, metals: [leaf, gold] };
 }
 
 /** The screen on the middle post under the gallery, 15 inches from corner to corner. */
@@ -1417,10 +1370,14 @@ export function library(
     lamp = floorLamp(glow),
     built = joinery(timber, skin, plaster, coarse),
     screen = monitor(),
-    cloth = banner(coarse);
+    cloth = banner(BANNER.w, BANNER.low, BANNER.high, coarse),
+    gilt = gilding(lamp.brass, coarse);
+  cloth.group.position.set(...at(BANNER.a, R - 0.2, 0));
+  cloth.group.rotation.y = BANNER.a - Math.PI / 2;
   floorPlants().forEach((g, i) => {
     const one = new THREE.Mesh(g, foliage(i === 0));
-    one.position.set(...at(rad([-2, -39][i]), 3.75, 0.02));
+    // One beside the foot of the stairs, clear of the way up, and one by the wall.
+    one.position.set(...at(rad([21, -39][i]), [2.62, 3.75][i], 0.02));
     one.rotation.y = i * 2;
     one.castShadow = one.receiveShadow = true;
     group.add(one);
@@ -1435,6 +1392,7 @@ export function library(
     signs(),
     screen.group,
     cloth.group,
+    gilt.group,
     skylight(coarse),
     nook(glow),
     inscription(coarse),
@@ -1468,7 +1426,8 @@ export function library(
   };
   return {
     group,
-    brass: lamp.brass,
+    /** Metal that mirrors the lights of the room. */
+    metals: [lamp.brass, ...gilt.metals],
     /** Where the lamp burns. */
     flame: lamp.group.position.clone().setY(lamp.bulb),
     /** The middle of the reading nook, where its bulbs shine. */

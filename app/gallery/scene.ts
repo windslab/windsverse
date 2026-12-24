@@ -654,8 +654,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     tower = library(timber, leather, radial, plasterOf(0xd3cec3), coarse);
   shelf.position.z = PIVOT;
   hallway.add(shine(shelf, 0.12), tower.group);
-  tower.brass.envMap = environment;
-  tower.brass.envMapIntensity = 0.7;
+  for (const metal of tower.metals) {
+    metal.envMap = environment;
+    metal.envMapIntensity = 0.7;
+  }
   const candle = new THREE.PointLight(0xffc48c, 0, 13, 1.35);
   candle.position.copy(tower.flame);
   // The bulbs over the bench, all in one.
@@ -938,8 +940,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           const far = portrait ? BANNER.w / (tall * camera.aspect * 0.97) : 1.75,
             half = (far * tall) / 2,
             top = BANNER.low + BANNER.text - half * (portrait ? 0.8 : 0.86),
-            foot = Math.min(top, BANNER.low + half * (portrait ? 0.5 : 0.62));
-          tiltTo = THREE.MathUtils.clamp(tiltTo, foot - top, 0);
+            foot = Math.min(top, BANNER.low + half * (portrait ? 0.42 : 0.47));
+          // It opens at the title; the drawing hangs above it, the words below.
+          tiltTo = THREE.MathUtils.clamp(tiltTo, foot - top, BANNER.high + 0.1 - half * 0.86 - top);
           bannerSpot(0, top + tilt, want.look);
           bannerSpot(far, top + tilt, want.at);
         } else {
