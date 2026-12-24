@@ -8,10 +8,23 @@ import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
 import { engraving } from './engrave';
 import { BANNER, bannerSpot, library, SCREEN, screenSpot, SEAT, WALK } from './library';
+import { memoirs, MIDDLE, STROLL } from './memoirs';
+import type { Memoir } from '@/lib/memoir-types';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
-import { BOOK, DISPLAY, HISTORY, isShelf, MONITOR, SHELF } from './pieces';
+import {
+  BOOK,
+  DISPLAY,
+  HISTORY,
+  ALBUM,
+  ART,
+  isMemoir,
+  isShelf,
+  TUBE,
+  MONITOR,
+  SHELF,
+} from './pieces';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -53,6 +66,7 @@ const HALF = 3.4,
   MENU = ROOMS.findIndex((room) => room.id === 'menu'),
   // The library lies behind a bookcase that turns about its middle, in the thickness of the wall.
   LIBRARY = ROOMS.findIndex((room) => room.id === 'library'),
+  MEMOIRS = ROOMS.findIndex((room) => room.id === 'memoirs'),
   PIVOT = -0.17,
   // Where a guest slips past the turning bookcase, and where one looks around from inside.
   GAP = 0.7,
@@ -71,6 +85,8 @@ export type GalleryEvents = {
    * Another leaf of the menu book lies on top; 0 is its closed cover.
    */
   onLeaf: (leaf: number) => void;
+  /** The television in front of the guest shows this item of the album. */
+  onTune: (item: number) => void;
 };
 export type GalleryApi = ReturnType<typeof createGallery>;
 
@@ -479,7 +495,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     floor.rotation.x = -Math.PI / 2;
     floor.visible = !dark && i !== LIBRARY;
-    shell.visible = lid.visible = i !== LIBRARY;
+    shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS;
     const hit = mesh(
       g,
       new THREE.PlaneGeometry((dark ? ARCH : DOOR).w + 0.5, HEIGHT - 0.4),
@@ -664,6 +680,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const bulbs = new THREE.PointLight(0xffc88c, 0, 6, 1.2);
   bulbs.position.copy(tower.nook);
   wired(hallway, candle, bulbs);
+  // The Memoirs room. It borrows the two lamps of the library, which nobody sees from there.
+  const past = memoirs(timber, plasterOf(0xc9b48c), coarse, still),
+    memory = rooms[MEMOIRS].g;
+  memory.add(past.group);
+  for (const one of past.metal) {
+    one.envMap = environment;
+    one.envMapIntensity = 0.22;
+  }
+  /** A place in the Memoirs room as the library's lamps see it. */
+  const lend = (to: THREE.Vector3, x: number, y: number, z: number) =>
+    hallway.worldToLocal(memory.localToWorld(to.set(x, y, z)));
+  const facing = new THREE.Vector3();
   // While the door is all but shut, a warm glow stands in for the room behind it.
   const ember = mesh(
     hallway,
@@ -966,6 +994,30 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       hallway.localToWorld(want.at);
       hallway.localToWorld(want.look);
       want.shift.set(portrait ? 0 : -0.13, portrait ? 0.13 : 0);
+    } else if (inside === MEMOIRS) {
+      const spot = piece === null ? undefined : past.spot(tube());
+      if (spot) {
+        const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
+          far = Math.max(
+            spot.h / (tall * (low ? 0.8 : portrait ? 0.5 : 0.64)),
+            spot.w / (tall * camera.aspect * (portrait ? 0.9 : 0.54)),
+          );
+        want.look.copy(spot.at);
+        // For a set near the floor one bends down, though not all the way.
+        want.at
+          .copy(spot.at)
+          .add(facing.set(Math.sin(spot.turn), 0, Math.cos(spot.turn)).multiplyScalar(far));
+        want.at.y += THREE.MathUtils.clamp(1.4 - spot.at.y, -0.3, 0.4) * 0.5;
+        want.shift.set(portrait ? 0 : -0.19, portrait ? 0.2 : 0);
+      } else {
+        // Around the tree, with the walls behind it.
+        const turn = around + (portrait ? 0.12 : 0.2);
+        want.at.set(Math.sin(turn) * STROLL, 1.55, MIDDLE + Math.cos(turn) * STROLL);
+        want.look.set(0, (portrait ? 1.75 : 1.7) + tilt * 3, MIDDLE);
+        want.shift.set(portrait ? 0 : -0.13, portrait ? 0.13 : 0);
+      }
+      memory.localToWorld(want.at);
+      memory.localToWorld(want.look);
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
@@ -983,6 +1035,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       want.shift.y = portrait ? 0.07 : 0.09;
     }
   };
+  /** Which television or painting is looked at, as the Memoirs room counts them. */
+  const tube = () =>
+    piece === null || piece === ALBUM
+      ? past.first()
+      : piece >= ART
+        ? past.screens + piece - ART
+        : piece - TUBE;
   const from = { look: new THREE.Vector3(), shift: new THREE.Vector2() },
     ahead = new THREE.Vector3(0, 1.75, -11),
     path = new THREE.CatmullRomCurve3([
@@ -1121,6 +1180,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         if (spot !== null && SHELF + spot !== piece) touched = SHELF + spot;
       }
     }
+    if (inside === MEMOIRS && !glide) {
+      ray.layers.enable(1);
+      const hit = past.seen(ray);
+      if (hit !== null && (piece === null || hit !== tube()))
+        touched = hit < past.screens ? TUBE + hit : ART + hit - past.screens;
+    }
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
@@ -1159,7 +1224,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     canvas.style.cursor =
       hovered !== null || touched !== null || (!grab?.moved && leafAt())
         ? 'pointer'
-        : opened && (inside === null || inside === MENU || inside === LIBRARY)
+        : opened && (inside === null || inside === MENU || inside === LIBRARY || inside === MEMOIRS)
           ? 'grab'
           : 'default';
     if (!grab || grab.id !== e.pointerId) return;
@@ -1190,6 +1255,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         tiltTo = THREE.MathUtils.clamp(tiltTo + up * speed * 0.6, -0.5, 0.5);
         stroll(across * speed * 0.55);
       }
+      grab.last = e.clientX;
+      grab.lastY = e.clientY;
+    }
+    if (inside === MEMOIRS && piece === null) {
+      const speed = portrait ? 0.0052 : 0.0034;
+      aroundTo -= (e.clientX - grab.last) * speed;
+      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.28, 0.5);
       grab.last = e.clientX;
       grab.lastY = e.clientY;
     }
@@ -1455,13 +1527,31 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // Drawn once at the very start, or the first turn of the door would stutter.
     tower.group.visible = within || since < 0.2;
     ember.visible = !tower.group.visible;
-    candle.intensity = within ? 10 : 0;
-    bulbs.intensity = within ? 13 : 0;
+    // Near the Memoirs room they are the shine of all those screens, never quite still.
+    const recall =
+      within || !opened
+        ? 0
+        : THREE.MathUtils.smoothstep(1.25 - Math.abs((inside ?? walk) - MEMOIRS), 0, 0.7);
+    if (recall) {
+      lend(candle.position, 0, 1.35, MIDDLE + 1.5);
+      lend(bulbs.position, 0.3, 1.7, MIDDLE - 1.7);
+    } else {
+      candle.position.copy(tower.flame);
+      bulbs.position.copy(tower.nook);
+    }
+    const flicker = still
+      ? 1
+      : 0.93 + 0.07 * Math.sin(time * 7.3) * Math.sin(time * 3.1 + 1) + 0.03 * Math.sin(time * 17);
+    candle.color.setHex(recall ? 0xffc890 : 0xffc48c);
+    bulbs.color.setHex(recall ? 0xbfd4e6 : 0xffc88c);
+    candle.intensity = within ? 10 : 7 * recall * flicker;
+    bulbs.intensity = within ? 13 : 5 * recall * (2 - flicker);
+    past.run(dt, recall);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
     if (within && !still) tower.move(time);
     if (within) tower.pull(ease(3));
-    const lensTo = inside === LIBRARY ? 1 : 0;
+    const lensTo = inside === LIBRARY || (inside === MEMOIRS && piece === null) ? 1 : 0;
     if (Math.abs(lensTo - lens) > 0.0005) {
       lens = still ? lensTo : lens + (lensTo - lens) * ease(glide ? 1.1 : 3);
       camera.fov = field();
@@ -1533,12 +1623,24 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       pose.look.lerp(want.look, ease(3.2));
       pose.shift.lerp(want.shift, ease(3.2));
     }
+    if (inside === MEMOIRS) {
+      // Crossing the room one goes around the tree, not through it.
+      memory.worldToLocal(a.copy(pose.at));
+      const wide = Math.hypot(a.x, a.z - MIDDLE),
+        least = 0.85;
+      if (wide > 0.01 && wide < least * 2) {
+        const k = (least + (wide * wide) / (4 * least)) / wide;
+        a.x *= k;
+        a.z = MIDDLE + (a.z - MIDDLE) * k;
+        pose.at.copy(memory.localToWorld(a));
+      }
+    }
     drift.lerp(pointer, ease(2.5));
     camera.up.lerp(upright, ease(3.2)).normalize();
     const sway =
       still || (inside === MENU && piece === BOOK)
         ? 0
-        : inside === LIBRARY && piece !== null
+        : (inside === LIBRARY || inside === MEMOIRS) && piece !== null
           ? 0.15
           : inside === MENU
             ? piece === null || piece === DISPLAY
@@ -1578,8 +1680,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           reach = DEPTH - 0.7;
         lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
         lamp.target.position.copy(room.center).setY(0);
-        lamp.distance = i === LIBRARY ? 12 : 8;
-        lamp.color.setHex(i === LIBRARY ? 0xe9e6ea : 0xfff0da);
+        lamp.distance = i === LIBRARY ? 12 : i === MEMOIRS ? 11 : 8;
+        lamp.color.setHex(i === LIBRARY ? 0xe9e6ea : i === MEMOIRS ? 0xffc47e : 0xfff0da);
+        lamp.angle = i === MEMOIRS ? 0.86 : 1.22;
+        if (i === MEMOIRS) {
+          // The sun of a late afternoon falls through the leaves.
+          memory.localToWorld(lamp.position.set(-1.1, 5.9, MIDDLE + 0.9));
+          memory.localToWorld(lamp.target.position.set(0.25, 0, MIDDLE - 0.2));
+          lamp.intensity = 190 * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
+          return;
+        }
         if (i === LIBRARY) {
           // High up in the tower, it falls past the hanging books.
           hallway.localToWorld(lamp.position.set(SEAT.x - 0.4, 6.8, SEAT.z + 1.9));
@@ -1683,6 +1793,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (i !== inside) setOff(i === null ? 4.2 : 5, i ?? inside);
       inside = i;
       hovered = touched = piece = null;
+      past.approach(null);
       book.turn(0);
       tower.forget();
       aroundTo = tiltTo = 0;
@@ -1718,8 +1829,21 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         turned = turnedTo = 0;
         // Only a step within the room: on the way in the glide has begun already.
         if (inside === MENU && !glide?.via) setOff(2.4);
+        if (inside === MEMOIRS && !glide?.via) setOff(2.6);
+      }
+      if (inside === MEMOIRS && i === null && piece !== null) {
+        // Back to the round, at the side of the tree one is on.
+        const at = past.spot(tube())!.at;
+        aroundTo = around = Math.atan2(at.x, at.z - MIDDLE) - 0.2;
+        tilt = tiltTo = 0;
       }
       piece = i;
+      if (inside === MEMOIRS) {
+        let item = past.approach(i === null ? null : tube());
+        // The album starts with its first picture.
+        if (i === ALBUM && item !== null) item = past.tune(0);
+        if (item !== null) events.onTune(item);
+      }
       touched = null;
       if (i !== BOOK) book.turn(0);
       if (i !== null) aroundTo = 0;
@@ -1729,6 +1853,19 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     /** What is printed in the menu book. */
     print(pages: BookPage[]) {
       book.fill(pages);
+    },
+    /** What the Memoirs room shows. */
+    remember(next: { reel: Memoir[]; art: Memoir[] }) {
+      past.fill(next);
+      if (inside === MEMOIRS && isMemoir(piece)) {
+        const item = past.approach(tube());
+        if (item !== null) events.onTune(item);
+      }
+    },
+    /** Another channel on the television in front of the guest. */
+    tune(item: number) {
+      const at = past.tune(item);
+      if (at !== null) events.onTune(at);
     },
     pause(on: boolean) {
       paused = on;
@@ -1755,6 +1892,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           }
         });
         mirror.dispose();
+        past.dispose();
         environment.dispose();
         sheen.dispose();
         renderer.dispose();

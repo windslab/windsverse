@@ -48,20 +48,35 @@ export const HISTORY = 101;
 export const SHELF = 110;
 export const isShelf = (i: number | null): i is number => i !== null && i >= SHELF;
 
+/** In the Memoirs room: the televisions, and the paintings between them. */
+export const TUBE = 200;
+export const ART = 400;
+/** The television opposite the door, wherever it stands. */
+export const ALBUM = TUBE - 1;
+export const isMemoir = (i: number | null): i is number => i !== null && i >= ALBUM;
+
 /** What a piece is called in the address, and which piece belongs to an address. */
 export const pieceId = (i: number) =>
-  i === BOOK
-    ? BOOK_ID
-    : i === DISPLAY
-      ? DISPLAY_ID
-      : i === MONITOR
-        ? 'cari'
-        : i === HISTORY
-          ? 'sejarah'
-          : isShelf(i)
-            ? 'rak-' + SECTIONS[i - SHELF].id
-            : PIECES[i].id;
+  i >= ART
+    ? 'lukisan-' + (i - ART + 1)
+    : i >= ALBUM
+      ? 'tv-' + (i - ALBUM)
+      : i === BOOK
+        ? BOOK_ID
+        : i === DISPLAY
+          ? DISPLAY_ID
+          : i === MONITOR
+            ? 'cari'
+            : i === HISTORY
+              ? 'sejarah'
+              : isShelf(i)
+                ? 'rak-' + SECTIONS[i - SHELF].id
+                : PIECES[i].id;
 export const pieceAt = (room: string, id: string | undefined): number | null => {
+  if (room === 'memoirs') {
+    const [, kind, n] = /^(tv|lukisan)-(\d{1,2})$/.exec(id || '') || [];
+    return !kind || (kind === 'lukisan' && !+n) ? null : +n + (kind === 'tv' ? ALBUM : ART - 1);
+  }
   const all =
       room === 'menu'
         ? [...PIECES.keys(), BOOK, DISPLAY]

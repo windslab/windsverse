@@ -35,6 +35,9 @@ import {
   DISPLAY,
   DISPLAY_ID,
   HISTORY,
+  ALBUM,
+  ART,
+  isMemoir,
   isShelf,
   MONITOR,
   pieceAt,
@@ -42,6 +45,8 @@ import {
   SHELF,
 } from './pieces';
 import { SECTIONS, sectionOf } from './shelves';
+import { programme } from './album';
+import type { Memoir } from '@/lib/memoir-types';
 import { STORY } from './story';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
@@ -83,6 +88,10 @@ export default function Gallery() {
     [unread, setUnread] = useState(false),
     // The book someone looked for, brought forward on its shelf.
     [found, setFound] = useState<PublicBook | null>(null);
+  // What plays and hangs in the Memoirs room, and what the television in front of the guest shows.
+  const [memoirs, setMemoirs] = useState<Memoir[] | null>(null),
+    [channel, setChannel] = useState(0),
+    album = useMemo(() => programme(memoirs || []), [memoirs]);
   const [profile, setProfile] = useState<any>(null),
     [products, setProducts] = useState<Product[]>([]),
     [categories, setCategories] = useState<Category[]>([]),
@@ -231,6 +240,7 @@ export default function Gallery() {
             onStop: setStop,
             onPiece: look,
             onLeaf: setLeaf,
+            onTune: setChannel,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         );
@@ -281,6 +291,15 @@ export default function Gallery() {
     [categories, products, profile?.tagline],
   );
   useEffect(() => api.current?.print(pages), [pages, ready]);
+  useEffect(() => {
+    void fetch('/api/memoirs')
+      .then((r) => (r.ok ? (r.json() as Promise<{ items: Memoir[] }>) : { items: [] }))
+      .catch(() => ({ items: [] }))
+      .then(({ items }) => setMemoirs(items));
+  }, []);
+  useEffect(() => {
+    if (memoirs) api.current?.remember(album);
+  }, [album, memoirs, ready]);
   // The live café is only asked for while it is being looked at.
   const watching = cafe.open;
   useEffect(() => {
@@ -328,6 +347,19 @@ export default function Gallery() {
     [look],
   );
 
+  const recalling = inside !== null && ROOMS[inside].id === 'memoirs' && isMemoir(piece),
+    painting = recalling && piece! >= ART ? (album.art[piece! - ART] ?? null) : null;
+  /** The next channel, or the next painting on the wall. */
+  const flip = useCallback(
+    (by: number) => {
+      const at = now.current.piece!,
+        count = album.art.length;
+      if (at < ART) api.current?.tune(channel + by);
+      else if (count) look(ART + ((at - ART + by + count) % count));
+    },
+    [album, channel, look],
+  );
+
   const busy = !!sheet || !!feature || cafe.open;
   useEffect(() => {
     if (busy || !opened || leaving) return;
@@ -336,6 +368,8 @@ export default function Gallery() {
       if (e.key === 'Escape' && piece !== null) look(null);
       else if (piece === BOOK && e.key === 'ArrowRight') turn(1);
       else if (piece === BOOK && e.key === 'ArrowLeft') turn(-1);
+      else if (recalling && /^Arrow(Left|Right)$/.test(e.key))
+        flip(e.key === 'ArrowRight' ? 1 : -1);
       else if (piece !== null && piece >= MONITOR) {
         if (!isShelf(piece) || !/^Arrow(Left|Right)$/.test(e.key)) return;
         shelfBy(e.key === 'ArrowRight' ? 1 : -1);
@@ -351,7 +385,21 @@ export default function Gallery() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [busy, opened, leaving, inside, piece, stop, leave, look, shelfBy, turn, walk]);
+  }, [
+    busy,
+    opened,
+    leaving,
+    inside,
+    piece,
+    stop,
+    leave,
+    look,
+    shelfBy,
+    turn,
+    walk,
+    recalling,
+    flip,
+  ]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (inside !== null) panel.current?.focus({ preventScroll: true });
@@ -599,7 +647,43 @@ export default function Gallery() {
         </section>
       )}
 
-      {room && !reading && !(among && piece !== null) && (
+      {room && recalling && (
+        <section className={styles.room} aria-labelledby="room-name" key="memoir">
+          <h2 id="room-name" ref={panel} tabIndex={-1}>
+            {painting ? 'Lukisan' : 'Album'}
+          </h2>
+          <p aria-live="polite">
+            {(painting ?? album.reel[channel])?.title || (painting ? '' : 'Winds Space')}
+          </p>
+          <p className={styles.count}>
+            {painting ? piece! - ART + 1 : channel + 1} dari{' '}
+            {painting ? album.art.length : album.reel.length}
+          </p>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.round}
+              aria-label={painting ? 'Lukisan sebelumnya' : 'Gambar sebelumnya'}
+              onClick={() => flip(-1)}
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <button
+              type="button"
+              className={styles.round}
+              aria-label={painting ? 'Lukisan berikutnya' : 'Gambar berikutnya'}
+              onClick={() => flip(1)}
+            >
+              <ArrowRight size={20} />
+            </button>
+            <button type="button" className={styles.quiet} onClick={() => look(null)}>
+              Kembali ke ruangan
+            </button>
+          </div>
+        </section>
+      )}
+
+      {room && !reading && !recalling && !(among && piece !== null) && (
         <section
           className={styles.room}
           aria-labelledby="room-name"
@@ -636,6 +720,15 @@ export default function Gallery() {
               <li>
                 <button type="button" onClick={() => look(HISTORY)}>
                   <span>Sejarah Winds Space</span>
+                </button>
+              </li>
+            </ul>
+          )}
+          {room.id === 'memoirs' && !failed && !!album.art.length && (
+            <ul className={styles.best}>
+              <li>
+                <button type="button" onClick={() => look(ART)}>
+                  <span>Lukisan di dinding</span>
                 </button>
               </li>
             </ul>
@@ -701,7 +794,13 @@ export default function Gallery() {
                     {room.action}
                   </a>
                 ) : (
-                  <button type="button" className={styles.primary} onClick={() => start(room.id)}>
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    onClick={() =>
+                      room.id === 'memoirs' && !failed ? look(ALBUM) : start(room.id)
+                    }
+                  >
                     {room.action}
                   </button>
                 )}

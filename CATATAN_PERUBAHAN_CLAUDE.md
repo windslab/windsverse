@@ -1480,3 +1480,12 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Library, kain sejarah (`banner.ts`): kain abu-abu gelap bertekstur, bingkai emas vintage, ilustrasi monoline (teman sekolah, membangun kafe, pulau, langit) dan renda di ujung bawah. Langit-langit bermural 12 rasi zodiak emas (`zodiac.ts`); tulisan timbul "Winds Library" dari kayu bercat putih di atas rak mezzanine (`lettering.ts`, huruf Gloock).
 - Gambar pertama menunggu semua efek siap (`compileAsync`), supaya halaman tidak membeku pada kunjungan pertama. Lampu ruangan tidak boleh ikut disembunyikan bersama ruangannya: jumlah lampu harus tetap, kalau tidak semua efek dibuat ulang.
 - Perjalanan kamera antar ruangan diperlambat dan dibuat halus; geser jari di lorong tetap langsung mengikuti.
+
+## 81. Ruang Memoirs
+
+- Ruangan kotak dengan dinding penuh TV tabung (`televisions.ts`, `memoirs.ts`), di tengahnya ketapang kencana (`tree.ts`) di petak tanah berpagar bata. Pengunjung mengelilingi pohon dengan geser.
+- Menekan TV membawa kamera ke depannya (`#memoirs/tv-1`, `tv-0` = album dari awal); panah mengganti saluran. Lukisan beralamat `#memoirs/lukisan-1`.
+- Isinya diatur admin di Story of Winds → Isi ruangan Memoirs (`memoirs-admin.tsx`, `/api/memoirs`): foto, video (MP4/WebM, 30 MB), lukisan. Disimpan di R2 `memoir/<id>` tanpa batas waktu; foto digambar ulang di perangkat sehingga data lokasinya hilang. Foto kamera tamu yang dipilih untuk Memoirs ikut tampil.
+- Selama unggahan kurang dari 20, foto bawaan di `public/gallery/memoirs/` ikut diputar (`album.ts`). Naikkan `?v=` bila gambarnya diganti.
+- Enam tempat di dinding untuk lukisan; sebelum ada lukisan, tempat itu diisi TV. Lukisan ke-7 dan seterusnya tampil di TV.
+- Lampu ruangan ini meminjam lampu library supaya jumlah lampu tidak bertambah.

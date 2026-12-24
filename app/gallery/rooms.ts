@@ -28,8 +28,8 @@ export const ROOMS: Room[] = [
   {
     id: 'memoirs',
     name: 'Memoirs',
-    line: 'Album foto di TV kafe',
-    text: 'Foto-foto kenangan yang diputar di TV Winds Space.',
+    line: 'Kenangan Winds Space di TV tabung',
+    text: 'Kenangan Winds Space diputar di TV tabung tua. Tekan salah satunya untuk mendekat, atau geser untuk berkeliling.',
     action: 'Lihat albumnya',
   },
   {
