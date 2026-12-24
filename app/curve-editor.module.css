@@ -12,11 +12,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #354459;
+  border: 1px solid var(--st-line2, #354459);
   border-radius: 999px;
   padding: 5px 12px;
-  background: #1c2838;
-  color: #ccd6e4;
+  background: var(--st-raised, #1c2838);
+  color: var(--st-text2, #ccd6e4);
   font-size: 0.8rem;
 }
 .channel::before {
@@ -28,32 +28,32 @@
 }
 .channel[aria-selected='true'] {
   border-color: var(--dot);
-  color: #f5f6f8;
+  color: var(--st-text, #f5f6f8);
   font-weight: 600;
 }
 .channel i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c4ec81;
+  background: var(--st-accent, #c4ec81);
 }
 .graph {
   width: 100%;
   max-width: 320px;
   aspect-ratio: 1;
-  background: #0c121b;
-  border: 1px solid #293447;
+  background: var(--st-bg, #0c121b);
+  border: 1px solid var(--st-line, #293447);
   border-radius: 10px;
   touch-action: none;
   cursor: crosshair;
   overflow: visible;
 }
 .grid line {
-  stroke: #1f2a3a;
+  stroke: var(--st-line, #1f2a3a);
   stroke-width: 1;
 }
 .diagonal {
-  stroke: #344052;
+  stroke: var(--st-line2, #344052);
   stroke-width: 1;
   stroke-dasharray: 4 4;
 }

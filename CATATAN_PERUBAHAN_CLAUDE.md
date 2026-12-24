@@ -1416,3 +1416,15 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Karyawan hanya melihat jadwal dan absensinya sendiri. Di HP kalender menjadi daftar per hari.
 - Riwayat per karyawan pindah ke tab kedua. Logika ada di `lib/attendance.ts`, diuji di
   `tests/attendance.test.ts`.
+
+## 78. Tampilan baru area staf: Lite/Advanced dan tema terang/gelap (24 Des 2026)
+
+- Berlaku hanya di `/login` (halaman masuk dan sistem kafe). Halaman tamu tidak berubah: warna di
+  `app/globals.css` kini memakai variabel `--st-*` dengan warna lama sebagai cadangan, dan variabel itu
+  hanya diisi oleh `app/staff.css` saat `<html data-staff>` ada.
+- Lite: lima pekerjaan harian di bawah (HP/tablet) atau di atas (laptop), tombol besar, pesanan
+  dikelompokkan per tahap. Advanced: semua menu dengan sidebar. Karyawan mulai di Lite, admin di
+  Advanced; pilihan disimpan per orang per perangkat (`app/staff-look.ts`).
+- Kasir: kategori, metode bayar, dan jenis pesanan sekali ketuk; tombol +/−; pilihan cepat uang
+  diterima; cek in langsung dari kasir. Aturan dan perhitungan tidak berubah.
+- Kartu member 3D di menu Member dimuat saat dibuka, sehingga halaman staf tidak lagi memuat pustaka 3D.
