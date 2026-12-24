@@ -7,8 +7,8 @@ import { noise } from './building';
 // in centimetres as in the café (a 14 oz cup, its print 5.5 by 5.5) and shown larger than life.
 
 /** Metres in the room for every centimetre on the table. */
-const SCALE = 0.029,
-  SIDE = 38,
+export const SCALE = 0.029;
+const SIDE = 38,
   HALF = SIDE / 2,
   // The stairs: how far the open middle reaches, and how high every step is.
   WELL = 6.4,
@@ -79,22 +79,22 @@ const DRINKS: Drink[] = [
     top: '#38150a',
     clear: 0.2,
   },
-  // Reddish black coffee, lighter among the ice, melting into green apple syrup below.
+  // Deep reddish black coffee, melting into green apple syrup below.
   {
     stops: [
-      [0, '#8a4220'],
-      [0.14, '#6b2b12'],
-      [0.34, '#481a0a'],
-      [0.52, '#3f1a08'],
-      [0.66, '#4c3009'],
-      [0.78, '#5b5a0e'],
-      [0.89, '#648413'],
+      [0, '#4f1d0c'],
+      [0.12, '#3a1207'],
+      [0.32, '#260a04'],
+      [0.52, '#210904'],
+      [0.66, '#2f1a05'],
+      [0.78, '#454409'],
+      [0.89, '#5c7a11'],
       [1, '#6c9a16'],
     ],
     swirl: 0.17,
     drip: 0.1,
-    top: '#6b2c13',
-    clear: 0.42,
+    top: '#3b1308',
+    clear: 0.2,
   },
 ];
 

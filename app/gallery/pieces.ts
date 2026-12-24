@@ -31,3 +31,7 @@ export const PIECES = [
     find: /^tahu goreng$/i,
   },
 ] as const;
+
+/** The menu book beside the table comes after the pieces on it, with an address of its own. */
+export const BOOK = PIECES.length;
+export const BOOK_ID = 'buku';

@@ -2,7 +2,7 @@
 // The front page: a door, a hall, and a room for every feature. The 3D picture is only the view;
 // every room, button and piece of information is ordinary HTML on top of it, so it also works
 // with a keyboard, a screen reader, or on a device that cannot draw the gallery.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { ArrowLeft, ArrowRight, LayoutGrid, LogOut, MapPin, ReceiptText, Star } from 'lucide-react';
 import { BrandMark } from '@/components/brand-mark';
@@ -14,7 +14,8 @@ import LocationSection from '../location-section';
 import { reviewLink } from '../review-button';
 import TrackOrder from '../track-order';
 import type { GalleryApi } from './scene';
-import { PIECES } from './pieces';
+import { bookPages, SHEETS, type Category, type Product } from './menu-pages';
+import { BOOK, BOOK_ID, PIECES } from './pieces';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
 
@@ -35,6 +36,8 @@ type Sheet = 'rooms' | 'track' | 'place' | null;
 const LAST = ROOMS.length - 1;
 /** The stop before the first room: at the round door, seen from inside. */
 const EXIT = -1;
+/** What something on the menu table, or the book beside it, is called in the address. */
+const place = (i: number) => (i === BOOK ? BOOK_ID : PIECES[i].id);
 
 export default function Gallery() {
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -52,7 +55,10 @@ export default function Gallery() {
     [feature, setFeature] = useState<RoomId | null>(null),
     [cafe, setCafe] = useState(CLOSED);
   const [profile, setProfile] = useState<any>(null),
-    [products, setProducts] = useState<{ name: string; price: number; status: string }[]>([]),
+    [products, setProducts] = useState<Product[]>([]),
+    [categories, setCategories] = useState<Category[]>([]),
+    // The leaf of the menu book that lies on top; 0 is its cover.
+    [leaf, setLeaf] = useState(0),
     [activity, setActivity] = useState<CafeActivity>(EMPTY_CAFE_ACTIVITY);
   // What the scene needs to know if it finishes loading after the guest already moved on.
   const now = useRef({ opened, stop, inside, piece });
@@ -94,7 +100,12 @@ export default function Gallery() {
   }, []);
   const show = useCallback((i: number | null) => {
     setPiece(i);
+    if (i !== BOOK) setLeaf(0);
     api.current?.look(i);
+  }, []);
+  const turn = useCallback((to: number) => {
+    setLeaf(to);
+    api.current?.turn(to);
   }, []);
   // A piece has its own address too (#menu/aren): Back returns to the table first.
   const look = useCallback(
@@ -102,8 +113,8 @@ export default function Gallery() {
       if (i === null && history.state?.piece) return history.back();
       if (i === null) history.replaceState(history.state, '', '#menu');
       else if (now.current.piece === null)
-        history.pushState({ ...mark(), piece: true }, '', '#menu/' + PIECES[i].id);
-      else history.replaceState(history.state, '', '#menu/' + PIECES[i].id);
+        history.pushState({ ...mark(), piece: true }, '', '#menu/' + place(i));
+      else history.replaceState(history.state, '', '#menu/' + place(i));
       show(i);
     },
     [show],
@@ -137,7 +148,8 @@ export default function Gallery() {
         i = ROOMS.findIndex((r) => r.id === id);
       if (!more) shut();
       if ((i < 0 ? null : i) !== now.current.inside) step(i < 0 ? null : i);
-      const at = id === 'menu' ? PIECES.findIndex((one) => one.id === more) : -1;
+      const at =
+        id !== 'menu' ? -1 : more === BOOK_ID ? BOOK : PIECES.findIndex((one) => one.id === more);
       show(at < 0 ? null : at);
     };
     // A link straight to a room, or the way back from the menu page.
@@ -188,6 +200,7 @@ export default function Gallery() {
             onArrived: () => setArriving(false),
             onStop: setStop,
             onPiece: look,
+            onLeaf: setLeaf,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         );
@@ -225,12 +238,15 @@ export default function Gallery() {
         const data: any = await response.json();
         setProfile(data.settings?.[0] || {});
         setProducts(data.products || []);
+        setCategories(data.categories || []);
       } catch {}
     };
     void load();
     const timer = setInterval(() => !document.hidden && void load(), 60_000);
     return () => clearInterval(timer);
   }, []);
+  const pages = useMemo(() => bookPages(categories, products), [categories, products]);
+  useEffect(() => api.current?.print(pages), [pages, ready]);
   // The live café is only asked for while it is being looked at.
   const watching = cafe.open;
   useEffect(() => {
@@ -253,6 +269,8 @@ export default function Gallery() {
     const key = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
       if (e.key === 'Escape' && piece !== null) look(null);
+      else if (piece === BOOK && e.key === 'ArrowRight') turn(Math.min(SHEETS, leaf + 1));
+      else if (piece === BOOK && e.key === 'ArrowLeft') turn(Math.max(0, leaf - 1));
       else if (piece !== null && e.key === 'ArrowRight') look((piece + 1) % PIECES.length);
       else if (piece !== null && e.key === 'ArrowLeft')
         look((piece + PIECES.length - 1) % PIECES.length);
@@ -264,7 +282,7 @@ export default function Gallery() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [busy, opened, leaving, inside, piece, stop, leave, look, walk]);
+  }, [busy, opened, leaving, inside, piece, leaf, stop, leave, look, turn, walk]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (inside !== null) panel.current?.focus({ preventScroll: true });
@@ -281,7 +299,9 @@ export default function Gallery() {
     if (!cafe.open && location.hash.endsWith('/buka')) history.back();
     else setFeature(null);
   };
-  const shown = piece !== null && inside !== null ? PIECES[piece] : null,
+  const reading = piece === BOOK && inside !== null,
+    sheetNow = reading && leaf > 0 ? pages[leaf - 1] : null,
+    shown = piece !== null && !reading && inside !== null ? PIECES[piece] : null,
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const room = inside === null ? null : ROOMS[inside],
@@ -295,6 +315,7 @@ export default function Gallery() {
   return (
     <main
       className={styles.gallery}
+      data-reading={reading || undefined}
       data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}
     >
       <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
@@ -383,7 +404,51 @@ export default function Gallery() {
         </section>
       )}
 
-      {room && (
+      {room && reading && (
+        <section className={styles.reading} aria-labelledby="room-name" key={BOOK_ID}>
+          <button
+            type="button"
+            className={styles.round}
+            aria-label="Halaman sebelumnya"
+            disabled={leaf === 0}
+            onClick={() => turn(leaf - 1)}
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <h2 id="room-name" ref={panel} tabIndex={-1} aria-live="polite">
+            {sheetNow ? sheetNow.title : 'Buku menu'}
+            <span>{sheetNow ? `${leaf} / ${SHEETS}` : 'Tekan bukunya untuk membuka'}</span>
+          </h2>
+          <button
+            type="button"
+            className={styles.round}
+            aria-label="Halaman berikutnya"
+            disabled={leaf === SHEETS}
+            onClick={() => turn(leaf + 1)}
+          >
+            <ArrowRight size={20} />
+          </button>
+          <button type="button" className={styles.quiet} onClick={() => look(null)}>
+            Kembali ke meja
+          </button>
+          {/* The page itself is a picture: its text for those who cannot see it. */}
+          {sheetNow && (
+            <ul className={styles.hidden}>
+              {sheetNow.groups.flatMap((g) =>
+                g.items.map((one) => (
+                  <li key={g.name + one.name}>
+                    {one.name}
+                    {one.price !== null && ', ' + money(one.price)}
+                    {one.out && ' (sedang habis)'}
+                  </li>
+                )),
+              )}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {room && !reading && (
         <section
           className={styles.room}
           aria-labelledby="room-name"
@@ -401,6 +466,13 @@ export default function Gallery() {
           )}
           {room.id === 'menu' && !shown && (
             <ul className={styles.best}>
+              {!failed && (
+                <li>
+                  <button type="button" onClick={() => look(BOOK)}>
+                    <span>Buku menu</span>
+                  </button>
+                </li>
+              )}
               {PIECES.map((one, i) => (
                 <li key={one.id}>
                   <button type="button" onClick={() => look(i)}>

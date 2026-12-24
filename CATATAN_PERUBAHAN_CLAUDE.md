@@ -1458,3 +1458,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
   selangkah dan ruangan bisa dibagikan sebagai link. Kunjungan ulang dalam tab yang sama melewati pintu.
 - Halaman depan lama tetap ada di `/klasik`. Lacak pesanan dipisah ke `app/track-order.tsx` dan
   dipakai keduanya.
+
+## 80. Buku menu di ruang Menu
+
+- Di samping meja ada stand kayu dengan buku menu yang bisa dibuka, dibalik (tombol, geser, tekan halaman, panah keyboard) dan ditutup. Alamatnya `#menu/buku`.
+- Gambar lembarannya milik kafe, disimpan di `public/gallery/book/` dan dimuat dengan `?v=1`. Naikkan angkanya di `menu-book.ts` bila gambarnya diganti.
+- Isi halaman diambil dari menu di website: lembar 1 best seller, lembar 2 kopi, lembar 3 sampai 5 non kopi, lembar 6 camilan (`menu-pages.ts`). Ukuran tulisan menyesuaikan jumlah menu.
