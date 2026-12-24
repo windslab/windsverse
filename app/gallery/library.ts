@@ -1211,8 +1211,38 @@ function hanging() {
   };
 }
 
+/** White paint on wood: the grain still shows through it, a little darker where it is worn. */
+function whitewash() {
+  const c = document.createElement('canvas'),
+    random = dice(311);
+  c.width = c.height = 512;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#f4f0e6';
+  x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 260; i++) {
+    const y = random() * 512,
+      from = random() * 512,
+      long = 90 + random() * 330,
+      bend = (random() - 0.5) * 10;
+    x.strokeStyle = `rgba(${random() > 0.12 ? '178,166,146' : '122,92,64'},${0.08 + random() * 0.22})`;
+    x.lineWidth = 0.6 + random() * 1.6;
+    // Once more a whole width to the left, so that the pattern closes.
+    for (const left of [from, from - 512]) {
+      x.beginPath();
+      x.moveTo(left, y);
+      x.bezierCurveTo(left + long / 3, y + bend, left + long / 1.5, y - bend, left + long, y);
+      x.stroke();
+    }
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  return map;
+}
+
 /** The mural overhead, and the name of the room in raised letters over the shelves of the gallery. */
-function gilding(brass: THREE.MeshStandardMaterial, coarse: boolean) {
+function gilding(coarse: boolean) {
   const group = new THREE.Group(),
     from = EYE + 0.36,
     leaf = new THREE.MeshStandardMaterial({
@@ -1249,12 +1279,23 @@ function gilding(brass: THREE.MeshStandardMaterial, coarse: boolean) {
       ),
     );
   letters.computeVertexNormals();
-  const gold = brass.clone();
-  gold.emissive.set(0x4a3413);
-  const name = new THREE.Mesh(letters, gold);
+  const grain = whitewash(),
+    // The lamps hardly reach this high: without a glow the paint looks grey. The sides have less
+    // of it, which keeps the letters standing out from the wall.
+    paint = (glow: number) =>
+      new THREE.MeshStandardMaterial({
+        map: grain,
+        bumpMap: grain,
+        bumpScale: 1.6,
+        roughness: 0.6,
+        emissive: 0xfff6e6,
+        emissiveMap: grain,
+        emissiveIntensity: glow,
+      }),
+    name = new THREE.Mesh(letters, [paint(0.42), paint(0.07)]);
   name.castShadow = true;
   group.add(mural, name);
-  return { group, metals: [leaf, gold] };
+  return { group, leaf };
 }
 
 /** The screen on the middle post under the gallery, 15 inches from corner to corner. */
@@ -1371,7 +1412,7 @@ export function library(
     built = joinery(timber, skin, plaster, coarse),
     screen = monitor(),
     cloth = banner(BANNER.w, BANNER.low, BANNER.high, coarse),
-    gilt = gilding(lamp.brass, coarse);
+    gilt = gilding(coarse);
   cloth.group.position.set(...at(BANNER.a, R - 0.2, 0));
   cloth.group.rotation.y = BANNER.a - Math.PI / 2;
   floorPlants().forEach((g, i) => {
@@ -1427,7 +1468,7 @@ export function library(
   return {
     group,
     /** Metal that mirrors the lights of the room. */
-    metals: [lamp.brass, ...gilt.metals],
+    metals: [lamp.brass, gilt.leaf],
     /** Where the lamp burns. */
     flame: lamp.group.position.clone().setY(lamp.bulb),
     /** The middle of the reading nook, where its bulbs shine. */
