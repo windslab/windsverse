@@ -1472,4 +1472,4 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Papan di atas pintu Menu berbentuk logo, jadi bayangannya juga logo. Sablon americano putih.
 - Masuk ruangan: kamera bergerak halus lewat pintu lalu memperlihatkan seluruh ruangan. Etalase (`#menu/etalase`) dan buku baru didekati setelah ditekan.
 - Lembar terakhir buku bisa dibalik: di dalam sampul belakang ada rasi Scorpio (rasi kelahiran Winds Space), digambar di `menu-art.ts` dan baru muncul saat lembar itu dibalik. Tulisan "Chapter 2" dihapus dari gambar `page-6.webp`.
-- Papan pintu Menu: logo dilubangi di dalam kotak. Stand buku lebih pendek, bantalan duduk di depannya (`cushion.ts`), tulisan dinding dua baris dengan Crimson Pro.
+- Papan pintu Menu: logo dilubangi di dalam kotak. Stand buku lebih pendek dan ramping, tulisan dinding dua baris dengan Crimson Pro.

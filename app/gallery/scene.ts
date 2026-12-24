@@ -5,7 +5,6 @@ import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
-import { floorCushion } from './cushion';
 import { engraving } from './engrave';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
@@ -39,11 +38,9 @@ const HALF = 3.4,
   EYE = 1.62,
   DEPTH = 3.1,
   // The menu room: how far in the middle of the table stands, and how far in front of it the book.
-  TABLE = 4.7,
-  STAND = 2.2,
+  TABLE = 4.4,
+  STAND = 1.9,
   LAMP = 1.9,
-  // The cushion one sits on to read.
-  CUSHION = 2.98,
   // The logo carved into the front of the table.
   LOGO = { w: 0.6, y: 0.59, ratio: 0.364 },
   // The words on the wall behind it.
@@ -496,8 +493,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   table.group.position.z = -TABLE;
   menu.g.add(shine(table.group, 0.55));
   // In front of it the menu book on its stand.
+  // (It stands closer to the guest: this much smaller, it looks like A4 next to the cups.)
   const book = menuBook(
-    SCALE,
+    SCALE * 0.85,
     wood,
     new THREE.MeshStandardMaterial({ color: 0xcbc6bb, roughness: 0.8, dithering: true }),
     coarse,
@@ -565,26 +563,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   wash.material.polygonOffset = true;
   wash.material.polygonOffsetFactor = -1;
   wash.layers.set(1);
-  const cushion = floorCushion(0.33, 0.17);
-  cushion.position.set(-0.06, 0.004, -TABLE + CUSHION);
-  cushion.rotation.y = 0.5;
-  menu.g.add(shine(cushion, 0.3));
-  const blot = mesh(
-    menu.g,
-    new THREE.PlaneGeometry(1.05, 1.05),
-    new THREE.MeshBasicMaterial({
-      map: radial,
-      color: 0,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    }),
-    -0.06,
-    0.016,
-    -TABLE + CUSHION,
-  );
-  blot.rotation.x = -Math.PI / 2;
-  blot.layers.set(1);
   const tableHit = mesh(
     menu.g,
     new THREE.BoxGeometry(table.half * 2, table.top, table.half * 2),
@@ -597,7 +575,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   tableHit.userData.piece = DISPLAY;
   const bookHit = mesh(
     menu.g,
-    new THREE.BoxGeometry(1.04, 0.78, 0.62),
+    new THREE.BoxGeometry(0.9, 0.76, 0.54),
     new THREE.MeshBasicMaterial({ visible: false }),
     0,
     0.39,
@@ -835,7 +813,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         // From the doorway: the whole room. Walking around the table one stays inside its walls.
         const far = TABLE + (portrait ? 0.9 : 1.2);
         want.at.set(Math.sin(around) * 1.7, portrait ? 2.2 : 2.05, Math.cos(around) * far);
-        want.look.set(0, portrait ? 1.1 : 0.75, 0);
+        want.look.set(0, portrait ? 1.1 : 0.95, 0);
       } else if (piece === DISPLAY) {
         const far = portrait ? Math.min(3.3, 1.45 / (0.89 * camera.aspect)) : 2.75;
         want.at.set(Math.sin(around) * far * 0.85, portrait ? 2.6 : 2.45, Math.cos(around) * far);
@@ -873,7 +851,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       menu.g.localToWorld(want.look);
       want.shift.set(
         portrait ? 0 : piece === null ? -0.17 : -0.215,
-        portrait ? 0.19 : piece === null ? 0.05 : 0,
+        portrait ? 0.19 : piece === null ? 0.03 : 0,
       );
     } else if (inside !== null) {
       const { side, z } = place[inside],

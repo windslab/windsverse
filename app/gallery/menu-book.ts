@@ -24,7 +24,7 @@ import type { BookPage } from './menu-pages';
 
 const H = 21,
   /** The height of the middle of the desk. */
-  DESK = 18,
+  DESK = 21,
   /** Of the drawings, as they were made. */
   ART = { w: 1414, h: 2000 },
   SKY = 0xedd395;
@@ -361,9 +361,9 @@ export function menuBook(
       t.setXY(k, (p.getY(k) + p.getZ(k)) / 34, p.getX(k) / 62 + 0.13);
     return new THREE.Mesh(g, wood);
   };
-  add(group, planed(block(28, 1.2, 14, 2)));
-  add(group, new THREE.Mesh(block(25, 10.4, 11, 2.4), plaster), 0, 1.2);
-  add(group, planed(block(16, 5, 5, 0.8)), 0, 11.2, -0.4);
+  add(group, planed(block(15, 1.2, 13, 2)));
+  add(group, new THREE.Mesh(block(10.5, 13.4, 8.5, 2.4), plaster), 0, 1.2);
+  add(group, planed(block(8.5, 5, 5, 0.8)), 0, 14.2, -0.4);
   const desk = add(group, new THREE.Group(), 0, DESK, 0.4);
   desk.rotation.x = -0.92;
   const board = (w: number, h: number, d: number) =>
