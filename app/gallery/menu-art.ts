@@ -228,7 +228,114 @@ const DRAW: Record<Motif, (p: Pen) => void> = {
     p.star(-34, -10, 3);
     p.star(33, 14, 3.5);
   },
+  scorpion(p) {
+    const legs = [-7, -1, 5, 11];
+    for (const side of [0, 1]) {
+      const m = (v: number) => (side ? -8 - v : v);
+      for (const [i, y] of legs.entries())
+        p.line(
+          `M${m(-10)} ${y}L${m(-23 + i)} ${y - 7 + i * 3}L${m(-31 + i * 2)} ${y + 4 + i * 3}`,
+          1.7,
+        );
+      p.line(`M${m(-9)} -13L${m(-21)} -18L${m(-21)} -28`, 3);
+      const claw = `M${m(-25)} -27C${m(-33)} -37 ${m(-26)} -48 ${m(-15)} -47C${m(-21)} -43 ${m(-21)} -39 ${m(-18)} -36C${m(-15)} -38 ${m(-13)} -40 ${m(-12)} -44C${m(-8)} -35 ${m(-13)} -26 ${m(-20)} -25Z`;
+      p.shape(claw, 1.3);
+      p.shade(claw, side ? 12 : -20);
+    }
+    for (const [x, y, r] of [
+      [24, 14, 3.7],
+      [26, 22, 4.1],
+      [21, 30, 4.4],
+      [12, 34, 4.7],
+      [3, 31, 5.1],
+      [-3, 24, 5.6],
+    ]) {
+      const ring = round(x, y, r);
+      p.shape(ring, 1.3);
+      p.shade(ring, x);
+    }
+    p.shape('M20 12C18 4 23 -2 31 -5C28 0 30 7 27 12C25 14 22 14 20 12Z', 1.3);
+    const belly = round(-4, 7, 10, 14),
+      head = 'M-13 -8C-13 -17 -9 -19 -4 -19S5 -17 5 -8C3 -4 -11 -4 -13 -8Z';
+    p.shape(belly, 1.4);
+    p.shade(belly, -2);
+    p.line('M-13 1Q-4 4 5 1M-14 6Q-4 9 6 6M-13 11Q-4 14 5 11M-11 16Q-4 18 3 16', 1);
+    p.shape(head, 1.4);
+    p.shade(head, -1);
+    p.ink(round(-7, -13, 1.2));
+    p.ink(round(-1, -13, 1.2));
+  },
 };
+
+/** The constellation of Scorpius as it stands in the south, with its brightest star in red. */
+export function scorpius(
+  x: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  ink: string,
+  font: (size: number) => string,
+) {
+  // Right ascension in hours, declination in degrees, and how large the star is drawn.
+  const stars = [
+      [16.09, -19.8, 9],
+      [16.005, -22.6, 11],
+      [15.98, -26.1, 9],
+      [16.353, -25.6, 8],
+      [16.49, -26.4, 19],
+      [16.598, -28.2, 8],
+      [16.836, -34.3, 11],
+      [16.864, -38.05, 8],
+      [16.91, -42.4, 8],
+      [17.203, -43.2, 8],
+      [17.622, -43, 12],
+      [17.793, -40.1, 8],
+      [17.708, -39, 10],
+      [17.56, -37.1, 14],
+      [17.513, -37.3, 8],
+    ].map(([ra, dec, r]): [number, number, number] => [
+      cx - (((ra - 16.88) * 15 * Math.cos((dec * Math.PI) / 180)) / 24) * size,
+      cy - ((dec + 31.5) / 24) * size,
+      r,
+    ]),
+    path = (order: number[]) => {
+      x.beginPath();
+      order.forEach((i) => x.lineTo(stars[i][0], stars[i][1]));
+      x.stroke();
+    };
+  x.save();
+  x.strokeStyle = x.fillStyle = ink;
+  x.lineWidth = 3;
+  x.setLineDash([12, 9]);
+  path([0, 1, 2]);
+  path([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  x.setLineDash([]);
+  const p = pen(x, ink, ink);
+  // Small stars around it, always the same ones.
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.39996,
+      far = Math.sqrt((i + 0.5) / 46) * size * 0.66;
+    x.globalAlpha = 0.45;
+    x.beginPath();
+    x.arc(cx + Math.cos(a) * far, cy + Math.sin(a) * far, 1.8 + ((i * 7) % 3), 0, Math.PI * 2);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  stars.forEach(([a, b, r], i) => {
+    x.fillStyle = i === 4 ? '#a3341c' : ink;
+    if (r > 10) p.star(a, b, r * 2.1);
+    x.beginPath();
+    x.arc(a, b, r * 0.62, 0, Math.PI * 2);
+    x.fill();
+  });
+  x.fillStyle = ink;
+  x.font = font(38);
+  x.textAlign = 'left';
+  x.fillText('Antares', stars[4][0] + 44, stars[4][1] + 34);
+  x.textAlign = 'right';
+  x.fillText('Shaula', stars[13][0] - 34, stars[13][1] - 22);
+  x.restore();
+}
 
 /** A drawing `size` across, in a ring of rays and stars when it is large enough for one. */
 export function drawMotif(

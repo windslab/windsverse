@@ -45,8 +45,8 @@ function check(turned: number[]) {
 const at = (leaf: number) => Array.from({ length: SHEETS + 1 }, (_, i) => (leaf > i ? 1 : 0));
 
 test('no leaf of the menu book passes through another while turning', () => {
-  for (let from = 0; from <= SHEETS; from++)
-    for (let to = 0; to <= SHEETS; to++) {
+  for (let from = 0; from <= SHEETS + 1; from++)
+    for (let to = 0; to <= SHEETS + 1; to++) {
       const turned = at(from);
       let steps = 0;
       while (advance(turned, to, null, 0, 1 / 30) && ++steps < 600) check(turned);
@@ -55,7 +55,7 @@ test('no leaf of the menu book passes through another while turning', () => {
 });
 
 test('nor when a finger holds it or the guest changes their mind', () => {
-  for (let leaf = 0; leaf < SHEETS; leaf++) {
+  for (let leaf = 0; leaf <= SHEETS; leaf++) {
     const turned = at(leaf);
     for (let i = 0; i < 60; i++) {
       advance(turned, leaf, leaf, Math.abs(Math.sin(i / 10)), 1 / 30);
@@ -64,7 +64,7 @@ test('nor when a finger holds it or the guest changes their mind', () => {
   }
   const turned = at(0);
   for (let i = 0; i < 400; i++) {
-    advance(turned, i < 20 ? 6 : i < 45 ? 2 : i < 65 ? 5 : i < 100 ? 0 : 3, null, 0, 1 / 30);
+    advance(turned, i < 20 ? 7 : i < 45 ? 2 : i < 65 ? 5 : i < 100 ? 0 : 3, null, 0, 1 / 30);
     check(turned);
   }
 });

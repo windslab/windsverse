@@ -15,7 +15,7 @@ import {
   sheetAt,
   W,
 } from './menu-leaf';
-import { border, drawMotif, rule } from './menu-art';
+import { border, drawMotif, rule, scorpius } from './menu-art';
 import type { BookPage } from './menu-pages';
 
 // The menu book on its stand: a grimoire, bound in dark leather with brass on its corners. Every sheet is a drawing cut out along its skyline, a little above the
@@ -24,7 +24,7 @@ import type { BookPage } from './menu-pages';
 
 const H = 21,
   /** The height of the middle of the desk. */
-  DESK = 26.6,
+  DESK = 18,
   /** Of the drawings, as they were made. */
   ART = { w: 1414, h: 2000 },
   SKY = 0xedd395;
@@ -362,8 +362,8 @@ export function menuBook(
     return new THREE.Mesh(g, wood);
   };
   add(group, planed(block(28, 1.2, 14, 2)));
-  add(group, new THREE.Mesh(block(25, 19, 11, 2.4), plaster), 0, 1.2);
-  add(group, planed(block(16, 5, 5, 0.8)), 0, 19.8, -0.4);
+  add(group, new THREE.Mesh(block(25, 10.4, 11, 2.4), plaster), 0, 1.2);
+  add(group, planed(block(16, 5, 5, 0.8)), 0, 11.2, -0.4);
   const desk = add(group, new THREE.Group(), 0, DESK, 0.4);
   desk.rotation.x = -0.92;
   const board = (w: number, h: number, d: number) =>
@@ -400,6 +400,65 @@ export function menuBook(
   const heaven = paper(new THREE.Color(SKY).multiplyScalar(PRINT)),
     sky = add(book, new THREE.Mesh(new THREE.PlaneGeometry(W, H), heaven));
   sky.position.set(GAP + W / 2, 0, BOARD + 0.02);
+  // Inside the back cover: the sign the house was born under. It only comes out as the last sheet is
+  // turned, for all the sheets before it look through onto a clear sky.
+  const omen = document.createElement('canvas');
+  omen.width = ART.w;
+  omen.height = ART.h;
+  const signs = new THREE.MeshStandardMaterial({
+    map: new THREE.CanvasTexture(omen),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    roughness: 0.92,
+  });
+  signs.map!.colorSpace = THREE.SRGBColorSpace;
+  signs.map!.anisotropy = 8;
+  const birth = new THREE.Mesh(new THREE.PlaneGeometry(W, H), signs);
+  birth.position.set(GAP + W / 2, 0, BOARD + 0.05);
+  birth.receiveShadow = true;
+  book.add(birth);
+  const foretell = () => {
+    const x = omen.getContext('2d')!,
+      ink = '#4a2c10',
+      cx = ART.w / 2,
+      cy = ART.h * 0.4,
+      big = ART.w * 0.385;
+    x.clearRect(0, 0, ART.w, ART.h);
+    border(x, [60, 60, ART.w - 60, ART.h - 60], ink);
+    x.save();
+    x.strokeStyle = ink;
+    x.globalAlpha = 0.55;
+    for (const [rad, width] of [
+      [big, 3],
+      [big - 13, 1.4],
+      [big * 0.62, 1.4],
+    ]) {
+      x.lineWidth = width;
+      x.beginPath();
+      x.arc(cx, cy, rad, 0, Math.PI * 2);
+      x.stroke();
+    }
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2,
+        far = big + (i % 6 ? 13 : 28);
+      x.beginPath();
+      x.moveTo(cx + Math.cos(a) * big, cy + Math.sin(a) * big);
+      x.lineTo(cx + Math.cos(a) * far, cy + Math.sin(a) * far);
+      x.stroke();
+    }
+    x.restore();
+    scorpius(x, cx, cy, big * 1.36, ink, (size) => `400 ${size}px ${FONT('Crimson')}`);
+    x.fillStyle = ink;
+    x.textAlign = 'center';
+    x.font = `400 150px ${FONT('Gloock')}`;
+    x.fillText('Scorpio', cx, ART.h * 0.76);
+    rule(x, cx, ART.h * 0.79, 330, ink);
+    x.font = `400 58px ${FONT('Crimson')}`;
+    x.fillText('Rasi bintang kelahiran Winds Space', cx, ART.h * 0.838);
+    signs.map!.needsUpdate = true;
+    dirty = true;
+  };
 
   // The front cover: a painting in a thick frame, set into the leather.
   const cover = new THREE.Group(),
@@ -574,9 +633,12 @@ export function menuBook(
       p.needsUpdate = n.needsUpdate = true;
     });
     spine.rotation.y = Math.PI - (Math.PI / 2) * open;
-    spine.position.set(0, 0, lerp(thick / 2, 0.62, open));
+    spine.position.set(0, 0, lerp(thick / 2, 0.2, open));
     fold.visible = open > 0.02;
     fold.position.z = seamAt(turned[0]) - 0.3;
+    const shown = ease(clamp((turned[SHEETS] - 0.25) / 0.75, 0, 1));
+    signs.opacity = shown;
+    birth.visible = shown > 0;
     for (const one of clasps)
       one.rotation.y = (Math.PI / 2) * ease(clamp((turned[0] - 0.4) / 0.5, 0, 1));
   };
@@ -673,6 +735,7 @@ export function menuBook(
         }),
       ).then(() => {
         lettered = true;
+        foretell();
         again();
       });
       sheets.forEach((sheet, i) => {
@@ -688,13 +751,13 @@ export function menuBook(
       again();
     },
     turn(to: number) {
-      leaf = clamp(to, 0, SHEETS);
+      leaf = clamp(to, 0, SHEETS + 1);
       held = null;
     },
     /** A leaf follows the finger: `by` from -1 (forward) to 1 (back). */
     drag(by: number) {
       const i = by < 0 ? leaf : leaf - 1;
-      held = i >= 0 && i < SHEETS ? i : null;
+      held = i >= 0 && i <= SHEETS ? i : null;
       pull = by < 0 ? -by : 1 - by;
     },
     /** Lets go of it: it falls to the side where it belongs. */

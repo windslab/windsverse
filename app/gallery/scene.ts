@@ -5,6 +5,7 @@ import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
+import { floorCushion } from './cushion';
 import { engraving } from './engrave';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
@@ -38,17 +39,17 @@ const HALF = 3.4,
   EYE = 1.62,
   DEPTH = 3.1,
   // The menu room: how far in the middle of the table stands, and how far in front of it the book.
-  TABLE = 4.15,
-  STAND = 2.1,
+  TABLE = 4.7,
+  STAND = 2.2,
   LAMP = 1.9,
+  // The cushion one sits on to read.
+  CUSHION = 2.98,
   // The logo carved into the front of the table.
-  LOGO = { w: 0.84, y: 0.85, ratio: 0.364 },
+  LOGO = { w: 0.6, y: 0.59, ratio: 0.364 },
   // The words on the wall behind it.
   WORDS = [
-    'Winds Space is a hyper',
-    'realistic painting project',
-    'that uses space and time',
-    'as the medium',
+    'Winds Space is a hyper realistic painting',
+    'project that uses space and time as the medium',
   ],
   MENU = ROOMS.findIndex((room) => room.id === 'menu');
 
@@ -478,6 +479,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     return {
       g,
       dark,
+      shell,
+      /** The length of its wall, from doorpost to doorpost. */
+      around: Math.max(
+        ...(shell.geometry.attributes.uv.array as Float32Array).filter((_, k) => !(k % 2)),
+      ),
       plaque,
       floor,
       warmth: 0,
@@ -507,7 +513,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     new THREE.TextureLoader().load('/gallery/logo-engraved.webp?v=1'),
     LOGO.w,
     LOGO.w * LOGO.ratio,
-    0.014,
+    0.006,
   );
   engraved.position.set(0, LOGO.y, -TABLE + table.half + 0.003);
   engraved.layers.set(1);
@@ -515,13 +521,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   // On the wall behind it, what the house is about, as at the start of an exhibition.
   const sheet = document.createElement('canvas');
   sheet.width = coarse ? 1024 : 2048;
-  sheet.height = sheet.width / 2;
+  sheet.height = sheet.width / 5;
   const words = new THREE.CanvasTexture(sheet);
   words.colorSpace = THREE.SRGBColorSpace;
   words.anisotropy = 8;
   const caption = mesh(
     menu.g,
-    new THREE.PlaneGeometry(2.7, 1.35),
+    new THREE.PlaneGeometry(3.1, 0.62),
     new THREE.MeshStandardMaterial({
       map: words,
       transparent: true,
@@ -533,22 +539,52 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     -5.77,
   );
   caption.layers.set(1);
-  void new FontFace('Gloock', 'url(/gallery/fonts/Gloock-Regular.ttf?v=1)').load().then(
-    (face) => {
-      document.fonts.add(face);
-      const x = sheet.getContext('2d')!,
-        w = sheet.width;
-      x.font = `400 ${w * 0.078}px Gloock, Georgia, serif`;
-      x.textAlign = 'center';
-      x.fillStyle = '#1b1915';
-      WORDS.forEach((line, i) => x.fillText(line, w / 2, w * (0.11 + i * 0.106)));
-      words.needsUpdate = true;
-    },
-    () => {},
-  );
-  const wash = mesh(menu.g, new THREE.PlaneGeometry(4.6, 2.8), beam(radial, 0xffe6c6, 0.2));
-  wash.position.set(0, 2.7, -5.76);
+  void new FontFace('Crimson Upright', 'url(/gallery/fonts/CrimsonPro-Regular.ttf?v=1)')
+    .load()
+    .then(
+      (face) => {
+        document.fonts.add(face);
+        const x = sheet.getContext('2d')!,
+          w = sheet.width;
+        x.textAlign = 'center';
+        x.fillStyle = '#1b1915';
+        x.font = `400 100px 'Crimson Upright', Georgia, serif`;
+        const size = (w * 98) / Math.max(...WORDS.map((line) => x.measureText(line).width));
+        x.font = `400 ${size}px 'Crimson Upright', Georgia, serif`;
+        WORDS.forEach((line, i) => x.fillText(line, w / 2, w * 0.1 + size * (i * 1.25 - 0.3)));
+        words.needsUpdate = true;
+      },
+      () => {},
+    );
+  // Its light follows the wall into the corners and under the ceiling, so that it ends nowhere.
+  const pool = radial.clone();
+  pool.repeat.set(1 / 5.2, 1 / 2.8);
+  pool.offset.set(0.5 - menu.around / 2 / 5.2, 0.5 - 2.6 / 2.8);
+  const wash = mesh(menu.g, menu.shell.geometry, beam(pool, 0xffe6c6, 0.2));
+  wash.position.copy(menu.shell.position);
+  wash.material.polygonOffset = true;
+  wash.material.polygonOffsetFactor = -1;
   wash.layers.set(1);
+  const cushion = floorCushion(0.33, 0.17);
+  cushion.position.set(-0.06, 0.004, -TABLE + CUSHION);
+  cushion.rotation.y = 0.5;
+  menu.g.add(shine(cushion, 0.3));
+  const blot = mesh(
+    menu.g,
+    new THREE.PlaneGeometry(1.05, 1.05),
+    new THREE.MeshBasicMaterial({
+      map: radial,
+      color: 0,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+    -0.06,
+    0.016,
+    -TABLE + CUSHION,
+  );
+  blot.rotation.x = -Math.PI / 2;
+  blot.layers.set(1);
   const tableHit = mesh(
     menu.g,
     new THREE.BoxGeometry(table.half * 2, table.top, table.half * 2),
@@ -561,10 +597,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   tableHit.userData.piece = DISPLAY;
   const bookHit = mesh(
     menu.g,
-    new THREE.BoxGeometry(1.04, 1.02, 0.62),
+    new THREE.BoxGeometry(1.04, 0.78, 0.62),
     new THREE.MeshBasicMaterial({ visible: false }),
     0,
-    0.51,
+    0.39,
     -TABLE + STAND,
   );
   bookHit.layers.set(1);
@@ -589,12 +625,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   beamer.castShadow = true;
   beamer.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
   beamer.shadow.camera.near = 1;
-  beamer.shadow.camera.far = 5;
+  beamer.shadow.camera.far = 7;
   beamer.shadow.bias = -0.0004;
   beamer.shadow.normalBias = 0.004;
   beamer.shadow.radius = 4;
   beamer.shadow.autoUpdate = false;
-  beamer.position.set(1.05, 3.72, -TABLE + LAMP);
+  beamer.position.set(0.5, 3.72, -TABLE + LAMP);
   beamer.target.position.set(0, table.top - 0.1, -TABLE + 0.35);
   const black = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }),
     can = mesh(menu.g, new THREE.CylinderGeometry(0.07, 0.07, 0.24, 24), black),
@@ -605,7 +641,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       can.translateY(-0.13);
     };
   aimCan();
-  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 1.05, 3.88, -TABLE + LAMP);
+  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 0.5, 3.88, -TABLE + LAMP);
   menu.g.add(beamer, beamer.target);
 
   const gateHit = mesh(
@@ -797,9 +833,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     } else if (inside === MENU) {
       if (piece === null) {
         // From the doorway: the whole room. Walking around the table one stays inside its walls.
-        const far = TABLE + (portrait ? 0.9 : 1.1);
+        const far = TABLE + (portrait ? 0.9 : 1.2);
         want.at.set(Math.sin(around) * 1.7, portrait ? 2.2 : 2.05, Math.cos(around) * far);
-        want.look.set(0, portrait ? 1.4 : 1.2, 0);
+        want.look.set(0, portrait ? 1.1 : 0.75, 0);
       } else if (piece === DISPLAY) {
         const far = portrait ? Math.min(3.3, 1.45 / (0.89 * camera.aspect)) : 2.75;
         want.at.set(Math.sin(around) * far * 0.85, portrait ? 2.6 : 2.45, Math.cos(around) * far);
@@ -837,7 +873,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       menu.g.localToWorld(want.look);
       want.shift.set(
         portrait ? 0 : piece === null ? -0.17 : -0.215,
-        portrait ? (piece === null ? 0.16 : 0.19) : 0,
+        portrait ? 0.19 : piece === null ? 0.05 : 0,
       );
     } else if (inside !== null) {
       const { side, z } = place[inside],
@@ -898,8 +934,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const was = portrait;
     portrait = w / h < 0.85;
     // On a phone the words fit between the buttons at the top and the drinks.
-    caption.scale.setScalar(portrait ? 0.88 : 1);
-    caption.position.y = portrait ? 2.47 : 2.82;
+    caption.scale.setScalar(portrait ? 0.9 : 1);
+    caption.position.y = portrait ? 2.24 : 2.58;
     if (piece === BOOK && was !== portrait) {
       side = 1;
       tell();
@@ -1201,7 +1237,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         to =
           -TABLE +
           (inside !== MENU || piece === null
-            ? 0.8
+            ? 1.1
             : piece === BOOK
               ? STAND
               : piece === DISPLAY

@@ -440,14 +440,14 @@ export default function Gallery() {
                 ? 'Tekan bukunya untuk membuka'
                 : side
                   ? `${faces[0] + 1} / ${FACES}`
-                  : `${leaf} / ${SHEETS}`}
+                  : `${leaf} / ${SHEETS + 1}`}
             </span>
           </h2>
           <button
             type="button"
             className={styles.round}
             aria-label="Halaman berikutnya"
-            disabled={leaf === SHEETS && side >= 0}
+            disabled={leaf === SHEETS + 1 && side >= 0}
             onClick={() => turn(1)}
           >
             <ArrowRight size={20} />

@@ -18,7 +18,8 @@ export type Motif =
   | 'shake'
   | 'berry'
   | 'skewer'
-  | 'telescope';
+  | 'telescope'
+  | 'scorpion';
 export type BookPage = {
   /** A small line over the title: what kind of page this is. */
   over: string;
@@ -27,8 +28,10 @@ export type BookPage = {
   motif: Motif;
 };
 
-/** Pages one can read: both sides of every sheet, but for the very last back. */
-export const FACES = SHEETS * 2 - 1;
+/** Pages one can look at: both sides of every sheet, and the sky inside the back cover. */
+export const FACES = SHEETS * 2 + 1;
+/** Room for kinds of the menu: not the first page, nor the last two. */
+const KINDS = SHEETS * 2 - 2;
 
 const MOTIFS: [RegExp, Motif][] = [
   [/snack|food|makan|camilan/i, 'skewer'],
@@ -62,7 +65,7 @@ export function bookPages(categories: Category[], products: Product[], motto = '
     })
     .filter((page) => page.items.length);
   // More kinds than pages: the two shortest neighbours share one.
-  while (pages.length > FACES - 1) {
+  while (pages.length > KINDS) {
     let at = 0;
     for (let i = 1; i < pages.length - 1; i++)
       if (
@@ -78,7 +81,7 @@ export function bookPages(categories: Category[], products: Product[], motto = '
     });
   }
   // Fewer: a plate with a drawing takes the free page, just before the last kind.
-  while (pages.length && pages.length < FACES - 1)
+  while (pages.length && pages.length < KINDS)
     pages.splice(pages.length - 1, 0, {
       over: motto,
       title: 'Winds Space',
@@ -101,5 +104,12 @@ export function bookPages(categories: Category[], products: Product[], motto = '
       }),
     },
     ...pages,
+    {
+      over: 'Lahir di bawah rasi Scorpio',
+      title: 'Winds Space',
+      items: [],
+      motif: 'scorpion',
+    },
+    { over: '', title: 'Rasi Scorpio', items: [], motif: 'star' },
   ];
 }
