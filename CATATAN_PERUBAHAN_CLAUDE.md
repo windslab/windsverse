@@ -1444,7 +1444,7 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Ruang Menu sudah berisi (`menu-table.ts`, nama dan teks di `pieces.ts`): meja putih berbevel tipis yang sisi belakangnya
   melengkung dan menyatu dengan tiga anak tangga melingkar, bergaris kayu tipis; di atasnya Iced
   Coffee Aren, Winds Chocolate, Green Apple Americano, bakso goreng, dan tahu goreng
-  (piring putih persegi dengan cup sambal tumis). Cup 14 oz dibuat dalam skala
+  isi bakso (piring putih persegi dengan cup sambal tumis). Cup 14 oz dibuat dalam skala
   sentimeter dengan sablon 5,5 x 5,5 cm (`public/gallery/cup-print.webp?v=1`; naikkan angkanya bila gambar diganti).
   Geser untuk mengitari meja, tekan sajian untuk melihat dari dekat (`/#menu/aren`), geser lagi untuk memutarnya.
   Harga dan status diambil dari menu kafe berdasarkan nama produk; tanpa produk yang cocok, harga tidak tampil.

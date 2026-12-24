@@ -334,21 +334,17 @@ function cups() {
     surface.position.y = FULL;
     liquid.renderOrder = surface.renderOrder = 2;
     g.add(liquid, surface);
-    // Crushed ice: heaped up to the lid in the middle, pressed against the side around it.
-    const many = 40,
+    // A handful of crushed ice afloat, most of every piece below the surface.
+    const many = 9,
       place = new THREE.Object3D();
     shards.forEach((form, kind) => {
       const heap = new THREE.InstancedMesh(form, ice, many);
       for (let k = 0; k < many; k++) {
         const pick = (q: number) => hash(k * 3 + kind, i + 1, q),
-          size = 0.42 + pick(1) * 0.5,
+          size = 0.55 + pick(1) * 0.5,
           out = pick(2) ** 0.4 * (4.35 - size),
           a = pick(3) * Math.PI * 2;
-        place.position.set(
-          Math.cos(a) * out,
-          FULL - 1.5 + pick(4) * (2.55 - out * 0.12),
-          Math.sin(a) * out,
-        );
+        place.position.set(Math.cos(a) * out, FULL - 0.62 + pick(4) * 0.72, Math.sin(a) * out);
         // Below the collar the cup is narrower.
         if (place.position.y < 9.2) {
           place.position.x *= 0.9;
@@ -398,66 +394,65 @@ function fried(base: THREE.BufferGeometry, shape: (v: THREE.Vector3, color: THRE
 }
 const tint = (hex: number) => new THREE.Color(hex);
 
-/** A fried meatball tossed in sauce: pressed by hand and a little flat, with dents and lumps. */
+/**
+ * A fried meatball under a thick amber glaze: lumpy, a little flat, darker where the sauce has
+ * run into the hollows and paler where the meat shows through.
+ */
 function meatball(seed: number, fine: number) {
-  const gold = tint(0x9a4c17),
-    brown = tint(0x74310d),
-    burnt = tint(0x431a07),
-    crumb = tint(0xa35a22);
-  return fried(new THREE.SphereGeometry(1.36, fine, Math.round(fine * 0.7)), (v, color) => {
+  const amber = tint(0xb24a06),
+    deep = tint(0x5e1a03),
+    meat = tint(0xbd7030);
+  return fried(new THREE.SphereGeometry(1.5, fine, Math.round(fine * 0.75)), (v, color) => {
     const n = v.clone().normalize(),
       s = seed * 13.7,
       at = (k: number) => cloud(n.x * k + s, n.y * k + s * 0.7, n.z * k - s),
-      lumps = at(1.6),
-      skin = at(6),
-      grit = at(17),
-      crack = smoothstep(0.05 - Math.abs(at(1.9) - 0.5), 0, 0.045) * smoothstep(at(1.3), 0.46, 0.6);
-    v.multiplyScalar(
-      0.84 + lumps * 0.3 + at(3.1) * 0.12 + skin * 0.045 + grit * 0.014 - crack * 0.06,
-    );
-    // Flattened, longer one way than the other, and settled on its underside.
-    v.set(v.x * (1.02 + hash(seed, 1, 1) * 0.16), v.y * (0.7 + hash(seed, 2, 1) * 0.1), v.z);
-    if (v.y < -0.62) v.y = -0.62 + (v.y + 0.62) * 0.35;
+      form = at(1.5),
+      lumps = at(3.6),
+      small = at(8),
+      height = lumps * 0.65 + small * 0.35;
+    v.multiplyScalar(0.85 + form * 0.14 + lumps * 0.15 + small * 0.06);
+    v.y *= 0.84 + hash(seed, 2, 1) * 0.08;
+    v.x *= 1 + hash(seed, 1, 1) * 0.1;
+    if (v.y < -0.95) v.y = -0.95 + (v.y + 0.95) * 0.35;
     color
-      .copy(gold)
-      .lerp(brown, smoothstep(lumps * 0.3 + skin * 0.35 + grit * 0.35, 0.36, 0.64))
-      .lerp(burnt, smoothstep(skin * 0.55 + grit * 0.45, 0.58, 0.78) * 0.7)
-      .lerp(crumb, crack * 0.85);
+      .copy(amber)
+      .lerp(deep, 1 - smoothstep(height, 0.3, 0.52))
+      // The glaze is poured from above, so the bare meat shows lower down.
+      .lerp(meat, smoothstep(height, 0.52, 0.72) * (0.25 + 0.55 * smoothstep(-n.y, -0.3, 0.6)));
   });
 }
 
-/** Fried tofu: a soft block with a wrinkled golden skin; `cut` shows the white inside. */
-function tofu(seed: number, fine: number, cut = false) {
-  const gold = tint(0xc07a24),
-    light = tint(0xd29a48),
-    edge = tint(0x82420f),
-    white = tint(0xf5ead3),
-    half = [1.6, 1.15, 1.45];
+/** Fried tofu, cut open at the top and stuffed with bakso dough that has swollen out of it. */
+function tofu(seed: number, fine: number) {
+  const gold = tint(0xb5762a),
+    light = tint(0xcf9c50),
+    edge = tint(0x854812),
+    dough = tint(0x6f5648),
+    pale = tint(0x947868),
+    half = new THREE.Vector3(1.22, 1.4, 1.22);
   return fried(new THREE.BoxGeometry(2, 2, 2, fine, fine, fine), (v, color) => {
     const s = seed * 7.3,
-      unit = v.clone(),
-      face = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)),
+      lid = v.y > 0.999,
+      out = Math.max(Math.abs(v.x), Math.abs(v.z)),
       near = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)].sort((a, b) => b - a),
-      // How close this point is to an edge of the block.
-      rim = smoothstep(near[1], 0.72, 1),
-      inside = cut && unit.z > 0.999 && near[1] < 0.93;
-    // Rounded corners, faces that swell a little.
-    const round = v.clone().normalize().multiplyScalar(1.28);
-    v.lerp(round, 0.13 + rim * 0.1);
+      rim = smoothstep(near[1], 0.75, 1),
+      wavy = 0.8 + (cloud(v.x * 2 + s, 1, v.z * 2 - s) - 0.5) * 0.18,
+      // 1 in the filling, 0 on the skin.
+      inside = lid ? 1 - smoothstep(out, wavy - 0.05, wavy + 0.03) : 0,
+      dome = lid ? Math.max(0, 1 - (v.x * v.x + v.z * v.z) * 0.75) : 0;
+    v.lerp(v.clone().normalize().multiplyScalar(1.28), 0.12 + rim * 0.07);
     const at = (k: number) => cloud(v.x * k + s, v.y * k - s, v.z * k + s * 0.4),
-      wrinkle = at(3.2),
-      grit = at(10);
-    if (inside) {
-      v.multiplyScalar(0.985 + grit * 0.012);
-      color.copy(white).multiplyScalar(0.94 + grit * 0.1);
-    } else {
-      v.multiplyScalar(0.965 + wrinkle * 0.05 + grit * 0.05);
-      color
-        .copy(gold)
-        .lerp(light, smoothstep(wrinkle, 0.5, 0.78) * 0.7)
-        .lerp(edge, Math.min(1, rim * 0.7 + smoothstep(grit, 0.5, 0.8) * 0.55));
-    }
-    v.multiply(new THREE.Vector3(...half)).multiplyScalar(face);
+      // Folds in the skin run mostly up and down.
+      folds = cloud(v.x * 3 + s, v.y * 1.1, v.z * 3 - s),
+      fineGrain = at(9);
+    v.multiplyScalar(0.92 + folds * 0.16 + fineGrain * 0.02);
+    v.multiply(half);
+    v.y += inside * (dome * 0.55 + at(2.6) * 0.2 + at(6) * 0.07 - 0.12);
+    color
+      .copy(gold)
+      .lerp(light, smoothstep(folds, 0.42, 0.75) * 0.8)
+      .lerp(edge, Math.min(1, rim * 0.35 + smoothstep(fineGrain, 0.6, 0.85) * 0.4));
+    if (inside > 0) color.lerp(dough.clone().lerp(pale, smoothstep(at(5), 0.4, 0.7)), inside);
   });
 }
 
@@ -708,33 +703,185 @@ function plate() {
   return g;
 }
 
-/** What is left of the stir-fry sauce under the meatballs. */
-function puddle() {
-  const shape = new THREE.Shape();
-  for (let i = 0; i <= 80; i++) {
-    const a = (i / 80) * Math.PI * 2,
-      r = 3.25 + (cloud(Math.cos(a) * 1.7 + 4, Math.sin(a) * 1.7 + 4, 2) - 0.5) * 2.2;
-    shape.lineTo(Math.cos(a) * r - 0.75, Math.sin(a) * r + 0.75);
+/** The glaze that has run off the meatballs: thin and amber at its edge, dark in the middle. */
+function pool() {
+  const g = new THREE.Group();
+  for (const [size, y, color, opacity] of [
+    [4.85, 0.49, 0x6b2403, 0.94],
+    [4.5, 0.52, 0x3a0f02, 0.98],
+  ]) {
+    const shape = new THREE.Shape();
+    for (let i = 0; i <= 120; i++) {
+      const a = (i / 120) * Math.PI * 2,
+        r = size + (cloud(Math.cos(a) * 1.6 + 4, Math.sin(a) * 1.6 + 4, 2) - 0.6) * 1.5,
+        // Kept inside the flat of the square plate.
+        fit = 4.55 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))),
+        far = (r ** -6 + fit ** -6) ** (-1 / 6);
+      shape.lineTo(Math.cos(a) * far, Math.sin(a) * far);
+    }
+    const one = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
+      inStudio(
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.16,
+          metalness: 0.75,
+          transparent: true,
+          opacity,
+        }),
+        0.45,
+      ),
+    );
+    one.position.y = y;
+    one.receiveShadow = true;
+    g.add(one);
   }
-  const one = new THREE.Mesh(
-    new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x4a1605, roughness: 0.1 }),
+  return g;
+}
+
+/** Sesame, chilli flakes and spring onion, scattered over the meatballs and the sauce. */
+function garnish(balls: THREE.Mesh[]) {
+  const g = new THREE.Group(),
+    spots: { at: THREE.Vector3; up: THREE.Vector3; ball: number }[] = [],
+    v = new THREE.Vector3(),
+    n = new THREE.Vector3();
+  balls.forEach((one, ball) => {
+    one.updateMatrix();
+    const p = one.geometry.attributes.position,
+      q = one.geometry.attributes.normal;
+    for (let i = 0; i < p.count; i += 3) {
+      n.fromBufferAttribute(q, i).applyQuaternion(one.quaternion);
+      if (n.y < 0.45) continue;
+      v.fromBufferAttribute(p, i).applyMatrix4(one.matrix);
+      if (balls.some((other) => other !== one && other.position.distanceTo(v) < 1.6)) continue;
+      spots.push({ at: v.clone(), up: n.clone(), ball });
+    }
+  });
+  const place = new THREE.Object3D(),
+    up = new THREE.Vector3(0, 1, 0),
+    turn = new THREE.Quaternion(),
+    scatter = (
+      form: THREE.BufferGeometry,
+      material: THREE.Material,
+      many: number,
+      seed: number,
+      tones: number[],
+      from: typeof spots,
+      lift: number,
+      tumble: number,
+    ) => {
+      const all = new THREE.InstancedMesh(form, material, many);
+      for (let k = 0; k < many; k++) {
+        const pick = (q: number) => hash(k, seed, q),
+          loose = pick(1) < 0.16,
+          spot = from[Math.floor(pick(2) * from.length)];
+        if (loose) {
+          // Some of it fell into the sauce, away from the sambal cup.
+          const a = lerp(0.12, 1.4, pick(3)) * Math.PI + Math.PI * 0.12;
+          place.position.set(Math.cos(a) * 3.75, 0.55 + lift, -Math.sin(a) * 3.75);
+          place.quaternion.identity();
+        } else {
+          place.position.copy(spot.at).addScaledVector(spot.up, lift);
+          place.quaternion.setFromUnitVectors(up, spot.up);
+        }
+        place.quaternion.multiply(turn.setFromAxisAngle(up, pick(5) * 6.3));
+        place.rotateX((pick(6) - 0.5) * tumble);
+        place.scale.setScalar(0.8 + pick(7) * 0.45);
+        place.updateMatrix();
+        all.setMatrixAt(k, place.matrix);
+        all.setColorAt(k, tint(tones[Math.floor(pick(8) * tones.length)]));
+      }
+      g.add(all);
+    },
+    skin = (roughness: number) => new THREE.MeshStandardMaterial({ roughness }),
+    // The flakes lie in a little heap on top of each ball.
+    crowns = spots.filter(
+      ({ at, ball }) =>
+        Math.hypot(at.x - balls[ball].position.x + 0.3, at.z - balls[ball].position.z + 0.2) < 0.5,
+    );
+  scatter(
+    new THREE.SphereGeometry(0.15, 8, 6).scale(1, 0.42, 0.6),
+    skin(0.4),
+    120,
+    21,
+    [0xe9cf9a, 0xdcb878, 0xf0dcb0],
+    spots,
+    0.03,
+    0.5,
   );
-  one.position.y = 0.48;
+  scatter(
+    new THREE.TetrahedronGeometry(0.12),
+    skin(0.7),
+    170,
+    22,
+    [0x9a2205, 0xb84408, 0x6e1203, 0xc4660f],
+    crowns.length ? crowns : spots,
+    0.03,
+    3,
+  );
+  // A ring of spring onion, lying on its side.
+  scatter(
+    new THREE.LatheGeometry(
+      [
+        [0.15, -0.24],
+        [0.25, -0.24],
+        [0.26, 0],
+        [0.25, 0.24],
+        [0.15, 0.24],
+        [0.15, -0.24],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      14,
+    ).rotateZ(Math.PI / 2),
+    skin(0.35),
+    26,
+    23,
+    [0x3c7d14, 0x5c9c22, 0x2a6410, 0x86b83c],
+    spots,
+    0.18,
+    0.9,
+  );
+  return g;
+}
+
+/** A square of banana leaf under the tofu. */
+function leaf() {
+  const c = document.createElement('canvas'),
+    x = c.getContext('2d')!;
+  c.width = c.height = 256;
+  x.fillStyle = '#2c5a1c';
+  x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 256; i += 3) {
+    x.fillStyle = hash(i, 4, 1) > 0.5 ? '#3f7426' : '#1f4513';
+    x.globalAlpha = 0.12 + hash(i, 4, 2) * 0.35;
+    x.fillRect(0, i, 256, 1.5);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const form = new THREE.PlaneGeometry(8.9, 8.9, 24, 24).rotateX(-Math.PI / 2),
+    p = form.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const far = Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i))) / 4.45;
+    p.setY(i, 0.5 + smoothstep(far, 0.75, 1) * (0.12 + cloud(p.getX(i), 1, p.getZ(i)) * 0.3));
+  }
+  form.computeVertexNormals();
+  const one = new THREE.Mesh(
+    form,
+    new THREE.MeshStandardMaterial({ map, roughness: 0.42, side: THREE.DoubleSide }),
+  );
   one.receiveShadow = true;
   return one;
 }
 
 function snacks(light: boolean) {
-  const crust = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56 }),
+  const crust = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46 }),
     glazed = inStudio(
       new THREE.MeshPhysicalMaterial({
         vertexColors: true,
-        roughness: 0.45,
-        clearcoat: 0.75,
-        clearcoatRoughness: 0.26,
+        roughness: 0.38,
+        clearcoat: 1,
+        clearcoatRoughness: 0.1,
       }),
-      0.5,
+      0.42,
     );
   const serve = (
     shapes: THREE.BufferGeometry[],
@@ -747,31 +894,28 @@ function snacks(light: boolean) {
       const one = new THREE.Mesh(shapes[kind], material),
         turn = (k: number) => hash(i, kind + 1, k) - 0.5;
       one.position.set(x, y, z);
-      if (flat) one.rotation.set(turn(1) * 0.16, turn(2) * 1.2, turn(3) * 0.16);
+      if (flat) one.rotation.set(turn(1) * 0.1, turn(2) * 0.7, turn(3) * 0.1);
       else one.rotation.set(turn(1) * 0.6, turn(2) * 6, turn(3) * 0.6);
       one.castShadow = one.receiveShadow = true;
       g.add(one);
     });
     return g;
   };
-  const fine = light ? 40 : 64,
-    side = light ? 14 : 22,
-    balls = [1, 2, 3, 4, 5].map((n) => meatball(n, fine)),
-    blocks = [tofu(1, side), tofu(2, side), tofu(3, side, true)];
+  const fine = light ? 44 : 72,
+    side = light ? 18 : 30,
+    balls = [1, 2, 3, 4].map((n) => meatball(n, fine)),
+    blocks = [1, 2, 3].map((n) => tofu(n, side));
   const bakso = serve(
     balls,
     [
-      [0, -3, 1.2, -2.9],
-      [1, -0.1, 1.2, -3.2],
-      [2, 2.7, 1.2, -2.8],
-      [3, -3.2, 1.2, -0.1],
-      [4, -0.4, 1.2, -0.4],
-      [0, 2.4, 1.2, -0.3],
-      [2, -2.9, 1.2, 2.7],
-      [1, -0.2, 1.2, 2.4],
-      [4, -1.7, 2.75, -1.7],
-      [3, 1.1, 2.75, -1.6],
-      [2, -1.6, 2.75, 1],
+      [0, -2.9, 1.5, -2.8],
+      [1, 0.1, 1.5, -3],
+      [2, 3, 1.5, -2.5],
+      [3, -3, 1.5, 0.3],
+      [1, 0.2, 1.5, 0.1],
+      [2, -1.6, 1.5, 3],
+      [0, -1.4, 3.65, -1.2],
+      [3, 1.5, 3.6, -1.5],
     ],
     glazed,
     false,
@@ -779,20 +923,20 @@ function snacks(light: boolean) {
   const tahu = serve(
     blocks,
     [
-      [0, -2.5, 1.5, -2.7],
-      [1, 1.5, 1.5, -2.8],
-      [1, -2.7, 1.5, 1.7],
-      [0, 0.4, 1.5, 0.5],
-      [2, -0.9, 3.45, -1],
+      [0, -3, 1.95, -2.9],
+      [1, -0.2, 1.95, -3.1],
+      [2, 2.7, 1.95, -2.9],
+      [1, -3.1, 1.95, 0],
+      [0, -0.2, 1.95, -0.2],
+      [2, -2.4, 1.95, 2.9],
+      [2, -1.7, 4.85, -1.7],
+      [1, 1, 4.85, -1.9],
     ],
     crust,
     true,
   );
-  for (const one of tahu.children) one.scale.setScalar(0.86);
-  // The cut one shows its white side to the guest.
-  tahu.children[4].rotation.set(0.05, 0.32, -0.04);
-  bakso.add(puddle(), plate());
-  tahu.add(plate());
+  bakso.add(garnish(bakso.children.slice() as THREE.Mesh[]), pool(), plate());
+  tahu.add(leaf(), plate());
   return [bakso, tahu];
 }
 

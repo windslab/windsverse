@@ -558,6 +558,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.set(0, 0, -(END + 6) / 2 + 12);
   scene.add(mirror);
+  // Up close at the menu table hardly any floor shows: its reflection is renewed only now and then.
+  const reflect = mirror.onBeforeRender;
+  let skipped = 0;
+  mirror.onBeforeRender = (...args) => {
+    if (piece !== null && ++skipped % 6) return;
+    reflect.apply(mirror, args);
+  };
   const matte = mesh(
     scene,
     new THREE.PlaneGeometry(70, END + 40),
@@ -1068,8 +1075,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)
-    // Up close at the menu table the floor is out of sight.
-    mirror.visible = !plain && piece === null && (opened || openness > 0 || since < 0.2);
+    mirror.visible = !plain && (opened || openness > 0 || since < 0.2);
     // Nothing moves under the room lamps once the guest stands inside: their shadows can rest.
     const resting = inside !== null && Math.abs(target - walk) < 0.001;
     for (const lamp of lamps) lamp.shadow.autoUpdate = !resting;
