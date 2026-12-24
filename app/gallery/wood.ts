@@ -68,74 +68,14 @@ function grain<G extends THREE.BufferGeometry>(
   return g;
 }
 
-/** The round leaf, made of upright planks of uneven width. Its centre is the origin. */
-export function roundDoor(r: number, wood: THREE.MeshStandardMaterial) {
-  const door = new THREE.Group(),
-    cuts = [-1, -0.69, -0.36, -0.1, 0.3, 0.62, 1].map((v) => v * r),
-    thick = 0.12;
-  cuts.slice(0, -1).forEach((from, i) => {
-    const to = cuts[i + 1],
-      s = new THREE.Shape(),
-      steps = 16,
-      edge = (x: number) => Math.sqrt(Math.max(0, r * r - x * x));
-    for (let k = 0; k <= steps; k++) {
-      // Finer steps where the circle is steep.
-      const a = Math.acos(from / r) + ((Math.acos(to / r) - Math.acos(from / r)) * k) / steps,
-        x = Math.cos(a) * r;
-      if (k) s.lineTo(x, edge(x));
-      else s.moveTo(x, edge(x));
-    }
-    for (let k = steps; k >= 0; k--) {
-      const a = Math.acos(from / r) + ((Math.acos(to / r) - Math.acos(from / r)) * k) / steps,
-        x = Math.cos(a) * r;
-      if (edge(x) > 0.001) s.lineTo(x, -edge(x));
-    }
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, {
-      depth: thick - 0.02,
-      bevelEnabled: true,
-      bevelThickness: 0.01,
-      bevelSize: 0.009,
-      bevelOffset: -0.009,
-      bevelSegments: 3,
-    });
-    g.translate(0, 0, -thick / 2 + 0.01);
-    const m = wood.clone();
-    m.color.setScalar([1, 0.84, 1.08, 0.92, 1.04, 0.86][i]);
-    const plank = new THREE.Mesh(
-      toCreasedNormals(
-        grain(g, (x, y, z) => [y + i * 1.37, x + z + i * 0.61]),
-        0.6,
-      ),
-      m,
-    );
-    door.add(plank);
-  });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x1d1613, roughness: 0.5, metalness: 0.4 });
-  door.add(new THREE.Mesh(new THREE.TorusGeometry(r - 0.004, 0.028, 10, 120), iron));
-  // The grip: a half-round hollow near the edge, as in the hand-made doors.
-  const grip = new THREE.Shape().absarc(0, 0, 0.17, -Math.PI / 2, Math.PI / 2, false).closePath();
-  for (const [size, z, color] of [
-    [1.16, 0.061, 0x5c3420],
-    [1, 0.064, 0x160d08],
-  ]) {
-    const m = new THREE.Mesh(
-      new THREE.ShapeGeometry(grip, 24),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide }),
-    );
-    m.scale.set(size * 0.95, size * 1.25, 1);
-    m.position.set(-r + 0.2, 0, z);
-    door.add(m);
-    // The same on the inside.
-    const back = m.clone();
-    back.position.z = -z;
-    door.add(back);
-  }
-  return door;
-}
-
-/** The thick round frame, with the dark track the leaf rolls in. Front at z = 0. */
-export function roundFrame(inner: number, outer: number, depth: number, wood: THREE.Material) {
+/** The round frame, with the dark track the leaf rolls in. Front at z = 0. `half`: only an arch. */
+export function roundFrame(
+  inner: number,
+  outer: number,
+  depth: number,
+  wood: THREE.Material,
+  half = false,
+) {
   const group = new THREE.Group(),
     b = 0.06,
     profile: THREE.Vector2[] = [],
@@ -150,7 +90,9 @@ export function roundFrame(inner: number, outer: number, depth: number, wood: TH
   corner(outer - b, -b, 0);
   corner(inner + b, -b, Math.PI / 2);
   profile.push(profile[0].clone());
-  const g = new THREE.LatheGeometry(profile, 128);
+  const g = half
+    ? new THREE.LatheGeometry(profile, 96, Math.PI / 2, Math.PI)
+    : new THREE.LatheGeometry(profile, 128);
   g.rotateX(Math.PI / 2);
   const middle = (inner + outer) / 2;
   // Six curved pieces, joined; the grain follows each of them.
@@ -158,12 +100,13 @@ export function roundFrame(inner: number, outer: number, depth: number, wood: TH
     uv = g.attributes.uv,
     p = g.attributes.position;
   for (let i = 0; i < count; i++) {
-    const around = uv.getX(i) * Math.PI * 2 * middle;
+    const around = uv.getX(i) * Math.PI * (half ? 1 : 2) * middle;
     uv.setXY(i, around, Math.hypot(p.getX(i), p.getY(i)) + p.getZ(i));
   }
   const ring = new THREE.Mesh(g, wood);
   ring.receiveShadow = true;
   group.add(ring);
+  if (half) return group;
   const dark = new THREE.MeshStandardMaterial({ color: 0x120c09, roughness: 0.8 });
   for (const [z, w] of [
     [-depth * 0.3, 0.012],
@@ -176,6 +119,7 @@ export function roundFrame(inner: number, outer: number, depth: number, wood: TH
 /** The frame of an ordinary doorway, lining the opening and standing a little proud of the wall. */
 export function doorFrame(w: number, h: number, depth: number, wood: THREE.Material) {
   const lap = 0.15,
+    steps = 14,
     into = 0.05,
     proud = 0.055,
     outline = (off: number, back: boolean) => {
@@ -183,12 +127,12 @@ export function doorFrame(w: number, h: number, depth: number, wood: THREE.Mater
         y = h + off,
         r = RADIUS + off,
         points: THREE.Vector2[] = [new THREE.Vector2(-x, -0.1)];
-      for (let i = 0; i <= 14; i++) {
-        const a = Math.PI - (i / 14) * (Math.PI / 2);
+      for (let i = 0; i <= steps; i++) {
+        const a = Math.PI - (i / steps) * (Math.PI / 2);
         points.push(new THREE.Vector2(-x + r + Math.cos(a) * r, y - r + Math.sin(a) * r));
       }
-      for (let i = 0; i <= 14; i++) {
-        const a = Math.PI / 2 - (i / 14) * (Math.PI / 2);
+      for (let i = 0; i <= steps; i++) {
+        const a = Math.PI / 2 - (i / steps) * (Math.PI / 2);
         points.push(new THREE.Vector2(x - r + Math.cos(a) * r, y - r + Math.sin(a) * r));
       }
       points.push(new THREE.Vector2(x, -0.1));
@@ -296,101 +240,54 @@ export function ceiling(
 }
 
 /**
- * A wooden lattice where wall meets ceiling or floor: two rails with upright slats between them.
- * Each run follows the foot of a wall in plan (x, z), with the hall on its right-hand side.
+ * A plain plank along the walls, from end to end. Each run follows the foot of a wall in plan
+ * (x, z), with the hall on its right-hand side.
  */
-export function lattice(
+export function moulding(
   runs: THREE.Vector2[][],
   bottom: number,
   height: number,
   wood: THREE.Material,
-  behind: THREE.Material,
 ) {
   const group = new THREE.Group(),
-    rail = 0.075,
-    // Offset from the wall and height of a rail's outline, its two free edges eased.
-    outline = (y: number, deep: number) => [
-      [0, y],
-      [deep - 0.014, y],
-      [deep, y + 0.014],
-      [deep, y + rail - 0.014],
-      [deep - 0.014, y + rail],
-      [0, y + rail],
-    ],
-    sweep = (run: THREE.Vector2[], profile: number[][], m: THREE.Material) => {
-      const at: number[] = [],
-        uv: number[] = [],
-        index: number[] = [];
-      let along = 0;
-      run.forEach((p, i) => {
-        const before = run[Math.max(0, i - 1)],
-          after = run[Math.min(run.length - 1, i + 1)],
-          d = after.clone().sub(before).normalize();
-        if (i) along += p.distanceTo(before);
-        for (const [off, y] of profile) {
-          at.push(p.x - d.y * off, y, p.y + d.x * off);
-          uv.push(along, y + off);
-        }
-      });
-      const n = profile.length;
-      for (let i = 0; i < run.length - 1; i++)
-        for (let k = 0; k < n - 1; k++) {
-          const q = i * n + k;
-          index.push(q, q + n, q + 1, q + 1, q + n, q + n + 1);
-        }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.setIndex(index);
-      g.computeVertexNormals();
-      const creased = toCreasedNormals(g, 0.5);
-      group.add(new THREE.Mesh(creased, m));
-    },
-    places: THREE.Matrix4[] = [],
-    turn = new THREE.Quaternion(),
-    up = new THREE.Vector3(0, 1, 0),
-    one = new THREE.Vector3(1, 1, 1),
-    gap = 0.13;
+    deep = 0.055,
+    ease = 0.014,
+    // Offset from the wall and height, with the two free edges eased.
+    outline = [
+      [0, 0],
+      [deep - ease, 0],
+      [deep, ease],
+      [deep, height - ease],
+      [deep - ease, height],
+      [0, height],
+    ];
   for (const run of runs) {
-    sweep(run, outline(bottom, 0.075), wood);
-    sweep(run, outline(bottom + height - rail, 0.075), wood);
-    sweep(
-      run,
-      [
-        [0.006, bottom + rail / 2],
-        [0.006, bottom + height - rail / 2],
-      ],
-      behind,
-    );
-    let next = gap / 2;
-    for (let i = 1; i < run.length; i++) {
-      const d = run[i].clone().sub(run[i - 1]),
-        long = d.length();
-      d.normalize();
-      turn.setFromAxisAngle(up, Math.atan2(-d.y, d.x));
-      for (; next < long; next += gap) {
-        const p = run[i - 1].clone().addScaledVector(d, next);
-        places.push(
-          new THREE.Matrix4().compose(
-            new THREE.Vector3(p.x - d.y * 0.03, bottom + height / 2, p.y + d.x * 0.03),
-            turn,
-            one,
-          ),
-        );
+    const at: number[] = [],
+      uv: number[] = [],
+      index: number[] = [],
+      n = outline.length;
+    let along = 0;
+    run.forEach((p, i) => {
+      const before = run[Math.max(0, i - 1)],
+        after = run[Math.min(run.length - 1, i + 1)],
+        d = after.clone().sub(before).normalize();
+      if (i) along += p.distanceTo(before);
+      for (const [off, y] of outline) {
+        at.push(p.x - d.y * off, bottom + y, p.y + d.x * off);
+        uv.push(along, y + off);
       }
-      next -= long;
-    }
+    });
+    for (let i = 0; i < run.length - 1; i++)
+      for (let k = 0; k < n - 1; k++) {
+        const q = i * n + k;
+        index.push(q, q + n, q + 1, q + 1, q + n, q + n + 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    group.add(new THREE.Mesh(toCreasedNormals(g, 0.5), wood));
   }
-  const slats = new THREE.InstancedMesh(
-      grain(new THREE.BoxGeometry(0.045, height - rail, 0.05), (x, y, z) => [y, x + z]),
-      wood,
-      places.length,
-    ),
-    shade = new THREE.Color();
-  places.forEach((m, i) => {
-    slats.setMatrixAt(i, m);
-    slats.setColorAt(i, shade.setScalar(0.82 + ((i * 0.618) % 1) * 0.3));
-  });
-  group.add(slats);
   return group;
 }

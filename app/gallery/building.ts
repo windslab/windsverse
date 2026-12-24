@@ -77,7 +77,7 @@ export function plasterMaps(size: number) {
 
 /** An opening's outline: straight sides and generously rounded upper corners. */
 export const RADIUS = 0.42;
-type Hole = { at: number; w: number; h: number };
+type Hole = { at: number; w: number; h: number; r?: number };
 
 /** A thick wall with its doorways cut out and every edge rounded. Faces +z, front at z = 0. */
 export function wall(
@@ -88,14 +88,14 @@ export function wall(
   round?: { x: number; y: number; r: number },
 ) {
   const s = new THREE.Shape().moveTo(0, -0.2);
-  for (const { at, w, h } of [...holes].sort((a, b) => a.at - b.at)) {
+  for (const { at, w, h, r: bend = RADIUS } of [...holes].sort((a, b) => a.at - b.at)) {
     const l = at - w / 2,
       r = at + w / 2;
     s.lineTo(l, -0.2)
-      .lineTo(l, h - RADIUS)
-      .absarc(l + RADIUS, h - RADIUS, RADIUS, Math.PI, Math.PI / 2, true)
-      .lineTo(r - RADIUS, h)
-      .absarc(r - RADIUS, h - RADIUS, RADIUS, Math.PI / 2, 0, true)
+      .lineTo(l, h - bend)
+      .absarc(l + bend, h - bend, bend, Math.PI, Math.PI / 2, true)
+      .lineTo(r - bend, h)
+      .absarc(r - bend, h - bend, bend, Math.PI / 2, 0, true)
       .lineTo(r, -0.2);
   }
   s.lineTo(width, -0.2).lineTo(width, height).lineTo(0, height).closePath();
@@ -108,7 +108,7 @@ export function wall(
       bevelSize: bevel,
       bevelOffset: -bevel,
       bevelSegments: 5,
-      curveSegments: round ? 96 : 14,
+      curveSegments: round ? 96 : holes.some((o) => o.r) ? 40 : 14,
     });
   g.translate(0, 0, bevel - thickness);
   return toCreasedNormals(g, 0.7);
@@ -275,7 +275,7 @@ export type Sign = { group: THREE.Group; light: THREE.MeshBasicMaterial };
  * Signs over the doorways. A brushed aluminium plate with the name cut out of it stands off the
  * wall; a lamp above shines down through it, and what one reads on the wall is its shadow.
  */
-export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Texture) {
+export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Texture, round = RADIUS) {
   // Metres above the doorway.
   const plateY = doorTop + 1.02,
     lampY = plateY + 0.5,
@@ -452,7 +452,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     // Nothing to shine on where the doorway is open.
     const sill = row(doorTop),
       dw = doorWidth * px + 20,
-      r = RADIUS * px;
+      r = round * px;
     l.beginPath();
     l.moveTo(w / 2 - dw / 2, h);
     l.lineTo(w / 2 - dw / 2, sill + r);

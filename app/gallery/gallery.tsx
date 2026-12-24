@@ -191,7 +191,7 @@ export default function Gallery() {
   // The hall's buttons wait until the guest has walked through the door.
   useEffect(() => {
     if (!arriving) return;
-    const timer = setTimeout(() => setArriving(false), 3300);
+    const timer = setTimeout(() => setArriving(false), 4400);
     return () => clearTimeout(timer);
   }, [arriving]);
 
