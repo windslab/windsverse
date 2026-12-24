@@ -266,10 +266,36 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   camera.layers.enable(1);
   const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
   ring.position.set(0, GATE.y, 0.52);
+  // The frame shades the door softly, instead of throwing a hard ring onto it.
+  ring.traverse((o) => (o.castShadow = false));
   front.add(ring);
   const leaf = shine(wheelDoor(GATE.leaf, wood, coarse ? 1024 : 1536), 0.25);
   leaf.position.set(0, GATE.y, 0.2);
   front.add(leaf);
+  const shadeOf = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { away: { value: 0 }, bulb: { value: new THREE.Vector2() } },
+      vertexShader:
+        'varying vec2 vAt; void main(){ vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform float away; uniform vec2 bulb; varying vec2 vAt;
+        void main(){
+          if (length(vAt - vec2(away, 0.)) > ${GATE.leaf.toFixed(2)}) discard;
+          float edge = length(vAt) - ${GATE.open.toFixed(2)};
+          float under = length(vAt + bulb) - ${GATE.open.toFixed(2)};
+          float dark = max(smoothstep(-.16, .02, edge) * .38, smoothstep(-.2, .16, under) * .72);
+          gl_FragColor = vec4(.03, .015, .008, dark);
+        }`,
+    }),
+    underFrame = mesh(
+      front,
+      new THREE.CircleGeometry(GATE.open + 0.02, 96),
+      shadeOf,
+      0,
+      GATE.y,
+      0.27,
+    );
+  underFrame.receiveShadow = false;
   const sill = mesh(
     front,
     new THREE.PlaneGeometry(6.6, 6),
@@ -330,7 +356,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   street.shadow.camera.far = 14;
   street.shadow.bias = -0.004;
   street.shadow.normalBias = 0.02;
-  street.shadow.radius = 4;
+  street.shadow.radius = 6;
+  street.shadow.intensity = 0.72;
   bulb.group.add(street);
   bulb.group.scale.setScalar(0.92);
   const halo = mesh(
@@ -480,11 +507,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   matte.visible = false;
 
   // Dust drifting through the light.
-  const motes = new Float32Array(240 * 3);
-  for (let i = 0; i < 240; i++) {
-    motes[i * 3] = ((i * 0.618) % 1) * 6 - 3;
-    motes[i * 3 + 1] = ((i * 0.381) % 1) * 3.6 + 0.3;
-    motes[i * 3 + 2] = -((i * 0.7548) % 1) * 14;
+  const motes = new Float32Array(420 * 3);
+  for (let i = 0; i < 420; i++) {
+    motes[i * 3] = ((i * 0.618) % 1) * 14;
+    motes[i * 3 + 1] = ((i * 0.381) % 1) * 4.2;
+    motes[i * 3 + 2] = ((i * 0.7548) % 1) * 14;
   }
   const dustGeometry = new THREE.BufferGeometry();
   dustGeometry.setAttribute('position', new THREE.BufferAttribute(motes, 3));
@@ -499,6 +526,23 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       depthWrite: false,
     }),
   );
+  // Every mote floats on its own course through the whole building; the ones left behind by the
+  // guest come back in ahead, out of sight.
+  const air = { value: 0 };
+  dust.material.onBeforeCompile = (shader) => {
+    shader.uniforms.air = air;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float air;')
+      .replace(
+        '#include <begin_vertex>',
+        `vec3 own = fract(position * vec3(3.17, 7.31, 5.53));
+        vec3 transformed = position + (own - vec3(.5, .35, .5)) * vec3(.2, .09, .2) * air;
+        transformed += vec3(sin(air * (.3 + own.y * .5) + own.x * 6.3), sin(air * (.25 + own.z * .5) + own.y * 6.3), cos(air * (.3 + own.x * .4) + own.z * 6.3)) * vec3(.22, .14, .22);
+        transformed.xz = mod(transformed.xz - cameraPosition.xz, 14.) - 7. + cameraPosition.xz;
+        transformed.y = mod(transformed.y, 4.2) + .15;`,
+      );
+  };
+  dust.frustumCulled = false;
   scene.add(dust);
 
   // Where the guest is.
@@ -516,6 +560,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     time = 0,
     arrival = 1,
     plain = false,
+    drawn = 0,
     calm = 4,
     // Lights of the hall, and the walk out through the round door (0 to 1, or null).
     lit = 0,
@@ -759,7 +804,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     halo.material.opacity = 0.07 * evening;
     const beyondDoor = pose.at.z < -1 && going === null;
     outside.group.visible = !beyondDoor;
-    street.shadow.autoUpdate = !beyondDoor;
+    // The bulb swings slowly: redrawing its shadows every third frame is enough.
+    street.shadow.autoUpdate = false;
+    if (!beyondDoor && (still || ++drawn % 3 === 1)) street.shadow.needsUpdate = true;
     if (!still && !beyondDoor) {
       // The bulb hangs still until the view moves: then it lags behind, swings out and settles.
       // Now and then a breath of wind reaches it too.
@@ -778,6 +825,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     seenFrom.copy(drift);
     bulb.group.getWorldPosition(flame);
+    shadeOf.uniforms.away.value = leaf.position.x;
+    shadeOf.uniforms.bulb.value.set(flame.x * 0.25, 0.2);
     halo.position.x = flame.x;
     if (logoShadow) {
       // Letters barely off the wall: the shadow stays close and shifts away from the bulb.
@@ -873,9 +922,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // Ahead of the guest: down the hall, or towards the round door on the way out.
     hall.position.set(0, 3.7, pose.at.z - 1 + 3.8 * THREE.MathUtils.clamp(-walk, 0, 1));
     hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit);
-    dust.position.z = pose.at.z + 1;
-    dust.position.y = Math.sin(time * 0.16) * 0.12;
-    dust.rotation.y = Math.sin(time * 0.06) * 0.05;
+    if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)
     mirror.visible = !plain && (opened || openness > 0 || since < 0.2);

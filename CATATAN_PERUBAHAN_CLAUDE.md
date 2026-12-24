@@ -1436,8 +1436,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
   Winds, Noisegasm, Windstopia, Kartu Member, Windstronout). Tiap ruangan membuka fiturnya.
 - Kode di `app/gallery/`: `rooms.ts` (nama dan teks), `building.ts` (dinding plester,
   plakat), `wood.ts` (kusen, plafon, lis kayu), `front-door.ts` (pintu bundar
-  utuh berukir simbol WV, bohlam Edison), `yard.ts` (halaman luar: dinding bata rendah, tanah,
-  batu, rumput, kunang-kunang), `scene.ts` (cahaya, kamera), `gallery.tsx` (tombol dan isi). Semua benda dibuat dari bentuk
+  utuh berukir simbol WV, bohlam Edison), `yard.ts` (halaman luar: dinding bata tua setengah tinggi pintu dengan
+  kaki dan tiang menonjol, rumput, batu, sedikit kunang-kunang), `scene.ts` (cahaya, kamera), `gallery.tsx` (tombol dan isi). Semua benda dibuat dari bentuk
   sederhana, tanpa file model. Kafe 3D dan fitur lain baru dimuat saat dibuka.
 - Plakat ruangan: pelat aluminium hitam doff berlubang huruf dengan lampu di atasnya; nama di dinding adalah
   bayangannya, digambar sekali ke tekstur di `signMaker`. Logo pintu: `public/windsverse-logo.webp`.
