@@ -1,64 +1,80 @@
-/* Story of Winds: a silver pocket digicam seen from the back. */
+/* Story of Winds: a Fujifilm-style camera seen from the back. Silver top plate, black leather. */
 .dialog {
-  --silver-1: #f4f2ee;
-  --silver-2: #d6d2cb;
-  --silver-3: #a9a39a;
-  --ink: #2e2a26;
-  --lcd: #0c0f0e;
-  --osd: #e9f7ee;
-  --amber: #f0a43a;
-  --cream: #f4ecdf;
+  --silver-1: #e9e8e4;
+  --silver-2: #bdbbb5;
+  --ink: #1d1e1d;
+  --osd: #f6f7f4;
+  --amber: #ffb52e;
+  --lock: #54f07c;
+  container-type: inline-size;
   width: min(430px, calc(100vw - 12px)) !important;
   max-width: none !important;
-  max-height: 97dvh;
+  max-height: 98dvh;
   overflow: auto;
   padding: 0 !important;
+  gap: 0 !important;
   border: 0 !important;
-  border-radius: 34px !important;
-  color: var(--ink);
-  background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 3px),
-    linear-gradient(160deg, var(--silver-1), var(--silver-2) 45%, var(--silver-3)) !important;
+  border-radius: 26px 26px 34px 34px !important;
+  color: #ecebe6;
+  background-color: #171817 !important;
+  /* The grain of the leather. */
+  background-image:
+    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.085) 0 0.7px, transparent 1.3px),
+    radial-gradient(circle at 70% 70%, rgba(0, 0, 0, 0.6) 0 0.8px, transparent 1.4px) !important;
+  background-size:
+    4px 4px,
+    5px 5px !important;
   box-shadow:
-    0 30px 70px rgba(20, 12, 6, 0.45),
-    inset 0 2px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -3px 6px rgba(0, 0, 0, 0.18) !important;
+    0 30px 80px rgba(0, 0, 0, 0.6),
+    inset 0 -3px 0 #0a0a0a,
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 .close {
   position: absolute;
-  top: 12px;
-  left: 14px;
+  top: 13px;
+  left: 13px;
   z-index: 3;
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
   border: 0;
-  background: rgba(46, 42, 38, 0.1);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.1);
   color: var(--ink);
+}
+.dialog button:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+.dialog button:disabled {
+  opacity: 0.38;
+}
+
+/* What the guest agrees to first. */
+.consent {
+  margin: 62px 14px 14px;
+  padding: 24px 22px;
+  border-radius: 16px;
+  background: #f3f1ea;
+  color: var(--ink);
+  display: grid;
+  gap: 12px;
+}
+.dialog:has(.consent) .close {
+  color: #ecebe6;
+  background: rgba(255, 255, 255, 0.12);
 }
 .kicker {
   font-size: 11px;
-  letter-spacing: 0.22em;
-  color: #9a5d16;
-}
-
-/* Consent card (printed on the camera's warranty card) */
-.consent {
-  margin: 48px 14px 14px;
-  padding: 24px 22px;
-  border-radius: 20px;
-  background: var(--cream);
-  display: grid;
-  gap: 12px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #2c5a38;
 }
 .consent h2 {
-  font-family: Georgia, serif;
-  font-style: italic;
-  font-size: 32px;
   margin: 0;
+  font-size: 28px;
+  font-weight: 600;
 }
 .consent p,
 .consent ol {
@@ -81,50 +97,56 @@
 }
 .agree input {
   margin-top: 3px;
-  accent-color: #c27520;
+  accent-color: #2c5a38;
 }
 .primary {
-  min-height: 46px;
-  border-radius: 999px;
+  min-height: 48px;
   border: 0;
+  border-radius: 10px;
   font-weight: 600;
-  background: var(--ink);
-  color: var(--cream);
-}
-.primary:disabled {
-  opacity: 0.4;
+  background: #2c5a38;
+  color: #fff;
 }
 
-/* Camera back */
 .camera {
-  padding: 14px 18px 18px;
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
-.topEdge {
+
+/* The top plate of brushed metal. */
+.plate {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 12px;
-  min-height: 40px;
-}
-.model {
-  margin-right: auto;
-  font-size: 11px;
-  letter-spacing: 0.28em;
-  color: #6f6860;
-}
-.model b {
+  min-height: 66px;
+  padding: 8px 14px 8px 66px;
   color: var(--ink);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #f8f7f4, var(--silver-1) 30%, var(--silver-2) 92%, #85837e);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+}
+.brand {
+  margin-right: auto;
+  font:
+    700 15px/1.15 'Hanken Grotesk',
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.brand small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #3b3c3a;
 }
 .led {
-  /* Clear of the close button in the top-left corner. */
-  margin-left: 40px;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #6a8f62;
-  box-shadow: 0 0 6px #8fcf7e;
+  background: #3f7d4d;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.2);
 }
 .led[data-on] {
   background: #ff5a2a;
@@ -136,50 +158,86 @@
     opacity: 0.3;
   }
 }
-.shutter {
-  width: 62px;
-  height: 30px;
-  border-radius: 16px 16px 8px 8px;
+/* Exposure compensation: a knurled dial with a button on either side. */
+.dial {
+  display: flex;
+  align-items: center;
+}
+.dial button {
+  width: 34px;
+  height: 44px;
   border: 0;
-  background: linear-gradient(180deg, #fff, #c9c3ba 60%, #9d968c);
-  box-shadow:
-    0 4px 0 #7b746a,
-    0 6px 10px rgba(0, 0, 0, 0.25),
-    inset 0 0 0 2px rgba(240, 164, 58, 0.9);
-  transition: transform 0.06s;
+  background: none;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
 }
-.shutter:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    0 1px 0 #7b746a,
-    inset 0 0 0 2px rgba(240, 164, 58, 0.9);
+.dial b {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font:
+    600 12px 'Hanken Grotesk',
+    sans-serif;
+  color: #f4f3ef;
+  background: #222;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
 }
-.shutter:disabled {
-  box-shadow:
-    0 4px 0 #7b746a,
-    inset 0 0 0 2px rgba(0, 0, 0, 0.08);
-  opacity: 0.7;
+.dial b::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#0d0d0d 0 5deg, #5a5a58 5deg 10deg);
+  transform: rotate(var(--turn));
+  transition: transform 0.18s;
+}
+.dial b::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #3b3b3a, #161616);
+}
+.dial span {
+  position: relative;
+  z-index: 1;
 }
 
+/* The screen. */
 .lcdBezel {
-  padding: 10px;
-  border-radius: 16px;
-  background: linear-gradient(160deg, #2a2724, #121110);
+  display: grid;
+  place-items: center;
+  margin: 12px 12px 0;
+  padding: 7px;
+  border-radius: 10px;
+  background: #060606;
   box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.8),
-    0 1px 0 rgba(255, 255, 255, 0.7);
+    inset 0 0 0 1px #2b2b2a,
+    0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .lcd {
+  --tall: calc(98dvh - 330px);
   position: relative;
-  aspect-ratio: 3 / 4;
-  max-height: 54dvh;
-  width: 100%;
-  margin-inline: auto;
+  aspect-ratio: var(--aspect);
+  width: min(100%, calc(var(--tall) * var(--aspect)));
+  min-width: 200px;
   overflow: hidden;
-  border-radius: 6px;
-  background: var(--lcd);
+  border-radius: 3px;
+  background: #0b0c0b;
+  touch-action: pan-y;
+  user-select: none;
+  container-type: inline-size;
 }
-.lcd video,
+.lcd[data-aim] {
+  touch-action: none;
+  cursor: grab;
+}
+.lcd > video,
+.view,
 .review,
 .play img {
   position: absolute;
@@ -187,22 +245,16 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform-origin: center;
-}
-.lcd::after {
-  /* LCD sheen and pixel grid */
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(140deg, rgba(255, 255, 255, 0.08), transparent 35%),
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
 }
 .review,
 .play img {
   object-fit: contain;
   background: #000;
+}
+/* The print keeps clear of the lines above and below it. */
+.play img {
+  box-sizing: border-box;
+  padding: 32px 0;
 }
 .review {
   animation: develop 1.2s ease-out both;
@@ -219,85 +271,160 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+.osd[data-quiet] {
+  display: none;
+}
+.osd,
+.osdTop,
+.osdBottom {
   font:
-    600 11px/1.2 'Courier New',
-    ui-monospace,
-    monospace;
+    600 12px/1 'Hanken Grotesk',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
   color: var(--osd);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
 }
 .osdTop,
 .osdBottom {
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: 0;
+  right: 0;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font:
-    600 11px/1.2 'Courier New',
-    ui-monospace,
-    monospace;
-  color: var(--osd);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+}
+/* A darker rim, so the readings stand out on a bright picture. */
+.osd::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent 62px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.42), transparent 58px);
 }
 .osdTop {
-  top: 9px;
+  top: 0;
 }
 .osdBottom {
-  bottom: 9px;
+  bottom: 0;
+  gap: 14px;
+  background: rgba(0, 0, 0, 0.5);
 }
-.osdSide {
+.osdBottom b {
+  color: var(--amber);
+}
+.iso {
+  margin-left: auto;
+}
+.osdBottom small {
+  font-size: 9px;
+  color: inherit;
+}
+.code {
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 10px;
+}
+.left {
+  margin-left: auto;
+}
+.battery {
+  width: 19px;
+  height: 10px;
+  border: 1px solid var(--osd);
+  border-radius: 2px;
+  padding: 1px;
+  background: repeating-linear-gradient(90deg, var(--osd) 0 4px, transparent 4px 5px) content-box;
+}
+.recBadge {
+  color: #ff5145;
+}
+/* The scale of the exposure compensation, with its pointer. */
+.scale {
   position: absolute;
   left: 10px;
-  top: 30px;
-  display: grid;
-  gap: 4px;
+  top: 50%;
+  height: 128px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.scale i {
+  position: relative;
+  height: 0;
+  line-height: 0;
+  padding-left: 14px;
+  font-style: normal;
+  font-size: 10px;
+}
+.scale i::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -0.5px;
+  width: 8px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 0 2px #000;
+}
+.scale b {
+  position: absolute;
+  left: 0;
+  width: 0;
+  height: 0;
+  margin-top: -5px;
+  border: 5px solid transparent;
+  border-left: 9px solid var(--amber);
+  transition: top 0.15s;
+}
+.histogram {
+  position: absolute;
+  right: 10px;
+  bottom: 40px;
+  width: 64px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(0, 0, 0, 0.35);
 }
 .osdCenter {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 62%;
   transform: translate(-50%, -50%);
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 4px 8px;
-  background: rgba(0, 0, 0, 0.45);
-  letter-spacing: 0.2em;
-}
-.battery {
-  display: inline-block;
-  width: 16px;
-  height: 8px;
-  border: 1px solid var(--osd);
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--osd) 70%, transparent 70%) content-box;
-  padding: 1px;
-  vertical-align: -1px;
+  padding: 6px 10px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.6);
 }
 .focus {
+  --c: var(--osd);
+  --m: linear-gradient(var(--c), var(--c));
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 22%;
-  aspect-ratio: 1;
+  width: 58px;
+  aspect-ratio: 1.25;
   transform: translate(-50%, -50%);
   background:
-    linear-gradient(var(--osd), var(--osd)) top left / 12px 2px,
-    linear-gradient(var(--osd), var(--osd)) top left / 2px 12px,
-    linear-gradient(var(--osd), var(--osd)) top right / 12px 2px,
-    linear-gradient(var(--osd), var(--osd)) top right / 2px 12px,
-    linear-gradient(var(--osd), var(--osd)) bottom left / 12px 2px,
-    linear-gradient(var(--osd), var(--osd)) bottom left / 2px 12px,
-    linear-gradient(var(--osd), var(--osd)) bottom right / 12px 2px,
-    linear-gradient(var(--osd), var(--osd)) bottom right / 2px 12px;
+    var(--m) top left / 11px 1.5px,
+    var(--m) top left / 1.5px 11px,
+    var(--m) top right / 11px 1.5px,
+    var(--m) top right / 1.5px 11px,
+    var(--m) bottom left / 11px 1.5px,
+    var(--m) bottom left / 1.5px 11px,
+    var(--m) bottom right / 11px 1.5px,
+    var(--m) bottom right / 1.5px 11px;
   background-repeat: no-repeat;
-  opacity: 0.8;
 }
 .focus[data-state='lock'] {
-  --osd: #5cff7a;
-  width: 18%;
+  --c: var(--lock);
+  width: 46px;
   transition: width 0.15s;
 }
 .countdown {
@@ -305,64 +432,94 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  font:
-    700 64px/1 'Courier New',
-    monospace;
-  color: var(--osd);
-}
-.dateOn {
-  color: #ffa23a;
+  font-size: 72px;
 }
 .lcdError {
   position: absolute;
-  inset: auto 10px 32px;
+  inset: auto 10px 44px;
   margin: 0;
-  padding: 10px;
+  padding: 12px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(0, 0, 0, 0.82);
   color: var(--osd);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
+}
+/* The film's name, for a moment after turning to it. */
+.named {
+  position: absolute;
+  inset: auto 0 31px;
+  margin: 0;
+  padding: 12px;
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--osd);
+  background: rgba(0, 0, 0, 0.72);
+  animation: named 2.2s ease both;
+}
+.named small {
+  display: block;
+  font-size: 12px;
+  color: var(--amber);
+}
+.named strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.3;
+}
+@keyframes named {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  88% {
+    opacity: 1;
+  }
 }
 .menu {
   position: absolute;
-  inset: 26px 12px 30px;
+  inset: 0 34% 0 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
   overflow: auto;
-  padding: 10px;
-  border: 1px solid rgba(233, 247, 238, 0.5);
-  background: rgba(10, 30, 60, 0.82);
-  font:
-    600 13px 'Courier New',
-    monospace;
+  padding: 10px 0;
+  background: rgba(12, 13, 13, 0.92);
+  touch-action: pan-y;
 }
 .menu strong {
-  color: #ffd27a;
-  letter-spacing: 0.25em;
-  font-size: 11px;
+  padding: 2px 12px 8px;
+  font-size: 12px;
+  color: var(--amber);
 }
 .menu button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 8px;
+  gap: 10px;
+  min-height: 38px;
+  flex-shrink: 0;
+  padding: 4px 12px;
   border: 0;
-  background: transparent;
+  background: none;
   color: var(--osd);
   text-align: left;
-  font: inherit;
+  font-size: 13px;
 }
 .menu button[aria-selected='true'] {
-  background: #e9f7ee;
-  color: #0a1e3c;
+  background: var(--amber);
+  color: #17120a;
+  font-weight: 600;
 }
 .menu i {
-  width: 10px;
-  height: 14px;
+  flex: 0 0 30px;
+  padding: 3px 0;
+  border: 1px solid currentColor;
   border-radius: 2px;
-  flex-shrink: 0;
+  text-align: center;
+  font:
+    600 10px/1 'Hanken Grotesk',
+    sans-serif;
 }
 .play,
 .playEmpty {
@@ -373,13 +530,9 @@
   color: var(--osd);
 }
 .playEmpty {
-  font:
-    600 12px 'Courier New',
-    monospace;
-  text-align: center;
   padding: 20px;
-  align-content: center;
-  gap: 8px;
+  text-align: center;
+  font-size: 14px;
 }
 .shutterBlink,
 .flashBurst {
@@ -392,6 +545,8 @@
   animation: blink 0.11s linear both;
 }
 .flashBurst {
+  position: fixed;
+  z-index: 60;
   background: #fffaf0;
   animation: blink 0.26s ease-out both;
 }
@@ -403,244 +558,192 @@
     opacity: 0;
   }
 }
-
-/* Buttons */
-.controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.leftColumn {
-  display: grid;
-  gap: 10px;
-}
-.rocker {
-  display: inline-flex;
-  border-radius: 999px;
-  overflow: hidden;
-  background: linear-gradient(180deg, #fff, #cfc9c0);
-  box-shadow:
-    0 2px 0 #8f887e,
-    0 3px 6px rgba(0, 0, 0, 0.2);
-  width: max-content;
-}
-.rocker button {
-  width: 46px;
-  height: 32px;
-  border: 0;
-  background: transparent;
-  font:
-    700 13px 'Courier New',
-    monospace;
-  color: var(--ink);
-}
-.rocker button + button {
-  border-left: 1px solid rgba(0, 0, 0, 0.15);
-}
-.smallButtons {
-  display: flex;
-  gap: 8px;
-}
-.smallButtons button {
-  min-width: 44px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 999px;
-  border: 0;
-  background: linear-gradient(180deg, #3b3733, #1f1d1b);
-  color: #efe9df;
-  font:
-    700 11px 'Courier New',
-    monospace;
-  letter-spacing: 0.08em;
-  box-shadow: 0 2px 0 #000;
-}
-.smallButtons button[aria-pressed='true'] {
-  color: var(--amber);
-}
-.rocker button:active,
-.smallButtons button:active,
-.dpad button:active {
-  transform: translateY(1px);
-}
-.dpad {
-  position: relative;
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: radial-gradient(circle at 40% 35%, #fff, #d4cec5 55%, #a59e94);
-  box-shadow:
-    0 3px 0 #8a8379,
-    0 8px 14px rgba(0, 0, 0, 0.22),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-}
-.dpad button {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 14px;
-  width: 40px;
-  height: 40px;
-}
-.dpad button:disabled {
-  opacity: 0.3;
-}
-.up {
-  top: 2px;
-  left: 46px;
-}
-.down {
-  bottom: 2px;
-  left: 46px;
-}
-.left {
-  left: 2px;
-  top: 46px;
-}
-.right {
-  right: 2px;
-  top: 46px;
-}
-.dpad .ok {
-  left: 38px;
-  top: 38px;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #3b3733, #1f1d1b);
-  color: #efe9df;
-  font:
-    700 12px 'Courier New',
-    monospace;
-  box-shadow: 0 2px 0 #000;
-}
-.hint,
-.filmNote {
-  margin: 0;
-  text-align: center;
-  font-size: 12px;
-  color: #4f4943;
-}
-.filmNote {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  color: #6f6860;
-}
-.filmNote i {
-  width: 9px;
-  height: 13px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-.message {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(190, 70, 40, 0.14);
-  color: #7d2b14;
-  font-size: 13px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .review,
-  .shutterBlink,
-  .flashBurst,
-  .led[data-on] {
-    animation: none;
-  }
-}
-
-/* Video */
-.rec {
-  min-width: 52px;
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 13px;
-  background: linear-gradient(180deg, #e8655a, #b9433a);
-  color: #fff6ef;
-  font:
-    700 11px/1 'Courier New',
-    monospace;
-  letter-spacing: 0.08em;
-  box-shadow: 0 3px 0 #7d2e28;
-}
-.rec[aria-pressed='true'] {
-  background: linear-gradient(180deg, #ff7b6e, #d64a3e);
-  animation: pulse 1s steps(2) infinite;
-}
-.rec:disabled {
-  opacity: 0.55;
-}
-.recBadge {
-  position: absolute;
-  top: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(200, 40, 30, 0.85);
-  color: #fff;
-  font:
-    700 11px/1.2 'Courier New',
-    monospace;
-}
 .clip {
   position: absolute;
   inset: 0;
-  z-index: 3;
-  background: #0c0b0b;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #000;
 }
 .clip video {
-  position: absolute;
-  inset: 0 0 48px;
   width: 100%;
-  height: calc(100% - 48px);
+  height: 100%;
   object-fit: contain;
 }
 .clipActions {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 48px;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.clipActions button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: #2f302f;
+  color: var(--osd);
+  font-size: 13px;
+}
+.clipActions button:first-child {
+  background: #f3f1ea;
+  color: var(--ink);
+}
+
+/* The buttons below the screen. */
+.controls {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+  padding: 12px 16px 18px;
+}
+.film {
+  display: flex;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #383937, #242524);
+  box-shadow:
+    0 2px 0 #050505,
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.film button {
+  display: grid;
+  place-items: center;
+  min-width: 46px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.film .filmName {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.filmName i {
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+}
+.keys {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.key,
+.wide {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: #ecebe6;
+  background: linear-gradient(180deg, #383937, #242524);
+  box-shadow:
+    0 2px 0 #050505,
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.key:active:not(:disabled),
+.wide:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.key[aria-pressed='true'] {
+  color: var(--amber);
+}
+.rec,
+.rec[aria-pressed='true'] {
+  color: #ff7a6e;
+}
+.main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
-.clipActions button {
-  padding: 6px 14px;
+.wide {
+  flex: 1;
+}
+.big {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+}
+.shutter {
+  width: 76px;
+  height: 76px;
   border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
-  font:
-    600 13px/1.2 system-ui,
-    sans-serif;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 25px, rgba(0, 0, 0, 0.35) 26px 27px, transparent 28px),
+    conic-gradient(from 40deg, #fdfdfb, #a9a7a1, #f4f3ef, #8f8d88, #fdfdfb);
+  box-shadow:
+    0 0 0 5px #0c0c0c,
+    0 0 0 6px #3a3a39,
+    0 6px 12px rgba(0, 0, 0, 0.6);
+  transition: transform 0.06s;
+}
+.shutter:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.hint {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #cfcec8;
 }
 
-/* On a phone the camera fills the screen, so the LCD is as large as it can be. */
-@media (max-width: 520px) {
-  .dialog {
-    width: calc(100vw - 8px) !important;
-    max-height: 100dvh;
-    border-radius: 26px !important;
+/* On a wide screen the buttons lie to the right of the picture, as on the real back. */
+@media (min-width: 860px), (orientation: landscape) and (max-height: 520px) {
+  .dialog:has(.camera) {
+    width: min(960px, calc(100vw - 24px)) !important;
   }
   .camera {
-    padding: 10px 10px 12px;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  .plate {
+    grid-column: 1 / -1;
   }
   .lcdBezel {
-    padding: 6px;
+    margin: 16px 0 18px 16px;
   }
   .lcd {
-    max-height: 66dvh;
+    --tall: calc(96dvh - 140px);
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .plate {
+    min-height: 54px;
+    padding-block: 2px;
+  }
+  .close {
+    top: 7px;
+  }
+  .lcdBezel {
+    margin: 8px 0 8px 10px;
+  }
+  .lcd {
+    --tall: calc(98dvh - 90px);
+  }
+  .controls {
+    padding: 6px 14px;
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review,
+  .led[data-on],
+  .dial b::before {
+    animation: none;
+    transition: none;
   }
 }

@@ -1491,3 +1491,11 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Lampu ruangan ini meminjam lampu library supaya jumlah lampu tidak bertambah.
 - Lantai Memoirs sama dengan lorong (pantulan lantai lorong, ditambah lapisan cahaya bulan). Langit-langitnya kubah kaca berangka besi dengan langit malam, bintang berkelip dan bulan (`dome.ts`, `public/gallery/moon.webp`). Daun di arah bulan sengaja dikosongkan.
 - Batang, akar, bekas potongan dan pangkal dahan ketapang adalah satu permukaan tanpa sambungan, dihitung saat halaman dibuka (`organic.ts`); kulit kayunya mengikuti posisi, bukan gambar yang dililitkan, jadi tidak ada garis sambung.
+
+## 82. Ruang Story of Winds (studio foto)
+
+- Studio foto (`photo-studio.ts`): rak koleksi kamera dari kamera lipat sampai mirrorless (`cameras.ts`), bingkai vintage kosong, karpet Persia, langit-langit cermin, jendela lengkung dengan pemandangan senja bukit karst, latar foto dan lampu studio.
+- Kamera Fujifilm di meja tengah bisa didekati (`#camera/fujifilm`), diputar dengan geser, dan dipakai (`#camera/buka`).
+- Tampilan kamera (`vintage-camera.tsx`) dibuat seperti kamera digital Fujifilm. Komponen ini dipakai bersama oleh ruangan, halaman `/klasik` dan Windstopia.
+- 12 film simulation ada di `lib/film-sims.ts`: racikan sendiri yang mendekati tone Fujifilm, bukan berkas resmi. Lima film Winds yang lama tetap ada sesudahnya. Pratinjau (`film-view.ts`) dan hasil foto memakai tabel warna yang sama.
+- Cermin langit-langit hanya digambar saat kamera berada di dekat ruangan ini. Lampunya meminjam lampu library, sama seperti Memoirs.

@@ -29,6 +29,7 @@ import { SHEETS } from './menu-leaf';
 import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
 import {
+  FUJI,
   BOOK,
   BOOK_ID,
   PIECES,
@@ -423,6 +424,7 @@ export default function Gallery() {
     shown = piece !== null && piece < BOOK && inside !== null ? PIECES[piece] : null,
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
+  const posing = inside !== null && ROOMS[inside].id === 'camera' && piece === FUJI;
   const searching = among && piece === MONITOR,
     story = among && piece === HISTORY,
     section = among && isShelf(piece) ? piece - SHELF : null,
@@ -687,17 +689,19 @@ export default function Gallery() {
         <section
           className={styles.room}
           aria-labelledby="room-name"
-          key={room.id + (shown ? shown.id : near ? DISPLAY_ID : '')}
+          key={room.id + (shown ? shown.id : near ? DISPLAY_ID : posing ? 'fuji' : '')}
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
-            {shown ? shown.name : near ? 'Best Seller' : room.name}
+            {shown ? shown.name : near ? 'Best Seller' : posing ? 'Fujifilm' : room.name}
           </h2>
           <p>
             {shown
               ? shown.line
               : near
                 ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
-                : room.text}
+                : posing
+                  ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
+                  : room.text}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -804,8 +808,13 @@ export default function Gallery() {
                     {room.action}
                   </button>
                 )}
-                <button type="button" className={styles.quiet} onClick={leave}>
-                  <ArrowLeft size={18} /> {failed ? 'Semua ruangan' : 'Kembali ke lorong'}
+                <button
+                  type="button"
+                  className={styles.quiet}
+                  onClick={() => (posing ? look(null) : leave())}
+                >
+                  <ArrowLeft size={18} />{' '}
+                  {failed ? 'Semua ruangan' : posing ? 'Kembali ke ruangan' : 'Kembali ke lorong'}
                 </button>
               </>
             )}

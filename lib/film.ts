@@ -2,6 +2,8 @@
 // colour grade, faded blacks, grain, vignette, optional light leak and date stamp, then a
 // cream border with a caption. Everything is plain canvas so it runs on any phone.
 
+import { SIMULATIONS } from './film-sims';
+
 export type Lut = { size: number; data: Uint8Array };
 /** A tone curve as [input, output] points on 0–255, sorted by input. */
 export type CurvePoint = [number, number];
@@ -11,6 +13,8 @@ export type Curves = { rgb?: CurvePoint[]; r?: CurvePoint[]; g?: CurvePoint[]; b
 export type Film = {
   id: string;
   name: string;
+  /** Short mark on the camera's screen. */
+  code?: string;
   note: string;
   /** Canister colour in the film picker. */
   color: string;
@@ -37,7 +41,8 @@ export type Film = {
   custom?: boolean;
 };
 
-export const FILMS: Film[] = [
+/** Our own films; the film simulations come before them in the camera. */
+const OWN: Film[] = [
   {
     id: 'hangat',
     name: 'Hangat 200',
@@ -100,6 +105,8 @@ export const FILMS: Film[] = [
   },
 ];
 
+export const FILMS: Film[] = [...SIMULATIONS, ...OWN];
+
 export const filmById = (id: string) => FILMS.find((f) => f.id === id) ?? FILMS[0];
 
 /** Photo area aspect: portrait 35 mm (2:3). */
@@ -151,20 +158,33 @@ export async function develop(
   ctx.drawImage(source, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
   ctx.restore();
 
+  if (exposure) expose(ctx, w, h, exposure);
   if (film.lut) applyLut(ctx, w, h, film.lut);
-  grade(ctx, w, h, film, exposure);
+  grade(ctx, w, h, film);
   if (film.leak) leak(ctx, w, h, film.leak);
-  vignette(ctx, w, h, film.vignette);
+  if (film.vignette) vignette(ctx, w, h, film.vignette);
   if (film.date) stamp(ctx, w, h, now);
 
   return print(photo, film, now);
 }
 
-function grade(ctx: CanvasRenderingContext2D, w: number, h: number, film: Film, exposure = 0) {
+/** How much brighter a pixel gets with this exposure compensation, in stops. */
+export const brighter = (exposure: number) => 2 ** (exposure / 2.2);
+
+/** Exposure compensation comes before the film's response. */
+function expose(ctx: CanvasRenderingContext2D, w: number, h: number, exposure: number) {
   const img = ctx.getImageData(0, 0, w, h),
     d = img.data,
-    { gain, lift, contrast, saturation, mono } = film.grade,
-    grain = film.grain * 255;
+    k = brighter(exposure);
+  // Brightening bends towards white instead of running into it.
+  const lift = k > 1 ? k - 1 : 0;
+  for (let i = 0; i < d.length; i++) if (i % 4 !== 3) d[i] = (d[i] * k) / (1 + (lift * d[i]) / 255);
+  ctx.putImageData(img, 0, 0);
+}
+
+/** What the grade does to a value of each channel, as tables. */
+function gradeTables(film: Film) {
+  const { gain, lift, contrast } = film.grade;
   // Lookup tables keep the per-pixel loop cheap.
   const curve = (c: number) => {
     const x = c / 255;
@@ -176,18 +196,49 @@ function grade(ctx: CanvasRenderingContext2D, w: number, h: number, film: Film, 
   const curves = film.grade.curves,
     master = curves?.rgb ? curveTable(curves.rgb) : null,
     own = [curves?.r, curves?.g, curves?.b].map((c) => (c ? curveTable(c) : null));
-  // Exposure compensation scales the light coming in, before the film's response.
-  const light = Math.pow(2, exposure);
-  const lut = [0, 1, 2].map((ch) => {
+  return [0, 1, 2].map((ch) => {
     const t = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
-      let v = lift[ch] + (curve(clamp(i * light)) * gain[ch] * (255 - lift[ch])) / 255;
+      let v = lift[ch] + (curve(i) * gain[ch] * (255 - lift[ch])) / 255;
       if (master) v = master[clamp(v)];
       if (own[ch]) v = own[ch]![clamp(v)];
       t[i] = v;
     }
     return t;
   });
+}
+
+/** Everything a film does to a colour, in one table: what the live picture is drawn with. */
+export function lookOf(film: Film): Lut {
+  const n = 25,
+    data = new Uint8ClampedArray(n ** 3 * 4),
+    out = new Uint8Array(n ** 3 * 3),
+    tables = gradeTables(film),
+    { saturation, mono } = film.grade;
+  for (let i = 0; i < n ** 3; i++)
+    data.set(
+      [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)]
+        .map((v) => (v / (n - 1)) * 255)
+        .concat(255),
+      i * 4,
+    );
+  if (film.lut) lookUp(data, film.lut);
+  for (let i = 0; i < n ** 3; i++) {
+    const c = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]],
+      luma = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    c.forEach((v, k) => {
+      out[i * 3 + k] = clamp(tables[k][clamp(luma + (v - luma) * (mono ? 0 : saturation))]);
+    });
+  }
+  return { size: n, data: out };
+}
+
+function grade(ctx: CanvasRenderingContext2D, w: number, h: number, film: Film) {
+  const img = ctx.getImageData(0, 0, w, h),
+    d = img.data,
+    { saturation, mono } = film.grade,
+    grain = film.grain * 255,
+    lut = gradeTables(film);
   let seed = 1234567;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
   for (let i = 0; i < d.length; i += 4) {
@@ -350,9 +401,12 @@ function print(photo: HTMLCanvasElement, film: Film, now: Date) {
 
 /** Trilinear 3D LUT lookup; `data` is RGB bytes with red changing fastest (.cube order). */
 function applyLut(ctx: CanvasRenderingContext2D, w: number, h: number, lut: Lut) {
-  const img = ctx.getImageData(0, 0, w, h),
-    d = img.data,
-    { size: n, data } = lut,
+  const img = ctx.getImageData(0, 0, w, h);
+  lookUp(img.data, lut);
+  ctx.putImageData(img, 0, 0);
+}
+function lookUp(d: Uint8ClampedArray, lut: Lut) {
+  const { size: n, data } = lut,
     max = n - 1;
   const at = (r: number, g: number, b: number, c: number) => data[((b * n + g) * n + r) * 3 + c];
   for (let i = 0; i < d.length; i += 4) {
@@ -376,7 +430,6 @@ function applyLut(ctx: CanvasRenderingContext2D, w: number, h: number, lut: Lut)
       d[i + c] = (c00 * (1 - fg) + c10 * fg) * (1 - fb) + (c01 * (1 - fg) + c11 * fg) * fb;
     }
   }
-  ctx.putImageData(img, 0, 0);
 }
 
 /**

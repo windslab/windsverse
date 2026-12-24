@@ -35,8 +35,8 @@ export const ROOMS: Room[] = [
   {
     id: 'camera',
     name: 'Story of Winds',
-    line: 'Ambil foto dengan kamera klasik',
-    text: 'Pakai kamera klasik kami untuk membuat fotomu sendiri dari Winds Space.',
+    line: 'Studio foto dan kamera Fujifilm',
+    text: 'Studio foto dengan koleksi kamera dari masa ke masa. Kamera Fujifilm di meja boleh kamu pakai.',
     action: 'Ambil kameranya',
   },
   {

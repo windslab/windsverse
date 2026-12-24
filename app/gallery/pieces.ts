@@ -45,6 +45,8 @@ export const DISPLAY_ID = 'etalase';
 /** In the library: the screen to look for a book, the banner, and the shelves of every genre. */
 export const MONITOR = 100;
 export const HISTORY = 101;
+/** In the photo studio: the camera on the table. */
+export const FUJI = 102;
 export const SHELF = 110;
 export const isShelf = (i: number | null): i is number => i !== null && i >= SHELF;
 
@@ -69,9 +71,11 @@ export const pieceId = (i: number) =>
             ? 'cari'
             : i === HISTORY
               ? 'sejarah'
-              : isShelf(i)
-                ? 'rak-' + SECTIONS[i - SHELF].id
-                : PIECES[i].id;
+              : i === FUJI
+                ? 'fujifilm'
+                : isShelf(i)
+                  ? 'rak-' + SECTIONS[i - SHELF].id
+                  : PIECES[i].id;
 export const pieceAt = (room: string, id: string | undefined): number | null => {
   if (room === 'memoirs') {
     const [, kind, n] = /^(tv|lukisan)-(\d{1,2})$/.exec(id || '') || [];
@@ -82,7 +86,9 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
         ? [...PIECES.keys(), BOOK, DISPLAY]
         : room === 'library'
           ? [MONITOR, HISTORY, ...SECTIONS.map((_, i) => SHELF + i)]
-          : [],
+          : room === 'camera'
+            ? [FUJI]
+            : [],
     at = all.find((i) => pieceId(i) === id);
   return at ?? null;
 };
