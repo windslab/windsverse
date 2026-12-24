@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
+import { bookSkin, caseFrame, secretDoor } from './bookcase';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
 import { engraving } from './engrave';
+import { library, SEAT } from './library';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
@@ -48,7 +50,13 @@ const HALF = 3.4,
     'Winds Space is a hyper realistic painting',
     'project that uses space and time as the medium',
   ],
-  MENU = ROOMS.findIndex((room) => room.id === 'menu');
+  MENU = ROOMS.findIndex((room) => room.id === 'menu'),
+  // The library lies behind a bookcase that turns about its middle, in the thickness of the wall.
+  LIBRARY = ROOMS.findIndex((room) => room.id === 'library'),
+  PIVOT = -0.17,
+  // Where a guest slips past the turning bookcase, and where one looks around from inside.
+  GAP = 0.7,
+  NOOK = { x: 0.3, y: 1.72, z: -0.74 };
 
 export type GalleryEvents = {
   onPick: (target: number | 'door') => void;
@@ -128,6 +136,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       dithering: true,
     });
 
+  // Boards of the library, each a shade of its own.
+  const timber = wood.clone();
+  timber.vertexColors = true;
+  const leather = bookSkin();
+
   const radial = glowTexture((x, s) => {
     const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
     g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -204,6 +217,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const place = ROOMS.map((_, i) => ({
     side: i === LAST ? 0 : i % 2 ? 1 : -1,
     z: i === LAST ? -END : -(FIRST + STEP * i),
+    // The bookcase fills a square opening.
+    r: i === LIBRARY ? 0.03 : undefined,
   }));
   for (const side of [-1, 1]) {
     const m = mesh(
@@ -213,7 +228,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         HEIGHT,
         place
           .filter((p) => p.side === side)
-          .map((p) => ({ at: side < 0 ? -p.z : END + 0.4 + p.z, ...DOOR })),
+          .map((p) => ({ at: side < 0 ? -p.z : END + 0.4 + p.z, ...DOOR, r: p.r })),
       ),
       plaster,
       side * HALF,
@@ -447,7 +462,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       shine(
         dark
           ? roundFrame(ARCH.r - 0.05, ARCH.r + 0.15, 0.45, wood, ARCH.h - ARCH.r).translateZ(0.055)
-          : doorFrame(DOOR.w, DOOR.h, 0.34, wood),
+          : i === LIBRARY
+            ? caseFrame(DOOR.w, DOOR.h, 0.34, timber)
+            : doorFrame(DOOR.w, DOOR.h, 0.34, wood),
         0.25,
       ),
       shine(plaque.group, 0.3),
@@ -461,7 +478,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !dark;
+    floor.visible = !dark && i !== LIBRARY;
+    shell.visible = lid.visible = i !== LIBRARY;
     const hit = mesh(
       g,
       new THREE.PlaneGeometry((dark ? ARCH : DOOR).w + 0.5, HEIGHT - 0.4),
@@ -621,6 +639,37 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 0.5, 3.88, -TABLE + LAMP);
   menu.g.add(beamer, beamer.target);
 
+  // The library: the bookcase that is its door, and the tower behind it.
+  const hallway = rooms[LIBRARY].g,
+    shelf = secretDoor(timber, leather, coarse),
+    tower = library(timber, leather, radial, coarse, () => (settling = 3));
+  shelf.position.z = PIVOT;
+  hallway.add(shine(shelf, 0.12), tower.group);
+  tower.brass.envMap = environment;
+  tower.brass.envMapIntensity = 0.7;
+  const candle = new THREE.PointLight(0xffa858, 0, 13, 1.35);
+  candle.position.copy(tower.flame);
+  hallway.add(candle);
+  // While the door is all but shut, a warm glow stands in for the room behind it.
+  const ember = mesh(
+    hallway,
+    new THREE.PlaneGeometry(DOOR.w, DOOR.h),
+    new THREE.MeshBasicMaterial({ color: 0xc9803a }),
+    0,
+    DOOR.h / 2,
+    -0.42,
+  );
+  // What of its light falls into the hall through the turning door.
+  const threshold = mesh(
+    hallway,
+    new THREE.PlaneGeometry(4.4, 3),
+    beam(spill, 0xffb872, 0),
+    0,
+    0.014,
+    1.5,
+  );
+  threshold.rotation.x = -Math.PI / 2;
+
   const gateHit = mesh(
     front,
     new THREE.CircleGeometry(GATE.frame + 0.1, 32),
@@ -739,6 +788,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     inside: number | null = null,
     target = 0,
     walk = 0,
+    pace = 0,
     stop = 0,
     ajar = 0,
     openness = 0,
@@ -755,6 +805,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // Where one looks at the menu book: 1 its cover, 0 the middle of the open spread.
     aside = 1,
     shadows = 4,
+    // The library: how far one looks up or down, the picture's angle there, and its shadows.
+    tilt = 0,
+    tiltTo = 0,
+    lens = 0,
+    settling = 3,
     portrait = false,
     // A phone on its side: the buttons take up the lower half.
     low = false,
@@ -852,6 +907,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         portrait ? 0 : piece === null ? -0.17 : -0.215,
         portrait ? 0.19 : piece === null ? 0.03 : 0,
       );
+    } else if (inside === LIBRARY) {
+      // With one's back to the door; one looks around by dragging.
+      const turn = around - (portrait ? 0 : 0.03),
+        rise = tilt + (portrait ? -0.04 : 0);
+      want.at.set(NOOK.x, NOOK.y, NOOK.z);
+      want.look
+        .set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), -Math.cos(turn) * Math.cos(rise))
+        .multiplyScalar(3)
+        .add(want.at);
+      hallway.localToWorld(want.at);
+      hallway.localToWorld(want.look);
+      want.shift.set(portrait ? 0 : -0.13, portrait ? 0.13 : 0);
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
@@ -884,10 +951,44 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     street0 = new THREE.Vector3(0, 1.66, 1.6),
     beyond = new THREE.Vector3(0, 1.7, 9);
   /** On the way from one standpoint to the next; `via` is the doorway in between. */
-  let glide: (Pose & { via: THREE.Vector3 | null; time: number; t: number }) | null = null;
+  let glide:
+    | (Pose & {
+        via: THREE.Vector3 | null;
+        /** Past the bookcase, in (1) or out (-1), along a line of its own. */
+        way: THREE.CatmullRomCurve3 | null;
+        time: number;
+        t: number;
+      })
+    | null = null;
+  // The bookcase turns a quarter to let the guest by, and the next quarter shuts it behind them.
+  let swinging: { from: number; open: number; shut: number; t: number; into: boolean } | null =
+    null;
   const setOff = (time: number, room: number | null = null) => {
     if (still || !opened || arrival < 1 || going !== null) return;
+    const into = room === LIBRARY && inside !== LIBRARY,
+      leaving = inside === LIBRARY && room !== null;
+    let way: THREE.CatmullRomCurve3 | null = null;
+    if (into || leaving) {
+      const by = (x: number, y: number, z: number) =>
+          hallway.localToWorld(new THREE.Vector3(x, y, z)),
+        points = [by(GAP, 1.63, 1.5), by(GAP + 0.02, 1.64, PIVOT)];
+      if (leaving) points.push(by(GAP - 0.05, 1.66, -0.6));
+      way = new THREE.CatmullRomCurve3(
+        [pose.at.clone(), ...(into ? points : points.reverse()), new THREE.Vector3()],
+        false,
+        'centripetal',
+      );
+      way.arcLengthDivisions = 80;
+      const now = shelf.rotation.y,
+        half = Math.PI / 2,
+        // Turned back halfway: it goes on from where it stands.
+        open = into ? Math.ceil((now - 0.6) / half) * half : Math.floor((now + 0.6) / half) * half,
+        quarter = Math.abs(Math.round(open / half)) % 2 ? open : open + (into ? half : -half);
+      swinging = { from: now, open: quarter, shut: quarter + (into ? half : -half), t: 0, into };
+      time = into ? 6.2 : 5.8;
+    }
     glide = {
+      way,
       at: pose.at.clone(),
       look: pose.look.clone(),
       shift: pose.shift.clone(),
@@ -898,12 +999,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const jump = () => {
     glide = null;
+    swinging = null;
+    shelf.rotation.y = 0;
     walk = target;
     aim();
     pose.at.copy(want.at);
     pose.look.copy(want.look);
     pose.shift.copy(want.shift);
   };
+
+  /** The angle of view: wider in the tower, which one stands in the middle of. */
+  const field = () => (portrait ? 58 + lens * 14 : 50 + lens * 14);
 
   const size = () => {
     const w = canvas.clientWidth || innerWidth,
@@ -913,7 +1019,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // On a phone the words fit between the buttons at the top and the drinks.
     caption.scale.setScalar(portrait ? 0.9 : 1);
     caption.position.y = portrait ? 2.13 : 2.58;
-    camera.fov = portrait ? 58 : 50;
+    camera.fov = field();
     camera.aspect = w / h;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
@@ -966,6 +1072,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       y: number;
       from: number;
       last: number;
+      lastY: number;
       moved: boolean;
       id: number;
     } | null = null,
@@ -981,6 +1088,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       x: e.clientX,
       y: e.clientY,
       last: e.clientX,
+      lastY: e.clientY,
       from: target,
       moved: false,
       id: e.pointerId,
@@ -992,7 +1100,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     canvas.style.cursor =
       hovered !== null || touched !== null || (!grab?.moved && leafAt())
         ? 'pointer'
-        : opened && (inside === null || inside === MENU)
+        : opened && (inside === null || inside === MENU || inside === LIBRARY)
           ? 'grab'
           : 'default';
     if (!grab || grab.id !== e.pointerId) return;
@@ -1010,6 +1118,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         aroundTo = THREE.MathUtils.clamp(aroundTo - (e.clientX - grab.last) * 0.005, -far, far);
       }
       grab.last = e.clientX;
+    }
+    if (inside === LIBRARY) {
+      const speed = portrait ? 0.0042 : 0.0026;
+      aroundTo = THREE.MathUtils.clamp(aroundTo + (e.clientX - grab.last) * -speed, -1.2, 1.2);
+      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed, -0.42, 0.78);
+      grab.last = e.clientX;
+      grab.lastY = e.clientY;
     }
     if (inside !== null || going !== null) return;
     if (opened) {
@@ -1114,7 +1229,26 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       say();
     }
     const ease = (speed: number) => (still ? 1 : 1 - Math.exp(-dt * speed));
-    walk += (target - walk) * ease(5);
+    // Under a finger the hall follows at once; otherwise one strolls from door to door.
+    if (still) walk = target;
+    else {
+      const held = !!grab?.moved || settle > 0,
+        soft = held ? 0.16 : 0.85,
+        k = 2 / soft,
+        x = k * dt,
+        fade = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x),
+        // Far away one walks a little faster, though never in a rush.
+        most = (held ? 9 : Math.max(0.62, Math.abs(target - walk) * 0.42)) * soft,
+        gap = THREE.MathUtils.clamp(walk - target, -most, most),
+        goal = walk - gap,
+        push = (pace + k * gap) * dt;
+      pace = (pace - k * push) * fade;
+      walk = goal + (gap + push) * fade;
+      if (Math.abs(walk - target) < 0.0004 && Math.abs(pace) < 0.001) {
+        walk = target;
+        pace = 0;
+      }
+    }
     ajar += ((hovered === 'door' ? 1 : 0) - ajar) * ease(5);
     // It rolls shut again behind the guest.
     const wide = going !== null ? opened : opened && arrival < 1,
@@ -1209,6 +1343,37 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         shadows--;
       }
     }
+    tilt += (tiltTo - tilt) * ease(5);
+    // The secret door: a finger's breadth ajar for the guest in front of it.
+    if (swinging) {
+      swinging.t += dt / (swinging.into ? 5.8 : 5.4);
+      const { from, open, shut, t, into } = swinging,
+        first = THREE.MathUtils.smootherstep(t, into ? 0.1 : 0, into ? 0.55 : 0.34),
+        second = THREE.MathUtils.smootherstep(t, into ? 0.92 : 0.66, into ? 1.3 : 1.06);
+      shelf.rotation.y = from + (open - from) * first + (shut - open) * second;
+      if (second === 1) {
+        shelf.rotation.y = 0;
+        swinging = null;
+      }
+    } else {
+      const crack =
+        inside === null && Math.abs(walk - LIBRARY) < 0.5 ? (hovered === LIBRARY ? 0.2 : 0.075) : 0;
+      shelf.rotation.y += (crack - shelf.rotation.y) * ease(2.6);
+    }
+    const gape = Math.abs(Math.sin(shelf.rotation.y)),
+      within = inside === LIBRARY || !!swinging;
+    // Drawn once at the very start, or the first turn of the door would stutter.
+    tower.group.visible = within || since < 0.2;
+    ember.visible = !tower.group.visible;
+    candle.intensity = within ? 15 : 0;
+    threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
+    threshold.scale.x = 0.5 + gape * 0.5;
+    if (within && !still) tower.move(time);
+    const lensTo = inside === LIBRARY ? 1 : 0;
+    if (Math.abs(lensTo - lens) > 0.0005) {
+      lens = still ? lensTo : lens + (lensTo - lens) * ease(glide ? 1.1 : 3);
+      camera.fov = field();
+    }
     aim();
     let seen = 1;
     if (going !== null) {
@@ -1253,8 +1418,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     } else if (glide) {
       // Sets off gently, passes through the middle of the doorway and comes to rest as gently.
       glide.t = Math.min(1, glide.t + dt / glide.time);
-      const u = THREE.MathUtils.smootherstep(glide.t, 0, 1);
-      if (glide.via) {
+      // Leaving the library, one waits for the door to turn first.
+      const u = THREE.MathUtils.smootherstep(
+        glide.t,
+        glide.way && swinging && !swinging.into ? 0.2 : 0,
+        1,
+      );
+      if (glide.way) {
+        glide.way.points.at(-1)!.copy(want.at);
+        glide.way.updateArcLengths();
+        glide.way.getPointAt(u, pose.at);
+      } else if (glide.via) {
         a.lerpVectors(glide.at, glide.via, u);
         b.lerpVectors(glide.via, want.at, u);
         pose.at.lerpVectors(a, b, u);
@@ -1294,7 +1468,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
 
     const here = inside ?? walk;
     rooms.forEach((room, i) => {
-      const near = Math.abs(i - here) < 2.6;
+      // The library shuts its door behind the guest: nothing else is in sight.
+      const near =
+        inside === LIBRARY && !swinging && !glide ? i === LIBRARY : Math.abs(i - here) < 2.6;
       room.g.visible = near || !opened;
       if (!near) return;
       room.warmth += ((hovered === i || inside === i ? 1 : 0) - room.warmth) * ease(5);
@@ -1308,6 +1484,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           reach = DEPTH - 0.7;
         lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
         lamp.target.position.copy(room.center).setY(0);
+        lamp.distance = i === LIBRARY ? 12 : 8;
+        lamp.color.setHex(i === LIBRARY ? 0xffd9a8 : 0xfff0da);
+        if (i === LIBRARY) {
+          // High up in the tower, it falls past the hanging books.
+          hallway.localToWorld(lamp.position.set(SEAT.x - 0.5, 6.7, SEAT.z + 1.1));
+          hallway.localToWorld(lamp.target.position.set(SEAT.x, 0, SEAT.z));
+          lamp.intensity = within ? 62 : 0;
+          return;
+        }
         lamp.intensity =
           (room.dark ? 0 : 1) *
           // Low around the menu table, which has a lamp of its own.
@@ -1321,9 +1506,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)
-    mirror.visible = !plain && (opened || openness > 0 || since < 0.2);
+    mirror.visible =
+      !plain &&
+      (opened || openness > 0 || since < 0.2) &&
+      !(inside === LIBRARY && !swinging && !glide);
     // Nothing moves under the room lamps once the guest stands inside: their shadows can rest.
-    const resting = inside !== null && Math.abs(target - walk) < 0.001;
+    const resting =
+      inside !== null && Math.abs(target - walk) < 0.001 && !swinging && --settling < 0;
     for (const lamp of lamps) lamp.shadow.autoUpdate = !resting;
     renderer.render(scene, camera);
   };
@@ -1378,18 +1567,19 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         target = stop = i;
         going = null;
       }
-      if (i !== inside) setOff(i === null ? 2.2 : 3, i ?? inside);
+      if (i !== inside) setOff(i === null ? 4.2 : 5, i ?? inside);
       inside = i;
       hovered = touched = piece = null;
       book.turn(0);
-      aroundTo = 0;
+      aroundTo = tiltTo = 0;
+      settling = 3;
     },
     /** Steps up to one of the things on the menu table, or back from it. */
     look(i: number | null) {
       if (i !== piece) {
         turned = turnedTo = 0;
         // Only a step within the room: on the way in the glide has begun already.
-        if (inside === MENU && !glide?.via) setOff(1.9);
+        if (inside === MENU && !glide?.via) setOff(2.4);
       }
       piece = i;
       touched = null;

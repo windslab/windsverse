@@ -22,7 +22,7 @@ export const ROOMS: Room[] = [
     id: 'library',
     name: 'Library',
     line: 'Buku yang bisa dibaca di kafe',
-    text: 'Cari buku di rak kami, baca sinopsisnya, dan cek apakah bukunya sedang tersedia.',
+    text: 'Cari buku di rak kami, baca sinopsisnya, dan cek apakah bukunya tersedia. Geser untuk melihat sekeliling.',
     action: 'Buka rak buku',
   },
   {
