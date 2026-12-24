@@ -213,7 +213,8 @@ export default function Gallery() {
         if (at.opened) api.current.open(at.stop, returning);
         if (at.inside !== null) api.current.enter(at.inside);
         if (at.piece !== null) api.current.look(at.piece);
-        setReady(true);
+        await api.current.ready;
+        if (alive) setReady(true);
       } catch {
         if (alive) setFailed(true);
       }

@@ -10,7 +10,11 @@ const chance = (n: number) => {
 };
 
 /** Fired clay: mottled, pitted and rough. Its colour is left to each brick. */
-function clayMaps(size: number) {
+export function clayMaps(size: number) {
+  return (baked ??= bake(size));
+}
+let baked: ReturnType<typeof bake> | undefined;
+function bake(size: number) {
   const make = () => {
       const c = document.createElement('canvas');
       c.width = c.height = size;
@@ -55,6 +59,46 @@ function clayMaps(size: number) {
     one.anisotropy = 8;
   }
   return { map, normalMap };
+}
+
+const COLORS = [
+    0xb0553f, 0xa34a38, 0xc06a52, 0x96432f, 0xb96350, 0xc98a76, 0x8a5344, 0x5f5350, 0x74605a,
+  ],
+  ODDS = [0.2, 0.38, 0.54, 0.66, 0.76, 0.83, 0.9, 0.95, 1],
+  shade = new THREE.Color(),
+  WARM = new THREE.Color(0xc9a08a);
+/** The colour of the `n`th brick. */
+export function clayTone(n: number) {
+  const pick = chance(n);
+  return shade
+    .set(COLORS[ODDS.findIndex((o) => pick <= o)])
+    .lerp(WARM, 0.16)
+    .multiplyScalar(1.9 + chance(n + 1) * 0.7);
+}
+export function clayCoat(maps: ReturnType<typeof clayMaps>) {
+  const one = new THREE.MeshStandardMaterial({
+    ...maps,
+    roughness: 0.94,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+  });
+  one.onBeforeCompile = (shader) => {
+    // Every brick shows another piece of the clay, and some keep a bloom of old lime.
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+          #ifdef USE_INSTANCING
+            vec2 other = fract(instanceMatrix[3].xy * vec2(3.71, 7.93));
+            vMapUv += other; vNormalMapUv += other;
+          #endif`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+          float lime = texture2D(map, vMapUv * .43 + .31).g * .6 + texture2D(map, vMapUv * 1.7).g * .4;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.05, .82, .68), smoothstep(.5, .74, lime) * .5);`,
+    );
+  };
+  return one;
 }
 
 const LONG = 0.3,
@@ -134,44 +178,7 @@ function bricks(
     step = 0.15,
     pier = { at: [3.75, 7.6], half: 0.466, out: 0.2 },
     maps = clayMaps(light ? 256 : 512),
-    colors = [
-      0xb0553f, 0xa34a38, 0xc06a52, 0x96432f, 0xb96350, 0xc98a76, 0x8a5344, 0x5f5350, 0x74605a,
-    ],
-    odds = [0.2, 0.38, 0.54, 0.66, 0.76, 0.83, 0.9, 0.95, 1],
-    shade = new THREE.Color(),
-    warm = new THREE.Color(0xc9a08a),
-    tone = (n: number) => {
-      const pick = chance(n);
-      return shade
-        .set(colors[odds.findIndex((o) => pick <= o)])
-        .lerp(warm, 0.16)
-        .multiplyScalar(1.9 + chance(n + 1) * 0.7);
-    },
-    clay = () => {
-      const one = new THREE.MeshStandardMaterial({
-        ...maps,
-        roughness: 0.94,
-        normalScale: new THREE.Vector2(1.1, 1.1),
-      });
-      one.onBeforeCompile = (shader) => {
-        // Every brick shows another piece of the clay, and some keep a bloom of old lime.
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <uv_vertex>',
-          `#include <uv_vertex>
-          #ifdef USE_INSTANCING
-            vec2 other = fract(instanceMatrix[3].xy * vec2(3.71, 7.93));
-            vMapUv += other; vNormalMapUv += other;
-          #endif`,
-        );
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          float lime = texture2D(map, vMapUv * .43 + .31).g * .6 + texture2D(map, vMapUv * 1.7).g * .4;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.05, .82, .68), smoothstep(.5, .74, lime) * .5);`,
-        );
-      };
-      return one;
-    },
+    clay = () => clayCoat(maps),
     // The opening in the wall, and the bricks set on edge around it.
     // A touch narrower than the frame, which disappears behind it.
     hole = frame.r - 0.1,
@@ -250,9 +257,9 @@ function bricks(
     return one;
   };
 
-  const ends = colors.slice(0, 6).map((_, i) => {
+  const ends = COLORS.slice(0, 6).map((_, i) => {
     const one = clay();
-    one.color.copy(tone(i * 13 + 2));
+    one.color.copy(clayTone(i * 13 + 2));
     return one;
   });
   for (const side of [-1, 1]) {
@@ -425,7 +432,7 @@ function bricks(
     const some = new THREE.InstancedMesh(brick(i * 2.3 + 1, light), one, list.length);
     list.forEach((at, k) => {
       some.setMatrixAt(k, at);
-      some.setColorAt(k, tone(k * 3.7 + i * 101));
+      some.setColorAt(k, clayTone(k * 3.7 + i * 101));
     });
     some.castShadow = i >= kinds;
     some.receiveShadow = true;

@@ -17,105 +17,8 @@ const paint = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void
   return map;
 };
 
-/** An old round carpet: rings of ornament around a rosette, worn paler towards the middle. */
-const carpet = () =>
-  paint(1024, 1024, (x) => {
-    const C = 512,
-      ring = (r: number, tone: string) => {
-        x.fillStyle = tone;
-        x.beginPath();
-        x.arc(C, C, r, 0, Math.PI * 2);
-        x.fill();
-      },
-      around = (count: number, r: number, draw: (i: number) => void, turn = 0) => {
-        for (let i = 0; i < count; i++) {
-          x.save();
-          x.translate(C, C);
-          x.rotate(((i + turn) / count) * Math.PI * 2);
-          x.translate(0, -r);
-          draw(i);
-          x.restore();
-        }
-      },
-      petal = (w: number, h: number, tone: string) => {
-        x.fillStyle = tone;
-        x.beginPath();
-        x.moveTo(0, h / 2);
-        x.bezierCurveTo(w, h / 4, w / 2, -h / 2, 0, -h / 2);
-        x.bezierCurveTo(-w / 2, -h / 2, -w, h / 4, 0, h / 2);
-        x.fill();
-      },
-      dot = (r: number, tone: string) => {
-        x.fillStyle = tone;
-        x.beginPath();
-        x.arc(0, 0, r, 0, Math.PI * 2);
-        x.fill();
-      },
-      red = '#74261f',
-      deep = '#4a1716',
-      sand = '#c9ab78',
-      blue = '#27384a',
-      moss = '#5b6342';
-    // The fringe.
-    x.strokeStyle = '#cdbb95';
-    x.lineWidth = 3.4;
-    around(300, 482, (i) => {
-      x.beginPath();
-      x.moveTo(0, 14);
-      x.lineTo(Math.sin(i * 2.3) * 4, -24 + Math.sin(i * 5.1) * 5);
-      x.stroke();
-    });
-    ring(482, deep);
-    ring(468, sand);
-    ring(460, blue);
-    around(48, 432, () => petal(17, 40, sand));
-    around(48, 432, () => petal(9, 24, red), 0);
-    around(48, 418, () => dot(4, sand), 0.5);
-    ring(400, sand);
-    ring(393, red);
-    around(24, 340, () => petal(38, 86, moss));
-    around(24, 340, () => petal(25, 62, sand));
-    around(24, 340, () => petal(13, 38, blue));
-    around(24, 330, () => petal(12, 60, sand), 0.5);
-    around(24, 372, () => dot(8, sand), 0.5);
-    ring(282, sand);
-    ring(275, deep);
-    around(36, 255, () => dot(7, sand));
-    ring(236, sand);
-    ring(230, blue);
-    around(16, 176, () => petal(38, 100, sand));
-    around(16, 176, () => petal(26, 76, red));
-    around(16, 200, () => dot(6, sand), 0.5);
-    ring(118, sand);
-    ring(112, red);
-    around(12, 64, () => petal(24, 84, sand));
-    around(12, 64, () => petal(13, 56, moss));
-    ring(24, sand);
-    ring(15, deep);
-    // Threads, and the wear of many feet.
-    const random = dice(5);
-    x.globalCompositeOperation = 'source-atop';
-    for (let i = 0; i < 26000; i++) {
-      x.fillStyle = random() > 0.45 ? 'rgba(20,8,4,.16)' : 'rgba(235,214,170,.13)';
-      x.fillRect(random() * 1024, random() * 1024, 2 + random() * 5, 2);
-    }
-    for (let i = 0; i < 34; i++) {
-      const a = random() * 7,
-        r = Math.sqrt(random()) * 400,
-        s = 40 + random() * 90,
-        g = x.createRadialGradient(0, 0, 0, 0, 0, s);
-      g.addColorStop(0, 'rgba(190,165,125,.17)');
-      g.addColorStop(1, 'rgba(190,165,125,0)');
-      x.save();
-      x.translate(C + Math.cos(a) * r, C + Math.sin(a) * r);
-      x.fillStyle = g;
-      x.fillRect(-s, -s, s * 2, s * 2);
-      x.restore();
-    }
-  });
-
 /** Cloth laid on from the nearest side, so that its weave is the same size everywhere. */
-function weave(g: THREE.BufferGeometry) {
+export function weave(g: THREE.BufferGeometry) {
   const one = g.index ? g.toNonIndexed() : g,
     p = one.attributes.position,
     uv = new Float32Array(p.count * 2),
@@ -142,6 +45,38 @@ function weave(g: THREE.BufferGeometry) {
   return one;
 }
 
+let threads: THREE.Texture | undefined;
+/** Woollen cloth; `weave` its geometry first. */
+export function wool(color: number) {
+  if (!threads) {
+    threads = charcoal();
+    threads.wrapS = threads.wrapT = THREE.RepeatWrapping;
+  }
+  // The threads are grey, so the colour has to be stronger than it should look.
+  return new THREE.MeshStandardMaterial({
+    map: threads,
+    color: new THREE.Color(color).multiplyScalar(2.1),
+    roughness: 0.96,
+  });
+}
+
+/** A square cushion, 44 cm wide, standing on nothing: its middle is the origin. */
+export function pillow() {
+  const g = new THREE.BoxGeometry(2, 2, 2, 18, 18, 2),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      full = ((1 - x * x) * (1 - y * y)) ** 0.42,
+      // Pulled in along the sides, so that the corners stand out.
+      in1 = 1 - 0.09 * (1 - y * y),
+      in2 = 1 - 0.09 * (1 - x * x);
+    p.setXYZ(i, x * 0.22 * in1, y * 0.22 * in2, p.getZ(i) * (0.006 + full * 0.075));
+  }
+  g.computeVertexNormals();
+  return weave(g);
+}
+
 /** Charcoal wool, light and dark threads crossing. */
 const charcoal = () =>
   paint(256, 256, (x) => {
@@ -150,11 +85,168 @@ const charcoal = () =>
     x.fillRect(0, 0, 256, 256);
     for (let j = 0; j < 256; j += 2)
       for (let i = 0; i < 256; i += 2) {
-        const v = random() * 0.6 + ((i + j) % 4 ? 0 : 0.18);
+        const v = random() * 0.38 + ((i + j) % 4 ? 0 : 0.14);
         x.fillStyle = random() > 0.42 ? `rgba(18,19,24,${v})` : `rgba(226,228,236,${v * 0.7})`;
         x.fillRect(i, j, random() > 0.6 ? 4 : 2, 2);
       }
   });
+
+/** The same on the other side; its triangles are turned round again. */
+function mirrored(g: THREE.BufferGeometry) {
+  const one = g.clone(),
+    order = one.index!;
+  for (const name of ['position', 'normal']) {
+    const a = one.attributes[name];
+    for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));
+  }
+  for (let i = 0; i < order.count; i += 3) {
+    const a = order.getX(i);
+    order.setX(i, order.getX(i + 1));
+    order.setX(i + 1, a);
+  }
+  return one;
+}
+
+/** Where the back is hinged to the seat, and how far it leans. */
+const HIP = { y: 0.47, z: -0.22 },
+  LEAN = 0.15;
+
+/** How far a point lies outside a closed outline; negative within. */
+function outside(px: number, py: number, line: THREE.Vector2[]) {
+  let d = 1e9,
+    within = false;
+  for (let i = 0, j = line.length - 1; i < line.length; j = i++) {
+    const a = line[i],
+      b = line[j],
+      ex = b.x - a.x,
+      ey = b.y - a.y,
+      wx = px - a.x,
+      wy = py - a.y,
+      t = Math.min(1, Math.max(0, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1)));
+    d = Math.min(d, (wx - ex * t) ** 2 + (wy - ey * t) ** 2);
+    if (a.y > py !== b.y > py && px < (ex * (py - a.y)) / ey + a.x) within = !within;
+  }
+  return Math.sqrt(d) * (within ? -1 : 1);
+}
+
+/**
+ * One side of the chair. `arm` is drawn from the front, `wing` from the side; where they meet, one
+ * melts into the other. The surface is found on a grid (surface nets).
+ */
+function flank(arm: THREE.Shape, wing: THREE.Shape) {
+  const cell = 0.0115,
+    lo = [0.25, 0.14, -0.46],
+    n = [27, 95, 78],
+    armLine = arm.getSpacedPoints(44),
+    wingLine = wing.getSpacedPoints(40),
+    c = Math.cos(LEAN),
+    s = Math.sin(LEAN),
+    front = new Float32Array(n[0] * n[1]),
+    profile = new Float32Array(n[1] * n[2]),
+    ahead = new Float32Array(n[1] * n[2]);
+  for (let j = 0; j < n[1]; j++) {
+    const y = lo[1] + j * cell;
+    for (let i = 0; i < n[0]; i++) front[j * n[0] + i] = outside(lo[0] + i * cell, y, armLine);
+    for (let k = 0; k < n[2]; k++) {
+      // Into the frame of the leaning back.
+      const v = y - HIP.y,
+        w = lo[2] + k * cell - HIP.z,
+        up = v * c - w * s,
+        fore = v * s + w * c;
+      profile[j * n[2] + k] = outside(fore, up, wingLine);
+      ahead[j * n[2] + k] = fore;
+    }
+  }
+  /** A flat shape given some thickness, with rounded edges. */
+  const thick = (flat: number, through: number, r: number) => {
+    const a = flat + r,
+      b = through + r;
+    return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - r;
+  };
+  const field = new Float32Array(n[0] * n[1] * n[2]),
+    id = (i: number, j: number, k: number) => (k * n[1] + j) * n[0] + i;
+  for (let k = 0; k < n[2]; k++)
+    for (let j = 0; j < n[1]; j++)
+      for (let i = 0; i < n[0]; i++) {
+        const x = lo[0] + i * cell,
+          z = lo[2] + k * cell,
+          a = thick(front[j * n[0] + i], Math.abs(z - 0.01) - 0.38, 0.02),
+          // The wing opens a little towards the front.
+          b = thick(
+            profile[j * n[2] + k],
+            Math.abs(x - 0.357 - ahead[j * n[2] + k] * 0.16) - 0.054,
+            0.05,
+          ),
+          // Only at the back, where they meet, do they melt together.
+          soft = 0.085,
+          h = Math.max(soft - Math.abs(a - b), 0) / soft;
+        field[id(i, j, k)] = Math.min(a, b) - (h * h * h * soft) / 6;
+      }
+  const at: number[] = [],
+    normal: number[] = [],
+    index: number[] = [],
+    where = new Int32Array(field.length).fill(-1),
+    corner = [0, 1, 2, 3, 4, 5, 6, 7].map((b) => [b & 1, (b >> 1) & 1, b >> 2]),
+    near = corner.map(([a, b, d]) => id(a, b, d));
+  for (let k = 0; k < n[2] - 1; k++)
+    for (let j = 0; j < n[1] - 1; j++)
+      for (let i = 0; i < n[0] - 1; i++) {
+        const base = id(i, j, k),
+          within = field[base] < 0;
+        if (near.every((d) => field[base + d] < 0 === within)) continue;
+        const v = near.map((d) => field[base + d]);
+        let count = 0;
+        const p = [0, 0, 0];
+        for (let a = 0; a < 8; a++)
+          for (const bit of [1, 2, 4]) {
+            const b = a | bit;
+            if (b === a || v[a] < 0 === v[b] < 0) continue;
+            const t = v[a] / (v[a] - v[b]);
+            for (let e = 0; e < 3; e++) p[e] += corner[a][e] + (corner[b][e] - corner[a][e]) * t;
+            count++;
+          }
+        if (!count) continue;
+        where[id(i, j, k)] = at.length / 3;
+        at.push(
+          lo[0] + (i + p[0] / count) * cell,
+          lo[1] + (j + p[1] / count) * cell,
+          lo[2] + (k + p[2] / count) * cell,
+        );
+        const g = [0, 0, 0];
+        v.forEach((d, b) => corner[b].forEach((one, e) => (g[e] += one ? d : -d)));
+        const long = Math.hypot(...g) || 1;
+        normal.push(g[0] / long, g[1] / long, g[2] / long);
+      }
+  const step = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+  for (let k = 1; k < n[2] - 1; k++)
+    for (let j = 1; j < n[1] - 1; j++)
+      for (let i = 1; i < n[0] - 1; i++)
+        for (let e = 0; e < 3; e++) {
+          const inside = field[id(i, j, k)] < 0,
+            [x, y, z] = step[e];
+          if (inside === field[id(i + x, j + y, k + z)] < 0) continue;
+          const u = step[(e + 1) % 3],
+            w = step[(e + 2) % 3],
+            q = [
+              where[id(i, j, k)],
+              where[id(i - u[0], j - u[1], k - u[2])],
+              where[id(i - u[0] - w[0], j - u[1] - w[1], k - u[2] - w[2])],
+              where[id(i - w[0], j - w[1], k - w[2])],
+            ];
+          if (!inside) q.reverse();
+          index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+        }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
+  g.setIndex(index);
+  return g;
+}
 
 /**
  * A wing chair: a buttoned back between two wings, rolled arms, a loose piped cushion and turned
@@ -209,30 +301,15 @@ export function armchair() {
   arm.bezierCurveTo(0.5, 0.45, 0.515, 0.55, 0.455, 0.605);
   arm.bezierCurveTo(0.4, 0.65, 0.29, 0.64, 0.285, 0.53);
   arm.closePath();
-  const roll = body(arm, 0.76, 0.018).translate(0, 0, -0.37),
-    edge = arm.getSpacedPoints(46).map((p) => new THREE.Vector3(p.x, p.y, 0.384));
+  const edge = arm.getSpacedPoints(46).map((p) => new THREE.Vector3(p.x, p.y, 0.384));
   edge.pop();
-  for (const side of [-1, 1]) {
-    const one = roll.clone();
-    if (side < 0) {
-      // Mirrored: the triangles have to be turned round again.
-      const flat = one.index ? one.toNonIndexed() : one,
-        p = flat.attributes.position;
-      for (let i = 0; i < p.count; i += 3) {
-        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-        p.setXYZ(i, -p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1));
-        p.setXYZ(i + 1, -x, y, z);
-        p.setX(i + 2, -p.getX(i + 2));
-      }
-      low.push(weave(toCreasedNormals(flat, 0.8)));
-    } else low.push(weave(toCreasedNormals(one, 0.8)));
+  for (const side of [-1, 1])
     cord.push(
       pipe(
         edge.map((p) => new THREE.Vector3(p.x * side, p.y, p.z)),
         true,
       ),
     );
-  }
 
   // The cushion: full in the middle, with a cord around both edges.
   const seat = new RoundedBoxGeometry(0.57, 0.15, 0.66, 12, 0.035),
@@ -316,13 +393,9 @@ export function armchair() {
   wing.bezierCurveTo(0.275, 0.5, 0.25, 0.66, 0.13, 0.7);
   wing.bezierCurveTo(0.04, 0.72, -0.04, 0.7, -0.13, 0.66);
   wing.closePath();
-  for (const side of [-1, 1]) {
-    // Drawn from the side, then turned to face across and a little outwards.
-    const one = body(wing, 0.095, 0.042).translate(0, 0, -0.0475);
-    one.rotateY(-Math.PI / 2 + side * 0.2);
-    one.translate(side * (wide + 0.052), 0, 0);
-    high.push(weave(toCreasedNormals(one, 0.9)));
-  }
+  // Arm and wing are upholstered as one: a single skin that flows from the roll into the wing.
+  const right = flank(arm, wing);
+  low.push(weave(right), weave(mirrored(right)));
 
   const add = (parts: THREE.BufferGeometry[], m: THREE.Material) => {
     const one = new THREE.Mesh(mergeGeometries(parts), m);
@@ -330,8 +403,8 @@ export function armchair() {
     return one;
   };
   const upper = add(high, cloth);
-  upper.position.set(0, 0.47, -0.22);
-  upper.rotation.x = -0.15;
+  upper.position.set(0, HIP.y, HIP.z);
+  upper.rotation.x = -LEAN;
   group.add(add(low, cloth), add(cord, piping), upper);
   const leg = new THREE.LatheGeometry(
     [
@@ -360,12 +433,43 @@ export function armchair() {
   return group;
 }
 
+/** A thick white woollen rug, tufted in rings. */
 export function roundCarpet(r: number) {
-  const m = new THREE.Mesh(
-    new THREE.CircleGeometry(r, 72),
-    new THREE.MeshStandardMaterial({ map: carpet(), roughness: 1, alphaTest: 0.35 }),
-  );
-  m.rotation.x = -Math.PI / 2;
+  const size = 1024,
+    map = paint(size, size, (x) => {
+      const random = dice(15);
+      x.fillStyle = '#d6d1c6';
+      x.fillRect(0, 0, size, size);
+      for (let i = 0; i < 52000; i++) {
+        const d = Math.sqrt(random()) * size * 0.5,
+          a = random() * 7,
+          ring = 0.5 + 0.5 * Math.cos((d / size) * Math.PI * 2 * 34);
+        x.fillStyle =
+          random() < 0.35 + ring * 0.4
+            ? `rgba(255,253,246,${0.25 + random() * 0.4})`
+            : `rgba(128,116,98,${0.1 + random() * 0.24})`;
+        x.beginPath();
+        x.ellipse(size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d, 5.5, 2.2, a + 1.57, 0, 7);
+        x.fill();
+      }
+    }),
+    m = new THREE.Mesh(
+      new THREE.LatheGeometry(
+        [
+          [r, 0],
+          [r + 0.012, 0.008],
+          [r, 0.02],
+          [r - 0.03, 0.025],
+          [0, 0.025],
+        ].map(([x, y]) => new THREE.Vector2(x, y)),
+        96,
+      ),
+      new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2, roughness: 1 }),
+    ),
+    p = m.geometry.attributes.position,
+    uv = m.geometry.attributes.uv;
+  for (let i = 0; i < p.count; i++)
+    uv.setXY(i, p.getX(i) / r / 2.06 + 0.5, p.getZ(i) / r / 2.06 + 0.5);
   m.receiveShadow = true;
   return m;
 }

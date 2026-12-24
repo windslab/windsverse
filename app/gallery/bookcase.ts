@@ -321,6 +321,50 @@ export class Books {
     }
   }
 
+  /**
+   * `count` books from `from` on, within `room` metres; the last may lean against the others.
+   * Gives back where they end.
+   */
+  some(
+    left: THREE.Vector3,
+    way: THREE.Vector3,
+    out: THREE.Vector3,
+    from: number,
+    count: number,
+    room: number,
+    high: number,
+    lean: boolean,
+  ) {
+    const random = this.random,
+      up = new THREE.Vector3(0, 1, 0),
+      thick = Array.from({ length: count }, () => 0.026 + random() ** 1.5 * 0.036),
+      sum = thick.reduce((a, b) => a + b, 0),
+      fit = Math.min(1, room / sum);
+    let s = from;
+    thick.forEach((full, i) => {
+      const t = full * fit,
+        tall = high * (0.62 + random() * 0.3),
+        a = lean && i === count - 1 && i ? 0.2 + random() * 0.12 : 0,
+        x = s + (a ? tall * Math.sin(a) : 0) + t / 2,
+        m = new THREE.Matrix4().makeBasis(
+          way.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a)),
+          up.clone().multiplyScalar(Math.cos(a)).addScaledVector(way, -Math.sin(a)),
+          out,
+        );
+      m.scale(new THREE.Vector3(t * 0.97, tall, 0.14 + random() * 0.05));
+      m.setPosition(
+        left
+          .clone()
+          .addScaledVector(way, x)
+          .addScaledVector(out, -0.004 - random() * 0.03)
+          .addScaledVector(up, (t / 2) * Math.sin(a)),
+      );
+      this.put(m);
+      s = x + t / 2 + 0.0008;
+    });
+    return s;
+  }
+
   build(skin: THREE.Material) {
     const g = bookShape();
     g.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(this.cells), 1));

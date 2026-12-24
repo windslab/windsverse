@@ -600,6 +600,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   );
   bookHit.layers.set(1);
   bookHit.userData.piece = BOOK;
+  // A lamp that is hidden along with its room changes the number of lights, and every shader would
+  // have to be made anew in the middle of a walk. So lamps hang in a group that is never hidden.
+  const wired = (room: THREE.Group, ...parts: THREE.Object3D[]) => {
+    const g = new THREE.Group();
+    g.position.copy(room.position);
+    g.quaternion.copy(room.quaternion);
+    g.add(...parts);
+    scene.add(g);
+  };
   const beamer = new THREE.SpotLight(0xfff1dc, 0, 9, 0.5, 0.7, 1.4);
   // The glazed snacks and the china catch more of the room than the plaster does.
   const softBoxes = new THREE.PMREMGenerator(renderer),
@@ -637,7 +646,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     };
   aimCan();
   mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 0.5, 3.88, -TABLE + LAMP);
-  menu.g.add(beamer, beamer.target);
+  wired(menu.g, beamer, beamer.target);
 
   // The library: the bookcase that is its door, and the tower behind it.
   const hallway = rooms[LIBRARY].g,
@@ -649,7 +658,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   tower.brass.envMapIntensity = 0.7;
   const candle = new THREE.PointLight(0xffc48c, 0, 13, 1.35);
   candle.position.copy(tower.flame);
-  hallway.add(candle);
+  // The bulbs over the bench, all in one.
+  const bulbs = new THREE.PointLight(0xffc88c, 0, 6, 1.2);
+  bulbs.position.copy(tower.nook);
+  wired(hallway, candle, bulbs);
   // While the door is all but shut, a warm glow stands in for the room behind it.
   const ember = mesh(
     hallway,
@@ -910,7 +922,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     } else if (inside === LIBRARY) {
       // With one's back to the door; one looks around by dragging.
       const turn = around - (portrait ? 0 : 0.03),
-        rise = tilt + (portrait ? -0.04 : 0);
+        rise = tilt + (portrait ? -0.12 : -0.1);
       want.at.set(NOOK.x, NOOK.y, NOOK.z);
       want.look
         .set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), -Math.cos(turn) * Math.cos(rise))
@@ -1366,6 +1378,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     tower.group.visible = within || since < 0.2;
     ember.visible = !tower.group.visible;
     candle.intensity = within ? 10 : 0;
+    bulbs.intensity = within ? 13 : 0;
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
     if (within && !still) tower.move(time);
@@ -1518,12 +1531,31 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   size();
   observer.observe(canvas);
-  frame = requestAnimationFrame((now) => {
-    last = now;
-    draw(now);
-  });
+  // Every shader is made ready before the first picture, side by side and without holding up the
+  // page: once for the room itself and once for its reflection in the floor.
+  let gone = false;
+  const reflected = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
+    ready = (async () => {
+      await renderer.compileAsync(scene, camera);
+      if (gone) return;
+      renderer.setRenderTarget(reflected);
+      const second = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await second;
+    })()
+      .catch(() => {})
+      .then(() => {
+        reflected.dispose();
+        if (gone) return;
+        frame = requestAnimationFrame((now) => {
+          last = now;
+          draw(now);
+        });
+      });
 
   return {
+    /** Settled once the first picture can be drawn. */
+    ready,
     /** Opens the door. `at once`: the guest was already inside earlier. */
     open(at: number, atOnce = false) {
       going = null;
@@ -1596,6 +1628,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       paused = on;
     },
     dispose() {
+      gone = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener('pointerdown', down_);
@@ -1604,19 +1637,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       canvas.removeEventListener('pointercancel', cancel);
       canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel);
-      scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        for (const one of [m.material].flat()) {
-          (one as THREE.MeshStandardMaterial | undefined)?.map?.dispose();
-          (one as THREE.MeshStandardMaterial | undefined)?.normalMap?.dispose();
-          one?.dispose();
-        }
+      // Not while the shaders are still being made: that would pull them away from under it.
+      void ready.then(() => {
+        scene.traverse((o) => {
+          const m = o as THREE.Mesh;
+          m.geometry?.dispose();
+          for (const one of [m.material].flat()) {
+            (one as THREE.MeshStandardMaterial | undefined)?.map?.dispose();
+            (one as THREE.MeshStandardMaterial | undefined)?.normalMap?.dispose();
+            one?.dispose();
+          }
+        });
+        mirror.dispose();
+        environment.dispose();
+        sheen.dispose();
+        renderer.dispose();
       });
-      mirror.dispose();
-      environment.dispose();
-      sheen.dispose();
-      renderer.dispose();
     },
   };
 }

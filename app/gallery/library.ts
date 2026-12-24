@@ -1,17 +1,20 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Books, Joinery, dice } from './bookcase';
-import { noise } from './building';
-import { armchair, floorLamp, roundCarpet } from './reading-chair';
+import { Curios, tinted } from './curios';
+import { armchair, floorLamp, pillow, roundCarpet, weave, wool } from './reading-chair';
 import { MOTIFS, stainedGlass, starrySky } from './stained-glass';
+import { clayCoat, clayMaps, clayTone } from './yard';
 
-// The library: a round tower of thick stone behind the secret door. A staircase climbs along its
-// wall to a gallery, with shelves under it, over it and all the way up; books hang from the
-// ceiling on ropes, under a round window full of stars. The doorway is at z = 0 and the tower lies at -z.
+// The library: a round brick tower behind the secret door. A staircase climbs along its wall to a
+// gallery, with shelves all the way up and a long bench to read on below. The armchair, the books
+// that hang over it and the round window they hang from share the middle of the tower. The doorway
+// is at z = 0 and the tower lies at -z.
 
 const R = 4.4,
   /** The middle of the tower, and the flat wall it is entered through. */
-  Z = -2.6,
+  Z = -3.6,
   FRONT = -0.36,
   H = 7.2,
   STEPS = 18,
@@ -21,13 +24,20 @@ const R = 4.4,
   FIRST = rad(8),
   TURN = rad(120) / STEPS,
   LANDING = FIRST + STEPS * TURN,
-  END = rad(207),
+  END = rad(218),
   INNER = 3.2,
   SHELF = R - 0.32,
   ROW = 0.33,
+  /** How high one sits on the bench under the gallery. */
+  BENCH = 0.48,
   /** The round window in the middle of the ceiling. */
-  EYE = 1.2;
-export const SEAT = new THREE.Vector3(0.05, 0, -4.2);
+  EYE = 2.3,
+  /** Its iron rings; the books hang from the inner ones. */
+  RINGS = [0.5, 1.05, 1.68],
+  /** One course of bricks, joint and all. */
+  COURSE = 0.109,
+  BOOKS = 1000;
+export const SEAT = new THREE.Vector3(0, 0, Z);
 
 function rad(degrees: number) {
   return (degrees * Math.PI) / 180;
@@ -46,9 +56,9 @@ const WINDOWS = [
   { a: rad(30), y: 2.46 },
   { a: rad(64), y: 3.3 },
   { a: rad(98), y: 4.16 },
-].map((w) => ({ ...w, w: 0.84, h: 1.65 }));
+].map((w) => ({ a: w.a, y: Math.round((w.y - 0.2) / COURSE) * COURSE + 0.2, w: 0.84, h: 1.65 }));
 
-/** One rough block of stone, one unit wide and high, with its edges knocked off. */
+/** One brick, one unit wide and high, with its edges knocked off. */
 function block() {
   const bevel = 0.1,
     random = dice(3),
@@ -68,7 +78,7 @@ function block() {
   const quad = (p: number[][]) => {
     for (const i of [0, 1, 2, 0, 2, 3]) {
       pos.push(...p[i]);
-      uv.push(p[i][0] * 0.55, p[i][1] * 0.3 + p[i][2] * 0.05);
+      uv.push(p[i][0] * 0.48, p[i][1] * 0.15 + p[i][2] * 0.05);
     }
   };
   quad(inner);
@@ -84,50 +94,6 @@ function block() {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   return g;
-}
-
-/** Hewn stone: pits, chisel marks and stains. */
-function stoneMaps(size: number) {
-  const canvas = () => {
-      const c = document.createElement('canvas');
-      c.width = c.height = size;
-      return [c, c.getContext('2d')!] as const;
-    },
-    [tone, t] = canvas(),
-    [bump, b] = canvas(),
-    color = t.createImageData(size, size),
-    normal = b.createImageData(size, size),
-    height = new Float32Array(size * size);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const u = x / size,
-        v = y / size,
-        broad = noise(u * 4, v * 4, 4, 21),
-        lump = noise(u * 13, v * 13, 13, 22),
-        grain = noise(u * 70, v * 70, 70, 23),
-        pit = noise(u * 34, v * 34, 34, 24),
-        k = y * size + x;
-      height[k] = broad * 1.6 + lump * 1.5 + grain * 0.35 - (pit < 0.2 ? (0.2 - pit) * 5 : 0);
-      const s = 150 + broad * 50 + lump * 34 + grain * 22 - (pit < 0.2 ? 38 : 0);
-      color.data.set([s, s * 0.965, s * 0.91, 255], k * 4);
-    }
-  const n = new THREE.Vector3(),
-    h = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      n.set(h(x - 1, y) - h(x + 1, y), h(x, y + 1) - h(x, y - 1), 0.7).normalize();
-      normal.data.set([n.x * 127 + 128, n.y * 127 + 128, n.z * 127 + 128, 255], (y * size + x) * 4);
-    }
-  t.putImageData(color, 0, 0);
-  b.putImageData(normal, 0, 0);
-  const map = new THREE.CanvasTexture(tone),
-    normalMap = new THREE.CanvasTexture(bump);
-  map.colorSpace = THREE.SRGBColorSpace;
-  for (const one of [map, normalMap]) {
-    one.wrapS = one.wrapT = THREE.RepeatWrapping;
-    one.anisotropy = 4;
-  }
-  return { map, normalMap };
 }
 
 /** A pointed arch, `grow` larger all round. */
@@ -151,60 +117,51 @@ const NORMALS = OUTLINE.map((p, i) => {
     o = OUTLINE[Math.max(0, i - 1)];
   return new THREE.Vector2(q.y - o.y, o.x - q.x).normalize();
 });
-/** Half the width a window takes with its bricks, `y` above its sill. */
-function halfAt(y: number) {
+/** Half the width of the glass between two heights above the sill. */
+function glassAt(low: number, high: number) {
   let half = 0;
-  OUTLINE.forEach((p, i) => {
-    const x = p.x + NORMALS[i].x * RIM;
-    if (Math.abs(p.y + NORMALS[i].y * RIM - y) < 0.05) half = Math.max(half, x);
-  });
-  return half || (y < 0 ? WINDOWS[0].w / 2 + RIM : 0);
+  for (const p of OUTLINE) if (p.y > low - 0.01 && p.y < high + 0.01) half = Math.max(half, p.x);
+  return half;
 }
 
 function masonry(coarse: boolean) {
   const group = new THREE.Group(),
     random = dice(1907),
-    put: { m: THREE.Matrix4; tone: number; warm: number }[] = [],
+    put: THREE.Matrix4[] = [],
     out = new THREE.Vector3(),
     way = new THREE.Vector3(),
-    up = new THREE.Vector3(0, 1, 0);
+    up = new THREE.Vector3(0, 1, 0),
+    // A phone gets bricks twice as high.
+    row = COURSE * (coarse ? 2 : 1),
+    long = coarse ? 0.46 : 0.317;
   const lay = (x: number, y: number, z: number, w: number, h: number) => {
-    const m = new THREE.Matrix4().makeBasis(way, up, out),
-      flip = random() > 0.5;
-    if (flip) m.multiply(new THREE.Matrix4().makeRotationZ(Math.PI));
-    m.scale(new THREE.Vector3(w - 0.016, h - 0.016, 0.06 + random() ** 1.5 * 0.13));
-    m.setPosition(x, y, z);
-    put.push({ m, tone: 0.62 + random() * 0.5, warm: random() });
-  };
-  /** Behind shelves nobody sees the wall. */
-  const hidden = (a: number, y: number, h: number) => {
-    const floor = tread(a),
-      over = a > FIRST + 0.05 && a < END - 0.05;
-    return (
-      over &&
-      y - h / 2 > (a >= LANDING ? 0 : floor) &&
-      y + h / 2 < floor + ROW * (a >= LANDING ? 5 : 4) - 0.05
+    const m = new THREE.Matrix4().makeBasis(way, up, out);
+    m.multiply(
+      new THREE.Matrix4().makeRotationZ((random() - 0.5) * 0.02 + (random() > 0.5 ? Math.PI : 0)),
     );
+    m.scale(new THREE.Vector3(w - 0.015, h - 0.016, 0.062 + random() ** 2 * 0.045));
+    m.setPosition(x, y, z);
+    put.push(m);
   };
+  /** Behind shelves and stairs nobody sees the wall. */
+  const hidden = (a: number, y: number) =>
+    a > FIRST + 0.05 &&
+    a < END - 0.05 &&
+    y + row / 2 < tread(a) + ROW * (a >= LANDING ? 5 : 4) - 0.05;
   const from = -Math.asin((FRONT - Z) / R),
-    to = Math.PI - from;
-  let y = 0;
-  while (y < H) {
-    let h = 0.27 + random() * 0.17;
-    // Every sill rests on a full course.
-    for (const one of WINDOWS) {
-      const left = one.y - RIM - y;
-      if (left > 0.01 && left < h + 0.2) h = left > 0.46 ? left / 2 : left;
-    }
-    const middle = y + h / 2;
-    for (let a = from - random() * 0.08; a < to; ) {
-      let w = 0.4 + random() * 0.52,
+    to = Math.PI - from,
+    chord = Math.sqrt(R * R - (FRONT - Z) ** 2);
+  for (let k = 0; k * row < H; k++) {
+    const y = k * row,
+      middle = y + row / 2;
+    for (let a = from - ((k % 2) * 0.5 + random() * 0.1) * (long / R); a < to; ) {
+      let w = long * (0.96 + random() * 0.08),
         c = a + w / R / 2;
       a += w / R;
-      // Beside a window the stones are cut to fit.
+      // Cut at a window, but only under the bricks that frame it, so that nothing stays open.
       for (const one of WINDOWS) {
-        if (middle < one.y - RIM || middle > one.y + one.h + RIM) continue;
-        const half = halfAt(middle - one.y) + 0.01,
+        if (y + row <= one.y || y >= one.y + one.h) continue;
+        const half = glassAt(y - one.y, y + row - one.y) + 0.05,
           off = (c - one.a) * R,
           left = off - w / 2,
           right = off + w / 2;
@@ -213,22 +170,19 @@ function masonry(coarse: boolean) {
         w = m - l;
         c = one.a + (l + m) / 2 / R;
       }
-      if (w < 0.07 || hidden(c, middle, h)) continue;
+      if (w < 0.03 || hidden(c, middle)) continue;
       out.set(-Math.cos(c), 0, Math.sin(c));
       way.crossVectors(up, out);
-      lay(...at(c, R + 0.02, middle), w, h);
+      lay(...at(c, R + 0.02, middle), w, row);
     }
     // The flat wall with the doorway.
     out.set(0, 0, -1);
     way.crossVectors(up, out);
-    for (let x = -R; x < R; ) {
-      const w = 0.4 + random() * 0.52,
-        c = x + w / 2;
-      x += w;
-      if (Math.abs(c) < 1.36 + w / 2 && y < 2.86) continue;
-      if (Math.abs(c) < 3.9) lay(c, middle, FRONT + 0.02, w, h);
+    for (let x = -chord - (k % 2) * 0.5 * long; x < chord; x += long) {
+      const c = x + long / 2;
+      if (Math.abs(c) < 1.3 + long / 2 && y < 2.8) continue;
+      lay(c, middle, FRONT + 0.02, long, row);
     }
-    y += h;
   }
   // Bricks stand around every window, each square to the edge it lies on.
   for (const one of WINDOWS) {
@@ -242,7 +196,7 @@ function masonry(coarse: boolean) {
           .multiply(new THREE.Matrix4().makeTranslation(x, y, 0))
           .multiply(new THREE.Matrix4().makeRotationZ(turn));
         m.scale(new THREE.Vector3(long - 0.01, thick - 0.012, 0.17 + random() * 0.035));
-        put.push({ m, tone: 0.78 + random() * 0.42, warm: 1.8 + random() });
+        put.push(m);
       };
     const sill = one.w / 2 + RIM,
       count = 9;
@@ -271,42 +225,23 @@ function masonry(coarse: boolean) {
     }
     brick(0, one.h + RIM * 0.62, Math.PI / 2, RIM * 1.25, 0.13);
   }
-  const material = new THREE.MeshStandardMaterial({
-    ...stoneMaps(coarse ? 256 : 512),
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    roughness: 0.96,
-    dithering: true,
-  });
-  // No two stones show the same piece of the picture.
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <uv_vertex>',
-      `#include <uv_vertex>
-      vec2 own = fract(instanceMatrix[3].xy * vec2(3.17, 5.71) + instanceMatrix[3].z);
-      vMapUv += own; vNormalMapUv += own;`,
-    );
-  };
-  const wall = new THREE.InstancedMesh(block(), material, put.length),
-    color = new THREE.Color();
-  put.forEach(({ m, tone, warm }, i) => {
+  const wall = new THREE.InstancedMesh(block(), clayCoat(clayMaps(coarse ? 256 : 512)), put.length);
+  put.forEach((m, i) => {
     wall.setMatrixAt(i, m);
-    wall.setColorAt(
-      i,
-      color.setRGB(tone * (0.74 + warm * 0.1), tone * 0.71, tone * (0.67 - warm * 0.06)),
-    );
+    wall.setColorAt(i, clayTone(i * 3.3 + 1));
   });
   wall.receiveShadow = true;
   wall.computeBoundingSphere();
   const mortar = new THREE.MeshStandardMaterial({
-    color: 0x54483b,
+    color: 0xb9a68c,
     roughness: 1,
     side: THREE.DoubleSide,
   });
   const g = new THREE.CylinderGeometry(
-    R + 0.03,
-    R + 0.03,
+    R - 0.012,
+    R - 0.012,
     H,
-    72,
+    96,
     1,
     true,
     Math.PI / 2 + from,
@@ -324,7 +259,7 @@ function masonry(coarse: boolean) {
       .lineTo(R, H)
       .lineTo(-R, H),
     entry = new THREE.Mesh(new THREE.ShapeGeometry(flat), mortar);
-  entry.position.z = FRONT + 0.03;
+  entry.position.z = FRONT - 0.012;
   group.add(wall, back, entry);
 
   // Tall windows, one higher than the other, as the stairs climb past them; no two alike.
@@ -335,11 +270,34 @@ function masonry(coarse: boolean) {
     for (let k = 0; k < p.count; k++) uv.setXY(k, p.getX(k) / one.w + 0.5, p.getY(k) / one.h);
     const w = new THREE.Mesh(
       pane,
-      new THREE.MeshBasicMaterial({ map: stainedGlass(MOTIFS[i], coarse ? 256 : 420, 40 + i) }),
+      new THREE.MeshBasicMaterial({
+        map: stainedGlass(MOTIFS[i], coarse ? 256 : 420, 40 + i, 900 + i * 350),
+      }),
     );
-    w.position.set(...at(one.a, R - 0.02, one.y));
+    w.position.set(...at(one.a, R - 0.06, one.y));
     w.rotation.y = one.a - Math.PI / 2;
     group.add(w);
+    // The bed of mortar the bricks around it lie in.
+    const side = OUTLINE.map((p, k) => p.clone().addScaledVector(NORMALS[k], RIM - 0.014)).filter(
+        (p, k) => p.x > 0.02 && OUTLINE[k].y > 0.001,
+      ),
+      edge = one.w / 2 + RIM - 0.014,
+      ring = new THREE.Shape([
+        new THREE.Vector2(-edge, -RIM + 0.014),
+        new THREE.Vector2(edge, -RIM + 0.014),
+        ...side,
+        new THREE.Vector2(0, one.h + RIM * 1.1),
+        ...side.map((p) => new THREE.Vector2(-p.x, p.y)).reverse(),
+      ]);
+    ring.holes.push(new THREE.Path(lancet(one.w, one.h, 0.012).getSpacedPoints(80)));
+    const bed = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(ring, { depth: 0.15, bevelEnabled: false }),
+      mortar,
+    );
+    bed.position.set(...at(one.a, R + 0.02, one.y));
+    bed.rotation.y = one.a - Math.PI / 2;
+    bed.receiveShadow = true;
+    group.add(bed);
   });
   return group;
 }
@@ -412,7 +370,7 @@ function skylight(coarse: boolean) {
       group.add(one);
     };
   const sky = new THREE.Mesh(
-    new THREE.CircleGeometry(7, 48),
+    new THREE.CircleGeometry(9, 48),
     new THREE.MeshBasicMaterial({ map: starrySky(coarse ? 1024 : 2048), fog: false }),
   );
   sky.rotation.x = Math.PI / 2;
@@ -442,17 +400,83 @@ function skylight(coarse: boolean) {
   board.rotation.x = Math.PI / 2;
   board.position.y = -0.012;
   group.add(sky, kerb, glass, board);
-  ring(EYE + 0.04, 0.075, -0.01);
-  ring(EYE * 0.42, 0.014, 0.18);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8,
-      bar = new THREE.Mesh(new THREE.BoxGeometry(EYE * 0.58, 0.03, 0.022), iron);
-    bar.position.set(Math.cos(a) * EYE * 0.71, 0.18, Math.sin(a) * EYE * 0.71);
+  ring(EYE + 0.04, 0.08, -0.01);
+  for (const r of RINGS) ring(r, 0.016, 0.18);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 28), iron);
+  hub.position.y = 0.18;
+  group.add(hub);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12,
+      long = EYE - (i % 3 ? RINGS[0] : 0),
+      mid = EYE - long / 2,
+      bar = new THREE.Mesh(new THREE.BoxGeometry(long, 0.034, 0.024), iron);
+    bar.position.set(Math.cos(a) * mid, 0.18, Math.sin(a) * mid);
     bar.rotation.y = -a;
     group.add(bar);
   }
   group.position.set(0, H, Z);
   return group;
+}
+
+type Shelf = {
+  /** Its left end, the way along it and the way towards the reader. */
+  left: THREE.Vector3;
+  way: THREE.Vector3;
+  out: THREE.Vector3;
+  long: number;
+  high: number;
+};
+
+/** Spreads the books over the shelves, some here and some there, and puts other things between. */
+function furnish(shelves: Shelf[], books: Books, curios: Curios, random: () => number) {
+  const most = shelves.map((s) => Math.floor((s.long - 0.03) / 0.046)),
+    share = shelves.map((s) => s.long * (random() < 0.1 ? 0 : 0.25 + random())),
+    all = share.reduce((a, b) => a + b, 0),
+    count = share.map((s, i) => Math.min(most[i], Math.floor((s / all) * BOOKS)));
+  for (let left = BOOKS - count.reduce((a, b) => a + b, 0); left > 0; ) {
+    const i = Math.floor(random() * shelves.length);
+    if (count[i] >= most[i]) continue;
+    count[i]++;
+    left--;
+  }
+  shelves.forEach(({ left, way, out, long, high }, i) => {
+    const things: { kind: number; wide: number }[] = [];
+    let free = long - 0.02 - count[i] * 0.043;
+    for (let k = 0; k < 3; k++) {
+      const one = free > 0.09 && random() < 0.88 ? curios.pick(free - 0.01) : null;
+      if (!one) break;
+      things.push(one);
+      free -= one.wide + 0.02;
+    }
+    // Books in one or two groups, things before, between and after them.
+    const groups =
+        count[i] > 5 && things.length && random() < 0.55
+          ? [Math.ceil(count[i] * (0.35 + random() * 0.3))]
+          : [count[i]],
+      rest = count[i] - groups[0];
+    if (rest) groups.push(rest);
+    const line: (number | { kind: number; wide: number })[] = groups.filter((n) => n);
+    things.forEach((one, k) =>
+      line.splice(groups.length > 1 && !k ? 1 : random() < 0.5 ? 0 : line.length, 0, one),
+    );
+    const gap = Math.max(0, free) / Math.max(1, line.length);
+    let s = 0.01;
+    line.forEach((one, k) => {
+      if (typeof one === 'number') {
+        const lean = gap > 0.075 && random() < 0.8,
+          end = books.some(left, way, out, s, one, one * 0.043, high, lean);
+        s = Math.max(s + one * 0.043 + gap, end + 0.004);
+      } else {
+        s += k ? gap * 0.5 : 0;
+        const at = left
+          .clone()
+          .addScaledVector(way, Math.min(s + one.wide / 2, long - one.wide / 2))
+          .addScaledVector(out, -0.1);
+        curios.stand(one.kind, at, Math.atan2(out.x, out.z));
+        s += one.wide + 0.02 + (k ? gap * 0.5 : gap);
+      }
+    });
+  });
 }
 
 /** Shelves, stairs, gallery, floor and ceiling. */
@@ -465,7 +489,9 @@ function joinery(
   const group = new THREE.Group(),
     random = dice(2024),
     boards = new Joinery(random),
-    books = new Books(random, coarse);
+    books = new Books(random, coarse),
+    curios = new Curios(random),
+    shelves: Shelf[] = [];
   /** A piece of a ring, from the angle `a` down to `b`. */
   const wedge = (
     from: number,
@@ -521,7 +547,7 @@ function joinery(
       const left = new THREE.Vector3(-out.x * front, y + j * row + 0.03, Z - out.z * front)
         .addScaledVector(way, -long / 2)
         .addScaledVector(out, -0.03);
-      books.row(left, way, out, long, row - 0.045);
+      shelves.push({ left, way: way.clone(), out: out.clone(), long, high: row - 0.045 });
     }
     return top;
   };
@@ -537,12 +563,26 @@ function joinery(
     bay(b, a, SHELF, y, 4, ROW, true);
   }
   group.add(underStairs(plaster));
-  const parts = 6,
+  const parts = 7,
     wide = (END - LANDING) / parts;
   for (let k = 0; k < parts; k++) {
     const a = END - k * wide,
       b = a - wide;
-    bay(a, b, SHELF, 0.05, 8, 0.345, k === parts - 1);
+    bay(a, b, SHELF, BENCH + 0.04, 6, 0.37, k === parts - 1);
+    wedge(
+      a,
+      b,
+      SHELF - 0.03,
+      R,
+      BENCH + 0.04 + 6 * 0.37 + 0.03,
+      UP - 0.12 - (BENCH + 0.07 + 6 * 0.37),
+      0.9,
+    );
+    // The long bench under the gallery, as deep as the stairs are wide.
+    wedge(a, b, INNER + 0.14, SHELF, 0.05, BENCH - 0.18, 0.9);
+    wedge(a, b, INNER + 0.12, SHELF, BENCH - 0.13, 0.035, 1.05);
+    wedge(a, b, INNER + 0.18, SHELF + 0.29, 0, 0.05, 0.45);
+    wedge(a, b, SHELF, SHELF + 0.29, 0.05, BENCH - 0.01, 0.6);
     bay(a, b, SHELF, UP, 5, ROW, k === parts - 1);
   }
   for (let i = 0; i < 12; i++) {
@@ -554,7 +594,7 @@ function joinery(
     if (i % 2) wedge(a, a - 0.03, INNER + 0.05, R, UP - 0.22, 0.14, 0.7);
   }
   // Posts that carry the gallery.
-  for (const a of [LANDING + 0.72, END - 0.06])
+  for (const a of [LANDING + 0.78, END - 0.03])
     wedge(a + 0.02, a - 0.02, INNER, INNER + 0.13, 0, UP - 0.22, 0.95);
 
   // Floor and ceiling: boards from wall to wall.
@@ -579,20 +619,32 @@ function joinery(
     ])
       boards.box(x + plank / 2, -0.03, (f + t) / 2, plank - 0.006, 0.045, f - t - 0.005, 0.62);
   }
-  // Beams run past the round window, and two short ones frame it.
-  for (const z of [Z + 1.5, Z - 1.5, Z - 2.9]) {
-    const half = Math.sqrt(R * R - (z - Z) ** 2);
-    boards.box(0, H - 0.24, z, half * 2, 0.24, 0.2, 0.7);
+  // Beams from the round window to the wall.
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12,
+      end = Math.min(R, Math.sin(a) < 0 ? (FRONT - Z) / -Math.sin(a) : R),
+      side = (r: number, by: number, y: number): [number, number, number] => [
+        Math.cos(a) * r - Math.sin(a) * by,
+        y,
+        Z - Math.sin(a) * r - Math.cos(a) * by,
+      ],
+      ends = (y: number) => [
+        side(EYE + 0.1, -0.09, y),
+        side(end, -0.09, y),
+        side(end, 0.09, y),
+        side(EYE + 0.1, 0.09, y),
+      ];
+    boards.solid([...ends(H - 0.2), ...ends(H)], 0.7);
   }
-  for (const x of [-1.5, 1.5]) boards.box(x, H - 0.24, Z, 0.2, 0.24, 2.8, 0.7);
+  furnish(shelves, books, curios, random);
   const frame = new THREE.Mesh(boards.build(), wood),
     shelf = books.build(skin);
   frame.castShadow = frame.receiveShadow = true;
   shelf.receiveShadow = true;
-  group.add(frame, shelf);
+  group.add(frame, shelf, curios.build());
 
-  // The railing: thin iron bars and a rail one can hold on to.
-  const iron = new THREE.MeshStandardMaterial({ color: 0x17150f, roughness: 0.55, metalness: 0.6 }),
+  // The railing: white bars and a rail one can hold on to.
+  const white = new THREE.MeshStandardMaterial({ color: 0xece7dc, roughness: 0.5 }),
     bars: [number, number][] = [];
   for (let k = 0; k < STEPS; k++)
     for (const f of [0.25, 0.75]) bars.push([FIRST + (k + f) * TURN, (k + 1) * RISE]);
@@ -600,7 +652,7 @@ function joinery(
   const slope = (a: number) => Math.min(UP, Math.max(0, ((a - FIRST) / TURN + 0.5) * RISE)) + 0.92;
   const bar = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.02, 0.02, 1, 10),
-      iron,
+      white,
       bars.length,
     ),
     m = new THREE.Matrix4();
@@ -632,16 +684,165 @@ function joinery(
   return group;
 }
 
-const tinted = (g: THREE.BufferGeometry, color: number, shade = 1) => {
-  const one = g.index ? g.toNonIndexed() : g,
-    c = new THREE.Color(color).multiplyScalar(shade),
-    n = one.attributes.position.count,
-    data = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.toArray(data, i * 3);
-  one.setAttribute('color', new THREE.BufferAttribute(data, 3));
-  one.deleteAttribute('uv');
-  return one;
-};
+/** Cushions on the bench, and bulbs on cords under the gallery. */
+function nook(glow: THREE.Texture) {
+  const group = new THREE.Group(),
+    parts = 7,
+    wide = (END - LANDING) / parts,
+    deep = SHELF - INNER - 0.17,
+    middle = INNER + 0.13 + deep / 2,
+    seats: THREE.BufferGeometry[] = [],
+    random = dice(31);
+  for (let k = 0; k < parts; k++) {
+    const g = new RoundedBoxGeometry(1, 0.13, deep, 5, 0.04),
+      p = g.attributes.position;
+    // Bent to the curve of the wall, and a little fuller in the middle.
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        z = p.getZ(i),
+        a = LANDING + (k + 0.5 - x * 0.985) * wide,
+        [px, , pz] = at(a, middle - z, 0);
+      p.setXYZ(i, px, p.getY(i) + BENCH - 0.032, pz);
+    }
+    g.computeVertexNormals();
+    seats.push(weave(g));
+  }
+  const bench = new THREE.Mesh(mergeGeometries(seats), wool(0x5f7d63));
+  bench.receiveShadow = true;
+  group.add(bench);
+  // Something soft to lean on.
+  const soft = pillow();
+  for (const [t, color] of [
+    [0.4, 0xe8e0d0],
+    [0.93, 0xb5714b],
+    [2.5, 0xe8e0d0],
+    [3.6, 0x7e8794],
+    [4.1, 0xe8e0d0],
+    [5.7, 0xb5714b],
+    [6.35, 0xe8e0d0],
+  ]) {
+    const a = LANDING + t * wide,
+      one = new THREE.Mesh(soft, wool(color));
+    one.position.set(...at(a, SHELF - 0.13, BENCH + 0.21));
+    one.rotation.set(-0.26, a - Math.PI / 2, (random() - 0.5) * 0.3, 'YXZ');
+    group.add(one);
+  }
+  const metal: THREE.BufferGeometry[] = [],
+    glass: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 6; k++) {
+    const y = 2.02 + [0.1, 0, 0.16, 0.04, 0.13, 0.02][k],
+      [x, , z] = at(LANDING + (k + 0.6) * ((END - LANDING) / 6.2), INNER + 0.42, 0),
+      put = (g: THREE.BufferGeometry, up: number) => g.translate(x, y + up, z);
+    metal.push(
+      tinted(
+        put(new THREE.CylinderGeometry(0.004, 0.004, UP - 0.1 - y, 6), (UP - 0.1 - y) / 2),
+        0x1a1512,
+      ),
+      tinted(put(new THREE.CylinderGeometry(0.016, 0.019, 0.055, 16), 0.075), 0x9a7638),
+      tinted(put(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 20), UP - 0.1 - y), 0x9a7638),
+    );
+    glass.push(
+      put(
+        new THREE.LatheGeometry(
+          [
+            [0, -0.052],
+            [0.02, -0.049],
+            [0.036, -0.032],
+            [0.041, -0.008],
+            [0.034, 0.018],
+            [0.02, 0.04],
+            [0.016, 0.052],
+          ].map(([a, b]) => new THREE.Vector2(a, b)),
+          20,
+        ),
+        0,
+      ),
+    );
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glow,
+        color: 0xffb060,
+        opacity: 0.75,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    halo.scale.setScalar(0.95);
+    halo.position.set(x, y, z);
+    group.add(halo);
+  }
+  group.add(
+    new THREE.Mesh(
+      mergeGeometries(metal),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }),
+    ),
+    new THREE.Mesh(
+      mergeGeometries(glass),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.1, 0.85) }),
+    ),
+  );
+  return group;
+}
+
+/** Winds's own words, on the plaster under the stairs. */
+function inscription(coarse: boolean) {
+  const sheet = document.createElement('canvas'),
+    wide = 2.7,
+    high = wide * 0.3125,
+    turn = wide / INNER,
+    middle = rad(97);
+  sheet.width = coarse ? 1024 : 2048;
+  sheet.height = sheet.width * 0.3125;
+  const map = new THREE.CanvasTexture(sheet);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const g = new THREE.CylinderGeometry(
+      INNER - 0.006,
+      INNER - 0.006,
+      high,
+      40,
+      1,
+      true,
+      middle - turn / 2 + Math.PI / 2,
+      turn,
+    ),
+    uv = g.attributes.uv;
+  // Read from inside the round.
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const m = new THREE.Mesh(
+    g,
+    new THREE.MeshStandardMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.8,
+      side: THREE.BackSide,
+    }),
+  );
+  m.position.set(0, 1.2, Z);
+  void new FontFace('Crimson Upright', 'url(/gallery/fonts/CrimsonPro-Regular.ttf?v=1)')
+    .load()
+    .then(
+      (face) => {
+        document.fonts.add(face);
+        const x = sheet.getContext('2d')!,
+          w = sheet.width,
+          lines = ['Every book you leave unread', 'is a world you will never visit.'];
+        x.textAlign = 'center';
+        x.fillStyle = '#2a2621';
+        x.font = `400 100px 'Crimson Upright', Georgia, serif`;
+        const size = (w * 97) / Math.max(...lines.map((line) => x.measureText(line).width));
+        x.font = `400 ${size}px 'Crimson Upright', Georgia, serif`;
+        lines.forEach((line, i) => x.fillText(line, w / 2, size * (0.95 + i * 1.12)));
+        x.font = `400 ${size * 0.6}px 'Crimson Upright', Georgia, serif`;
+        x.fillText('— Winds', w / 2, size * 3.05);
+        map.needsUpdate = true;
+      },
+      () => {},
+    );
+  return m;
+}
 
 /** A strip through the points of a profile, `long` wide along x. */
 function strip(profile: [number, number][], long: number) {
@@ -659,8 +860,9 @@ function strip(profile: [number, number][], long: number) {
 }
 
 type Hung = {
-  x: number;
-  z: number;
+  /** 0: from the hub of the round window; 1 and 2: from its inner rings, at the angle `a`. */
+  ring: number;
+  a: number;
   y: number;
   turn: number;
   open: number;
@@ -668,19 +870,19 @@ type Hung = {
   color: number;
 };
 const HUNG: Hung[] = [
-  { x: 0.05, z: 0.1, y: 2.25, turn: 0.35, open: 0.5, size: 1.1, color: 0x7a2b22 },
-  { x: -0.62, z: -0.15, y: 2.62, turn: -0.5, open: 0.38, size: 1, color: 0x2f5040 },
-  { x: 0.58, z: 0.15, y: 2.78, turn: 1, open: 0.55, size: 0.95, color: 0x2b4058 },
-  { x: -0.2, z: -0.55, y: 3.05, turn: 0.1, open: 0.45, size: 1.05, color: 0x9a7438 },
-  { x: -0.95, z: 0.2, y: 3.3, turn: 0.8, open: 0.6, size: 0.95, color: 0x5b2a45 },
-  { x: 0.98, z: -0.35, y: 3.35, turn: -0.3, open: 0.4, size: 1.1, color: 0x6e4527 },
-  { x: 0.3, z: 0.12, y: 3.55, turn: -0.9, open: 0.5, size: 0.95, color: 0x33544f },
-  { x: -0.5, z: 0.05, y: 3.95, turn: 0.4, open: 0.42, size: 1.05, color: 0x7f3324 },
-  { x: 0.6, z: 0.1, y: 4.2, turn: 0.15, open: 0.55, size: 1, color: 0x27384a },
-  { x: -0.05, z: -0.3, y: 4.6, turn: -0.6, open: 0.48, size: 1, color: 0x8a6a35 },
+  { ring: 0, a: 0, y: 2.42, turn: 0.3, open: 0.5, size: 1.1, color: 0x7a2b22 },
+  { ring: 1, a: 200, y: 3.0, turn: -0.5, open: 0.38, size: 1, color: 0x2f5040 },
+  { ring: 1, a: 320, y: 2.78, turn: 1, open: 0.55, size: 0.95, color: 0x2b4058 },
+  { ring: 1, a: 80, y: 3.5, turn: 0.1, open: 0.45, size: 1.05, color: 0x9a7438 },
+  { ring: 2, a: 175, y: 2.95, turn: 0.8, open: 0.6, size: 0.95, color: 0x5b2a45 },
+  { ring: 2, a: 10, y: 3.2, turn: -0.3, open: 0.4, size: 1.1, color: 0x6e4527 },
+  { ring: 2, a: 55, y: 2.7, turn: -0.9, open: 0.5, size: 0.95, color: 0x33544f },
+  { ring: 2, a: 125, y: 3.85, turn: 0.4, open: 0.42, size: 1.05, color: 0x7f3324 },
+  { ring: 2, a: 235, y: 3.95, turn: 0.15, open: 0.55, size: 1, color: 0x27384a },
+  { ring: 2, a: 300, y: 4.25, turn: -0.6, open: 0.48, size: 1, color: 0x8a6a35 },
 ];
 
-/** Books on ropes from the ceiling, half open. */
+/** Books on ropes from the round window, half open. */
 function hanging() {
   const group = new THREE.Group(),
     paper = new THREE.MeshStandardMaterial({
@@ -693,7 +895,7 @@ function hanging() {
     const g = new THREE.Group(),
       long = 0.32 * one.size,
       wide = 0.23 * one.size,
-      drop = H - 0.24 - one.y,
+      drop = H + 0.17 - one.y,
       parts: THREE.BufferGeometry[] = [];
     // Everything is measured from the spine; it hangs that far under the ceiling.
     for (const side of [-1, 1]) {
@@ -767,7 +969,7 @@ function hanging() {
     own.position.y = -drop;
     own.rotation.y = one.turn;
     g.add(own);
-    g.position.set(SEAT.x + one.x, H - 0.24, SEAT.z + one.z);
+    g.position.set(...at(rad(one.a), one.ring ? RINGS[one.ring - 1] : 0, H + 0.17));
     group.add(g);
     return { g, own, turn: one.turn };
   });
@@ -798,15 +1000,16 @@ export function library(
     chair = armchair(),
     rug = roundCarpet(1.32),
     lamp = floorLamp(glow);
-  chair.position.copy(SEAT);
-  chair.rotation.y = -0.3;
+  chair.position.copy(SEAT).setY(0.04);
+  chair.rotation.y = -0.14;
   rug.position.copy(SEAT).setY(0.022);
-  rug.position.z += 0.12;
-  lamp.group.position.set(SEAT.x + 0.95, 0.02, SEAT.z + 0.12);
+  lamp.group.position.set(SEAT.x + 0.95, 0.046, SEAT.z + 0.12);
   group.add(
     masonry(coarse),
     joinery(timber, skin, plaster, coarse),
     skylight(coarse),
+    nook(glow),
+    inscription(coarse),
     hung.group,
     chair,
     rug,
@@ -817,6 +1020,8 @@ export function library(
     brass: lamp.brass,
     /** Where the lamp burns. */
     flame: lamp.group.position.clone().setY(lamp.bulb),
+    /** The middle of the reading nook, where its bulbs shine. */
+    nook: new THREE.Vector3(...at((LANDING + END) / 2 - 0.1, INNER + 0.3, 1.95)),
     move: hung.move,
   };
 }

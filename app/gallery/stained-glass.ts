@@ -224,7 +224,7 @@ export const MOTIFS: Motif[] = [
 ];
 
 /** `motif` in lead and coloured glass; the picture stands upright on a pane of 100 to 196. */
-export function stainedGlass(motif: Motif, w: number, seed: number) {
+export function stainedGlass(motif: Motif, w: number, seed: number, later: number) {
   const h = Math.round((w * H) / W),
     flat = document.createElement('canvas');
   flat.width = w;
@@ -233,6 +233,24 @@ export function stainedGlass(motif: Motif, w: number, seed: number) {
     random = dice(seed);
   x.scale(w / W, h / H);
   motif.draw(x, (i) => motif.tones[i]);
+  const map = new THREE.CanvasTexture(flat);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  // The lead takes a while; it is set when the page has nothing else to do.
+  setTimeout(() => {
+    setInLead(motif, x, w, h, random);
+    map.needsUpdate = true;
+  }, later);
+  return map;
+}
+
+function setInLead(
+  motif: Motif,
+  x: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  random: () => number,
+) {
   const image = x.getImageData(0, 0, w, h),
     data = image.data,
     colors = motif.tones.map((hex) => {
@@ -273,7 +291,7 @@ export function stainedGlass(motif: Motif, w: number, seed: number) {
         for (let a = ci - 1; a <= ci + 1; a++) {
           const s = seeds[b * across + a];
           if (!s) continue;
-          const d = Math.hypot(s.x - i, s.y - j);
+          const d = Math.sqrt((s.x - i) ** 2 + (s.y - j) ** 2);
           if (d < one) {
             two = one;
             one = d;
@@ -300,10 +318,6 @@ export function stainedGlass(motif: Motif, w: number, seed: number) {
       data[k * 4 + 3] = 255;
     }
   x.putImageData(image, 0, 0);
-  const map = new THREE.CanvasTexture(flat);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return map;
 }
 
 /** The night above the tower: stars, the Milky Way and a young moon. */
