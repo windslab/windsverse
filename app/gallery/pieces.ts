@@ -1,0 +1,33 @@
+/** What stands on the table in the menu room, from left to right: drinks behind, snacks in front. */
+export const PIECES = [
+  {
+    id: 'aren',
+    name: 'Iced Coffee Aren',
+    line: 'Es kopi susu dengan manisnya gula aren.',
+    find: /^iced coffee aren$/i,
+  },
+  {
+    id: 'chocolate',
+    name: 'Winds Chocolate',
+    line: 'Cokelat khas Winds Space, disajikan dingin.',
+    find: /^winds chocolate$/i,
+  },
+  {
+    id: 'apple',
+    name: 'Green Apple Americano',
+    line: 'Americano dingin yang segar dengan rasa apel hijau.',
+    find: /^(green apple americano|americano green apple)$/i,
+  },
+  {
+    id: 'bakso',
+    name: 'Bakso Goreng',
+    line: 'Bakso yang digoreng sampai kecokelatan.',
+    find: /^bakso goreng$/i,
+  },
+  {
+    id: 'tahu',
+    name: 'Tahu Goreng',
+    line: 'Tahu yang digoreng sampai keemasan.',
+    find: /^tahu goreng$/i,
+  },
+] as const;

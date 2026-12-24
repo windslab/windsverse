@@ -5,9 +5,10 @@ import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
+import { menuTable } from './menu-table';
 import { ROOMS } from './rooms';
 
-// The gallery: a facade with a round door, a long hall, and an empty room behind every doorway.
+// The gallery: a facade with a round door, a long hall, and a room behind every doorway.
 // Rooms alternate left and right; the last one closes the hall. Stop -1 is the round door itself,
 // seen from inside: the way out.
 const HALF = 3.4,
@@ -31,7 +32,8 @@ const HALF = 3.4,
   BULB = { y: TOP + 1.02, z: 1.65, cord: 9 },
   EXIT = -1,
   EYE = 1.62,
-  DEPTH = 3.1;
+  DEPTH = 3.1,
+  MENU = ROOMS.findIndex((room) => room.id === 'menu');
 
 export type GalleryEvents = {
   onPick: (target: number | 'door') => void;
@@ -40,6 +42,8 @@ export type GalleryEvents = {
   /** The guest has walked in and stands in the hall. */
   onArrived: () => void;
   onStop: (stop: number) => void;
+  /** One of the things on the menu table was pressed. */
+  onPiece: (piece: number) => void;
 };
 export type GalleryApi = ReturnType<typeof createGallery>;
 
@@ -84,6 +88,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     return object;
   };
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 70);
+  // Small things stand on layer 1: the guest sees them, the mirror in the floor leaves them out.
+  camera.layers.enable(1);
 
   const coat = plasterMaps(coarse ? 256 : 512),
     plasterOf = (color: number) =>
@@ -453,6 +459,31 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       center: new THREE.Vector3(side * (HALF + DEPTH), 1.42, z - (side ? 0 : DEPTH)),
     };
   });
+  // The menu room: a table with its own lamp on the ceiling, a narrow beam with crisp shadows.
+  const table = menuTable(coarse),
+    menu = rooms[MENU];
+  table.group.position.z = -DEPTH;
+  menu.g.add(shine(table.group, 0.55));
+  const beamer = new THREE.SpotLight(0xfff1dc, 0, 9, 0.34, 0.7, 1.4);
+  beamer.castShadow = true;
+  beamer.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
+  beamer.shadow.camera.near = 1;
+  beamer.shadow.camera.far = 5;
+  beamer.shadow.bias = -0.0004;
+  beamer.shadow.normalBias = 0.004;
+  beamer.shadow.radius = 4;
+  beamer.shadow.autoUpdate = false;
+  beamer.position.set(-1.05, 3.72, -DEPTH + 1.45);
+  beamer.target.position.set(0, table.top, -DEPTH);
+  const black = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }),
+    can = mesh(menu.g, new THREE.CylinderGeometry(0.07, 0.07, 0.24, 24), black);
+  can.position.copy(beamer.position);
+  can.lookAt(menu.g.localToWorld(beamer.target.position.clone()));
+  can.rotateX(Math.PI / 2);
+  can.translateY(-0.13);
+  mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, -1.05, 3.88, -DEPTH + 1.45);
+  menu.g.add(beamer, beamer.target);
+
   const gateHit = mesh(
     front,
     new THREE.CircleGeometry(GATE.frame + 0.1, 32),
@@ -570,6 +601,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     since = 0,
     hovered: number | 'door' | null = null,
     paused = false,
+    // The menu room: what is looked at closely, how far one has walked around, how far it is turned.
+    piece: number | null = null,
+    touched: number | null = null,
+    around = 0,
+    aroundTo = 0,
+    turned = 0,
+    turnedTo = 0,
+    shadows = 4,
     portrait = false,
     time = 0,
     arrival = 1,
@@ -616,6 +655,23 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       want.at.set(0, 1.55, Math.max(portrait ? 9.5 : 9.2, need));
       want.look.set(0, portrait ? 2.5 : 2.86, 0);
       if (!portrait) want.shift.y = 0.05;
+    } else if (inside === MENU) {
+      if (piece === null) {
+        const far = portrait ? Math.min(3.3, 1.42 / (0.89 * camera.aspect)) : 1.95;
+        want.at.set(Math.sin(around) * far, portrait ? 2.2 : 2.08, Math.cos(around) * far);
+        want.look.set(0, table.top + (portrait ? 0.02 : 0.05), 0);
+      } else {
+        const { middle, drink } = table.pieces[piece],
+          far = Math.max(drink ? 0.92 : 0.86, (drink ? 0.34 : 0.46) / (0.89 * camera.aspect)),
+          up = drink ? 0.42 : 0.5;
+        want.look.copy(middle);
+        want.at.copy(middle).add(a.set(0, Math.sin(up) * far, Math.cos(up) * far));
+      }
+      want.at.z -= DEPTH;
+      want.look.z -= DEPTH;
+      menu.g.localToWorld(want.at);
+      menu.g.localToWorld(want.look);
+      want.shift.set(portrait ? 0 : piece === null ? -0.17 : -0.215, portrait ? 0.19 : 0);
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
@@ -677,30 +733,63 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     ray.setFromCamera(pointer, camera);
     if (!opened) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
+    if (inside === MENU && piece === null) ray.layers.enable(1);
+    touched =
+      inside === MENU && piece === null
+        ? ((ray.intersectObjects(table.hits)[0]?.object.userData.piece as number | undefined) ??
+          null)
+        : null;
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
     return hit ? (hit.object.userData.pick as number) : null;
   };
-  let grab: { x: number; y: number; from: number; moved: boolean; id: number } | null = null,
+  let grab: {
+      x: number;
+      y: number;
+      from: number;
+      last: number;
+      moved: boolean;
+      id: number;
+    } | null = null,
     settle = 0;
   const say = () => {
     const now = THREE.MathUtils.clamp(Math.round(target), EXIT, LAST);
     if (now !== stop) events.onStop((stop = now));
   };
   const down_ = (e: PointerEvent) => {
-    grab = { x: e.clientX, y: e.clientY, from: target, moved: false, id: e.pointerId };
+    grab = {
+      x: e.clientX,
+      y: e.clientY,
+      last: e.clientX,
+      from: target,
+      moved: false,
+      id: e.pointerId,
+    };
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
     hovered = under(e);
     canvas.style.cursor =
-      hovered !== null ? 'pointer' : opened && inside === null ? 'grab' : 'default';
+      hovered !== null || touched !== null
+        ? 'pointer'
+        : opened && (inside === null || inside === MENU)
+          ? 'grab'
+          : 'default';
     if (!grab || grab.id !== e.pointerId) return;
     const dx = e.clientX - grab.x,
       dy = e.clientY - grab.y;
     if (!grab.moved && Math.hypot(dx, dy) < 9) return;
     grab.moved = true;
+    if (inside === MENU) {
+      // Up close one turns the piece; from further away one walks around the table.
+      if (piece !== null) turnedTo += (e.clientX - grab.last) * 0.011;
+      else {
+        const far = portrait ? 0.5 : 0.95;
+        aroundTo = THREE.MathUtils.clamp(aroundTo - (e.clientX - grab.last) * 0.005, -far, far);
+      }
+      grab.last = e.clientX;
+    }
     if (inside !== null || going !== null) return;
     if (opened) {
       const pull = Math.abs(dx) > Math.abs(dy) ? dx : dy;
@@ -720,6 +809,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (!moved) {
       const pick = under(e);
       if (pick !== null) events.onPick(pick);
+      else if (touched !== null) events.onPiece(touched);
     } else if (opened && inside === null) {
       // A short flick is enough to reach the next room.
       const gone = target - from;
@@ -727,7 +817,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       say();
     }
     if (e.pointerType === 'touch') {
-      hovered = null;
+      hovered = touched = null;
       pointer.set(0, 0);
     }
   };
@@ -736,7 +826,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     target = Math.round(target);
   };
   const leave = () => {
-    hovered = null;
+    hovered = touched = null;
     pointer.set(0, 0);
   };
   const wheel = (e: WheelEvent) => {
@@ -848,6 +938,30 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       logoShadow.position.x = flame.x + (0 - flame.x) * grow;
       logoShadow.position.y = flame.y + (TOP + 0.49 - flame.y) * grow;
     }
+    around += (aroundTo - around) * ease(5);
+    turned += (turnedTo - turned) * ease(7);
+    if (menu.g.visible) {
+      table.pieces.forEach(({ turn }, i) => {
+        const to = piece === i ? turned : 0,
+          // Back on the table it goes the short way round.
+          by = Math.atan2(Math.sin(to - turn.rotation.y), Math.cos(to - turn.rotation.y));
+        if (Math.abs(by) > 0.001) {
+          turn.rotation.y += piece === i ? by : by * ease(5);
+          shadows = 2;
+        }
+        const lift = touched === i ? 0.7 : 0;
+        if (Math.abs(lift - turn.position.y) > 0.005) {
+          turn.position.y += (lift - turn.position.y) * ease(9);
+          shadows = 2;
+        }
+      });
+      beamer.intensity =
+        23 * THREE.MathUtils.smoothstep(1.6 - Math.abs((inside ?? walk) - MENU), 0, 0.6);
+      if (shadows > 0) {
+        beamer.shadow.needsUpdate = true;
+        shadows--;
+      }
+    }
     aim();
     let seen = 1;
     if (going !== null) {
@@ -895,7 +1009,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       pose.shift.lerp(want.shift, ease(3.2));
     }
     drift.lerp(pointer, ease(2.5));
-    const sway = still ? 0 : 1;
+    const sway = still ? 0 : inside === MENU ? (piece === null ? 0.5 : 0.25) : 1;
     camera.position.set(
       pose.at.x + drift.x * 0.14 * sway * Math.max(0.2, arrival),
       pose.at.y + drift.y * 0.07 * sway + Math.sin(time * 0.7) * 0.008 * sway,
@@ -927,7 +1041,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         lamp.target.position.copy(room.center).setY(0);
         lamp.intensity =
           (room.dark ? 0 : 1) *
-          (30 + room.warmth * 9) *
+          // Low around the menu table, which has a lamp of its own.
+          (i === MENU ? 30 - room.warmth * 21 : 30 + room.warmth * 9) *
           THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
       }
     });
@@ -992,7 +1107,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         going = null;
       }
       inside = i;
-      hovered = null;
+      hovered = touched = piece = null;
+      aroundTo = 0;
+    },
+    /** Steps up to one of the things on the menu table, or back from it. */
+    look(i: number | null) {
+      if (i !== piece) turned = turnedTo = 0;
+      piece = i;
+      touched = null;
+      if (i !== null) aroundTo = 0;
     },
     pause(on: boolean) {
       paused = on;

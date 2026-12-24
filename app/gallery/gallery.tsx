@@ -10,11 +10,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { EMPTY_CAFE_ACTIVITY, type CafeActivity } from '@/lib/cafe-activity';
 import { hoursRange, openNow } from '@/lib/hours';
 import { money } from '@/lib/model';
-import type { BestSeller } from '../best-sellers';
 import LocationSection from '../location-section';
 import { reviewLink } from '../review-button';
 import TrackOrder from '../track-order';
 import type { GalleryApi } from './scene';
+import { PIECES } from './pieces';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
 
@@ -46,15 +46,17 @@ export default function Gallery() {
     [leaving, setLeaving] = useState(false),
     [stop, setStop] = useState(0),
     [inside, setInside] = useState<number | null>(null),
+    // What the guest is looking at closely on the menu table.
+    [piece, setPiece] = useState<number | null>(null),
     [sheet, setSheet] = useState<Sheet>(null),
     [feature, setFeature] = useState<RoomId | null>(null),
     [cafe, setCafe] = useState(CLOSED);
   const [profile, setProfile] = useState<any>(null),
-    [best, setBest] = useState<BestSeller[]>([]),
+    [products, setProducts] = useState<{ name: string; price: number; status: string }[]>([]),
     [activity, setActivity] = useState<CafeActivity>(EMPTY_CAFE_ACTIVITY);
   // What the scene needs to know if it finishes loading after the guest already moved on.
-  const now = useRef({ opened, stop, inside });
-  now.current = { opened, stop, inside };
+  const now = useRef({ opened, stop, inside, piece });
+  now.current = { opened, stop, inside, piece };
 
   const open = useCallback((at = 0, atOnce = false) => {
     setOpened(true);
@@ -87,8 +89,25 @@ export default function Gallery() {
       setStop(i);
     }
     setInside(i);
+    setPiece(null);
     api.current?.enter(i);
   }, []);
+  const show = useCallback((i: number | null) => {
+    setPiece(i);
+    api.current?.look(i);
+  }, []);
+  // A piece has its own address too (#menu/aren): Back returns to the table first.
+  const look = useCallback(
+    (i: number | null) => {
+      if (i === null && history.state?.piece) return history.back();
+      if (i === null) history.replaceState(history.state, '', '#menu');
+      else if (now.current.piece === null)
+        history.pushState({ ...mark(), piece: true }, '', '#menu/' + PIECES[i].id);
+      else history.replaceState(history.state, '', '#menu/' + PIECES[i].id);
+      show(i);
+    },
+    [show],
+  );
   // Rooms are places in the address (#library, and #library/buka once something in it is open),
   // so the phone's own Back button leaves the feature, then the room, and only then the site.
   const enter = useCallback(
@@ -118,6 +137,8 @@ export default function Gallery() {
         i = ROOMS.findIndex((r) => r.id === id);
       if (!more) shut();
       if ((i < 0 ? null : i) !== now.current.inside) step(i < 0 ? null : i);
+      const at = id === 'menu' ? PIECES.findIndex((one) => one.id === more) : -1;
+      show(at < 0 ? null : at);
     };
     // A link straight to a room, or the way back from the menu page.
     if (location.hash.endsWith('/buka'))
@@ -125,7 +146,7 @@ export default function Gallery() {
     sync();
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
-  }, [shut, step]);
+  }, [show, shut, step]);
   const events = useRef({ enter, open, goOut, wentOut });
   events.current = { enter, open, goOut, wentOut };
 
@@ -166,12 +187,14 @@ export default function Gallery() {
             // The hall's buttons wait until the guest has walked through the door.
             onArrived: () => setArriving(false),
             onStop: setStop,
+            onPiece: look,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         );
         const at = now.current;
         if (at.opened) api.current.open(at.stop, returning);
         if (at.inside !== null) api.current.enter(at.inside);
+        if (at.piece !== null) api.current.look(at.piece);
         setReady(true);
       } catch {
         if (alive) setFailed(true);
@@ -182,7 +205,7 @@ export default function Gallery() {
       api.current?.dispose();
       api.current = null;
     };
-  }, []);
+  }, [look]);
   useEffect(() => {
     if (!opened) return;
     try {
@@ -201,7 +224,7 @@ export default function Gallery() {
         if (!response.ok) return;
         const data: any = await response.json();
         setProfile(data.settings?.[0] || {});
-        setBest(data.bestSellers || []);
+        setProducts(data.products || []);
       } catch {}
     };
     void load();
@@ -229,7 +252,11 @@ export default function Gallery() {
     if (busy || !opened || leaving) return;
     const key = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
-      if (e.key === 'Escape' && inside !== null) leave();
+      if (e.key === 'Escape' && piece !== null) look(null);
+      else if (piece !== null && e.key === 'ArrowRight') look((piece + 1) % PIECES.length);
+      else if (piece !== null && e.key === 'ArrowLeft')
+        look((piece + PIECES.length - 1) % PIECES.length);
+      else if (e.key === 'Escape' && inside !== null) leave();
       else if (inside === null && (e.key === 'ArrowRight' || e.key === 'ArrowUp')) walk(stop + 1);
       else if (inside === null && (e.key === 'ArrowLeft' || e.key === 'ArrowDown')) walk(stop - 1);
       else return;
@@ -237,11 +264,11 @@ export default function Gallery() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [busy, opened, leaving, inside, stop, leave, walk]);
+  }, [busy, opened, leaving, inside, piece, stop, leave, look, walk]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (inside !== null) panel.current?.focus({ preventScroll: true });
-  }, [inside]);
+  }, [inside, piece]);
 
   const start = (id: RoomId) => {
     history.pushState(mark(), '', '#' + id + '/buka');
@@ -254,6 +281,9 @@ export default function Gallery() {
     if (!cafe.open && location.hash.endsWith('/buka')) history.back();
     else setFeature(null);
   };
+  const shown = piece !== null && inside !== null ? PIECES[piece] : null,
+    // Its price and whether it can be ordered, from the café's own menu.
+    offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const room = inside === null ? null : ROOMS[inside],
     atExit = stop === EXIT,
     here = atExit ? { name: 'Pintu keluar', line: 'Kembali ke halaman depan' } : ROOMS[stop],
@@ -354,34 +384,72 @@ export default function Gallery() {
       )}
 
       {room && (
-        <section className={styles.room} aria-labelledby="room-name" key={room.id}>
+        <section
+          className={styles.room}
+          aria-labelledby="room-name"
+          key={room.id + (shown ? shown.id : '')}
+        >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
-            {room.name}
+            {shown ? shown.name : room.name}
           </h2>
-          <p>{room.text}</p>
-          {room.id === 'menu' && best.length > 0 && (
-            <ol className={styles.best} aria-label="Terlaris minggu ini">
-              {best.slice(0, 3).map((item) => (
-                <li key={item.id}>
-                  <span>{item.name}</span>
-                  <span>{money(item.price)}</span>
+          <p>{shown ? shown.line : room.text}</p>
+          {shown && offer(shown) && (
+            <p className={styles.price}>
+              {money(offer(shown)!.price)}
+              {offer(shown)!.status !== 'tersedia' && ' (sedang habis)'}
+            </p>
+          )}
+          {room.id === 'menu' && !shown && (
+            <ul className={styles.best}>
+              {PIECES.map((one, i) => (
+                <li key={one.id}>
+                  <button type="button" onClick={() => look(i)}>
+                    <span>{one.name}</span>
+                    {offer(one) && <span>{money(offer(one)!.price)}</span>}
+                  </button>
                 </li>
               ))}
-            </ol>
+            </ul>
           )}
           <div className={styles.actions}>
-            {room.id === 'menu' ? (
-              <a className={styles.primary} href="/menu">
-                {room.action}
-              </a>
+            {shown ? (
+              <>
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Sajian sebelumnya"
+                  onClick={() => look((piece! + PIECES.length - 1) % PIECES.length)}
+                >
+                  <ArrowLeft size={20} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Sajian berikutnya"
+                  onClick={() => look((piece! + 1) % PIECES.length)}
+                >
+                  <ArrowRight size={20} />
+                </button>
+                <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                  Kembali ke meja
+                </button>
+              </>
             ) : (
-              <button type="button" className={styles.primary} onClick={() => start(room.id)}>
-                {room.action}
-              </button>
+              <>
+                {room.id === 'menu' ? (
+                  <a className={styles.primary} href="/menu">
+                    {room.action}
+                  </a>
+                ) : (
+                  <button type="button" className={styles.primary} onClick={() => start(room.id)}>
+                    {room.action}
+                  </button>
+                )}
+                <button type="button" className={styles.quiet} onClick={leave}>
+                  <ArrowLeft size={18} /> {failed ? 'Semua ruangan' : 'Kembali ke lorong'}
+                </button>
+              </>
             )}
-            <button type="button" className={styles.quiet} onClick={leave}>
-              <ArrowLeft size={18} /> {failed ? 'Semua ruangan' : 'Kembali ke lorong'}
-            </button>
           </div>
         </section>
       )}

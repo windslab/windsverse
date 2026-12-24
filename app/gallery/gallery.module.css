@@ -318,14 +318,35 @@
   padding: 0;
 }
 .best li {
+  border-top: 1px solid #f3f0e82e;
+}
+.best button {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  padding: 9px 0;
-  border-top: 1px solid #f3f0e82e;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: 15px;
+  text-align: left;
+  cursor: pointer;
 }
-.best li span:last-child {
+.best button:hover span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.room .price {
+  margin-top: 14px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--paper);
+}
+.best button span:last-child {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -561,11 +582,27 @@
   .room p {
     font-size: 16px;
   }
+  /* On a phone the table is the list; the names stay as small buttons under it. */
   .best {
-    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    margin: 12px -22px 0;
+    padding: 0 22px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .best li {
-    padding: 6px 0;
+    flex: none;
+    border: 0;
+  }
+  .best button {
+    padding: 0 14px;
+    border: 1px solid #f3f0e84d;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+  .best button span:last-child:not(:first-child) {
+    display: none;
   }
   .actions {
     margin-top: 16px;
