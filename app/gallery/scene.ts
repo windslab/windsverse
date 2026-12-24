@@ -60,10 +60,9 @@ export type GalleryEvents = {
   /** One of the things on the menu table was pressed. */
   onPiece: (piece: number) => void;
   /**
-   * Another leaf of the menu book lies on top; 0 is its closed cover. `side` is the page in view on
-   * a narrow screen, -1 left or 1 right; 0 when both are.
+   * Another leaf of the menu book lies on top; 0 is its closed cover.
    */
-  onLeaf: (leaf: number, side: -1 | 0 | 1) => void;
+  onLeaf: (leaf: number) => void;
 };
 export type GalleryApi = ReturnType<typeof createGallery>;
 
@@ -753,13 +752,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     aroundTo = 0,
     turned = 0,
     turnedTo = 0,
-    // The menu book: the page in view on a narrow screen, how far a finger pushes it aside, and
-    // where one looks now, from the left page (-1) to the right one (1).
-    side: -1 | 1 = 1,
-    slide = 0,
+    // Where one looks at the menu book: 1 its cover, 0 the middle of the open spread.
     aside = 1,
     shadows = 4,
     portrait = false,
+    // A phone on its side: the buttons take up the lower half.
+    low = false,
     time = 0,
     arrival = 1,
     plain = false,
@@ -819,11 +817,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         want.at.set(Math.sin(around) * far * 0.85, portrait ? 2.6 : 2.45, Math.cos(around) * far);
         want.look.set(0, portrait ? 1.1 : 1.02, 0);
       } else if (piece === BOOK) {
-        // Straight in front of the page; on a phone only the right-hand one fits.
+        // Straight in front of the book: the cover, and once it is open both pages at once.
         const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
-          far = portrait
-            ? Math.max((book.size.w * 1.07) / (tall * camera.aspect), book.size.h / (tall * 0.7))
-            : Math.max(book.size.h / (tall * 0.77), (book.size.w * 2.2) / (tall * camera.aspect));
+          high = book.size.h / (tall * (low ? 0.5 : portrait ? 0.7 : 0.77)),
+          wide = book.size.w / (tall * camera.aspect),
+          whole = Math.max(high, wide * (portrait ? 2.12 : 2.2)),
+          far = portrait ? THREE.MathUtils.lerp(whole, Math.max(high, wide * 1.07), aside) : whole;
         // A little further back while the book is shut: its cover is larger than its pages.
         const back = 1.1 - 0.1 * book.open;
         book.place(aside, want.look, a);
@@ -836,7 +835,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         c.crossVectors(a, b);
         upright.copy(c);
         want.at.addScaledVector(b, round).addScaledVector(c, over);
-        want.shift.set(0, portrait ? 0.08 : 0.075);
+        want.shift.set(0, low ? 0.21 : portrait ? 0.08 : 0.075);
         return;
       } else {
         const { middle, drink } = table.pieces[piece],
@@ -909,15 +908,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const size = () => {
     const w = canvas.clientWidth || innerWidth,
       h = canvas.clientHeight || innerHeight;
-    const was = portrait;
     portrait = w / h < 0.85;
+    low = !portrait && h < 520;
     // On a phone the words fit between the buttons at the top and the drinks.
     caption.scale.setScalar(portrait ? 0.9 : 1);
     caption.position.y = portrait ? 2.13 : 2.58;
-    if (piece === BOOK && was !== portrait) {
-      side = 1;
-      tell();
-    }
     camera.fov = portrait ? 58 : 50;
     camera.aspect = w / h;
     renderer.setPixelRatio(ratio);
@@ -935,22 +930,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const hit = ray.intersectObject(book.reach)[0];
     if (!hit) return 0;
     if (!book.leaf) return 1;
-    return (portrait ? pointer.x : book.reach.worldToLocal(hit.point).x) > 0 ? 1 : -1;
+    return book.reach.worldToLocal(hit.point).x > 0 ? 1 : -1;
   };
-  const tell = () => events.onLeaf(book.leaf, portrait && book.leaf ? side : 0);
-  /** On a narrow screen: is the other page of the same spread the next one to read? */
-  const beside = (by: number) => portrait && (by > 0 ? side < 0 : side > 0 && book.leaf > 1);
-  /** One page on (1) or back (-1); on a wide screen that is always a whole leaf. */
+  /** A whole leaf on (1) or back (-1). */
   const read = (by: number) => {
-    if (!by) return;
-    if (beside(by)) side = by > 0 ? 1 : -1;
-    else {
-      const before = book.leaf;
-      book.turn(before + by);
-      if (book.leaf === before) return;
-      side = by > 0 && book.leaf > 1 ? -1 : 1;
-    }
-    tell();
+    const before = book.leaf;
+    if (by) book.turn(before + by);
+    if (book.leaf !== before) events.onLeaf(book.leaf);
   };
   const under = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
@@ -1017,14 +1003,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (inside === MENU) {
       // Up close one turns the piece; from further away one walks around the table.
       if (piece === BOOK) {
-        const by = THREE.MathUtils.clamp(dx / reading(), -1, 1);
-        if (beside(-Math.sign(by))) {
-          book.drop();
-          slide = -by * 2;
-        } else {
-          slide = 0;
-          book.drag(by);
-        }
+        book.drag(THREE.MathUtils.clamp(dx / reading(), -1, 1));
       } else if (piece !== null && piece !== DISPLAY) turnedTo += (e.clientX - grab.last) * 0.011;
       else {
         const far = portrait ? 0.5 : 0.95;
@@ -1051,7 +1030,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (inside === MENU && piece === BOOK) {
       under(e);
       book.drop();
-      slide = 0;
       const by = (e.clientX - x) / reading();
       if (!moved) read(leafAt());
       else if (Math.abs(by) > 0.18) read(-Math.sign(by));
@@ -1073,7 +1051,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const cancel = () => {
     grab = null;
     book.drop();
-    slide = 0;
     target = Math.round(target);
   };
   const leave = () => {
@@ -1208,8 +1185,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       });
       if (Math.abs((inside ?? walk) - MENU) < 1.2) book.prepare();
       if (book.move(dt, still)) shadows = 2;
-      const toward = !book.leaf ? 1 : portrait ? THREE.MathUtils.clamp(side + slide, -1, 1) : 0;
-      aside += (toward - aside) * ease(slide ? 14 : 4.5);
+      aside += ((book.leaf ? 0 : 1) - aside) * ease(4.5);
       // The lamp swings over to what is being looked at.
       const at = beamer.target.position,
         to =
@@ -1406,7 +1382,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       inside = i;
       hovered = touched = piece = null;
       book.turn(0);
-      side = 1;
       aroundTo = 0;
     },
     /** Steps up to one of the things on the menu table, or back from it. */
@@ -1418,10 +1393,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
       piece = i;
       touched = null;
-      if (i !== BOOK) {
-        book.turn(0);
-        side = 1;
-      }
+      if (i !== BOOK) book.turn(0);
       if (i !== null) aroundTo = 0;
     },
     /** One page on (1) or back (-1) in the menu book. */

@@ -15,7 +15,7 @@ import { reviewLink } from '../review-button';
 import TrackOrder from '../track-order';
 import type { GalleryApi } from './scene';
 import { SHEETS } from './menu-leaf';
-import { bookPages, FACES, type Category, type Product } from './menu-pages';
+import { bookPages, type Category, type Product } from './menu-pages';
 import { BOOK, BOOK_ID, PIECES, DISPLAY, DISPLAY_ID } from './pieces';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
@@ -61,7 +61,6 @@ export default function Gallery() {
     // The leaf of the menu book that lies on top; 0 is its cover.
     [leaf, setLeaf] = useState(0),
     // The page of it in view on a phone (-1 left, 1 right), or 0 when both are.
-    [side, setSide] = useState<-1 | 0 | 1>(0),
     [activity, setActivity] = useState<CafeActivity>(EMPTY_CAFE_ACTIVITY);
   // What the scene needs to know if it finishes loading after the guest already moved on.
   const now = useRef({ opened, stop, inside, piece });
@@ -206,10 +205,7 @@ export default function Gallery() {
             onArrived: () => setArriving(false),
             onStop: setStop,
             onPiece: look,
-            onLeaf: (to, page) => {
-              setLeaf(to);
-              setSide(page);
-            },
+            onLeaf: setLeaf,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         );
@@ -314,10 +310,7 @@ export default function Gallery() {
   };
   const reading = piece === BOOK && inside !== null,
     // The pages in view: the back of the leaf turned last and the front of the next one.
-    faces =
-      reading && leaf > 0
-        ? [side <= 0 ? leaf * 2 - 3 : -1, side >= 0 ? leaf * 2 - 2 : -1].filter((i) => pages[i])
-        : [],
+    faces = reading && leaf > 0 ? [leaf * 2 - 3, leaf * 2 - 2].filter((i) => pages[i]) : [],
     near = piece === DISPLAY && inside !== null,
     shown = piece !== null && piece < BOOK && inside !== null ? PIECES[piece] : null,
     // Its price and whether it can be ordered, from the café's own menu.
@@ -435,19 +428,13 @@ export default function Gallery() {
           </button>
           <h2 id="room-name" ref={panel} tabIndex={-1} aria-live="polite">
             {faces.length ? faces.map((i) => pages[i].title).join(' · ') : 'Buku menu'}
-            <span>
-              {!faces.length
-                ? 'Tekan bukunya untuk membuka'
-                : side
-                  ? `${faces[0] + 1} / ${FACES}`
-                  : `${leaf} / ${SHEETS + 1}`}
-            </span>
+            <span>{!faces.length ? 'Tekan bukunya untuk membuka' : `${leaf} / ${SHEETS + 1}`}</span>
           </h2>
           <button
             type="button"
             className={styles.round}
             aria-label="Halaman berikutnya"
-            disabled={leaf === SHEETS + 1 && side >= 0}
+            disabled={leaf === SHEETS + 1}
             onClick={() => turn(1)}
           >
             <ArrowRight size={20} />

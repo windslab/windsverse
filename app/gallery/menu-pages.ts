@@ -28,8 +28,6 @@ export type BookPage = {
   motif: Motif;
 };
 
-/** Pages one can look at: both sides of every sheet, and the sky inside the back cover. */
-export const FACES = SHEETS * 2 + 1;
 /** Room for kinds of the menu: not the first page, nor the last two. */
 const KINDS = SHEETS * 2 - 2;
 
