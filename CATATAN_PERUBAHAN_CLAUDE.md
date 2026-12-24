@@ -1464,5 +1464,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Di depan meja, lebih rendah dari meja, ada stand kayu dengan buku menu yang bisa dibuka, dibalik (tombol, geser, tekan halaman, panah keyboard) dan ditutup. Alamatnya `#menu/buku`.
 - Gambar lembarannya milik kafe, disimpan di `public/gallery/book/` dan dimuat dengan `?v=1`. Naikkan angkanya di `menu-book.ts` bila gambarnya diganti.
 - Isi halaman diambil dari menu di website: lembar 1 best seller, lembar 2 kopi, lembar 3 sampai 5 non kopi, lembar 6 camilan (`menu-pages.ts`). Ukuran tulisan menyesuaikan jumlah menu.
-- Bentuknya grimoire: sampul kulit, punggung buku bertulang, sudut dan pengait kuningan. Judul halaman adalah gambar (`titles.webp`); judul baru di luar empat yang ada memakai huruf biasa.
+- Bentuknya grimoire: sampul kulit, punggung buku bertulang, sudut dan pengait kuningan.
 - Gerakan halaman dihitung di `menu-leaf.ts`; `tests/menu-leaf.test.ts` memastikan tidak ada halaman yang saling menembus.
+- Kedua sisi lembar buku dipakai: satu jenis menu per halaman, urut sesuai kategori kafe. Di HP satu halaman tampil sekaligus.
+- Font buku: Gloock (judul), Young Serif (menu), Crimson Pro miring (keterangan); lisensi OFL ikut disimpan di `public/gallery/fonts/`. Gambar ukirannya digambar di `menu-art.ts`.
+- Buku diam di sisi kanan stand. Logo Winds Space dipahat di dinding belakang (`engrave.ts`).

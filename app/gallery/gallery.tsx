@@ -15,7 +15,7 @@ import { reviewLink } from '../review-button';
 import TrackOrder from '../track-order';
 import type { GalleryApi } from './scene';
 import { SHEETS } from './menu-leaf';
-import { bookPages, type Category, type Product } from './menu-pages';
+import { bookPages, FACES, type Category, type Product } from './menu-pages';
 import { BOOK, BOOK_ID, PIECES } from './pieces';
 import { ROOMS, type RoomId } from './rooms';
 import styles from './gallery.module.css';
@@ -60,6 +60,8 @@ export default function Gallery() {
     [categories, setCategories] = useState<Category[]>([]),
     // The leaf of the menu book that lies on top; 0 is its cover.
     [leaf, setLeaf] = useState(0),
+    // The page of it in view on a phone (-1 left, 1 right), or 0 when both are.
+    [side, setSide] = useState<-1 | 0 | 1>(0),
     [activity, setActivity] = useState<CafeActivity>(EMPTY_CAFE_ACTIVITY);
   // What the scene needs to know if it finishes loading after the guest already moved on.
   const now = useRef({ opened, stop, inside, piece });
@@ -104,10 +106,7 @@ export default function Gallery() {
     if (i !== BOOK) setLeaf(0);
     api.current?.look(i);
   }, []);
-  const turn = useCallback((to: number) => {
-    setLeaf(to);
-    api.current?.turn(to);
-  }, []);
+  const turn = useCallback((by: -1 | 1) => api.current?.read(by), []);
   // A piece has its own address too (#menu/aren): Back returns to the table first.
   const look = useCallback(
     (i: number | null) => {
@@ -201,7 +200,10 @@ export default function Gallery() {
             onArrived: () => setArriving(false),
             onStop: setStop,
             onPiece: look,
-            onLeaf: setLeaf,
+            onLeaf: (to, page) => {
+              setLeaf(to);
+              setSide(page);
+            },
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         );
@@ -246,7 +248,10 @@ export default function Gallery() {
     const timer = setInterval(() => !document.hidden && void load(), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const pages = useMemo(() => bookPages(categories, products), [categories, products]);
+  const pages = useMemo(
+    () => bookPages(categories, products, profile?.tagline),
+    [categories, products, profile?.tagline],
+  );
   useEffect(() => api.current?.print(pages), [pages, ready]);
   // The live café is only asked for while it is being looked at.
   const watching = cafe.open;
@@ -270,8 +275,8 @@ export default function Gallery() {
     const key = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
       if (e.key === 'Escape' && piece !== null) look(null);
-      else if (piece === BOOK && e.key === 'ArrowRight') turn(Math.min(SHEETS, leaf + 1));
-      else if (piece === BOOK && e.key === 'ArrowLeft') turn(Math.max(0, leaf - 1));
+      else if (piece === BOOK && e.key === 'ArrowRight') turn(1);
+      else if (piece === BOOK && e.key === 'ArrowLeft') turn(-1);
       else if (piece !== null && e.key === 'ArrowRight') look((piece + 1) % PIECES.length);
       else if (piece !== null && e.key === 'ArrowLeft')
         look((piece + PIECES.length - 1) % PIECES.length);
@@ -283,7 +288,7 @@ export default function Gallery() {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [busy, opened, leaving, inside, piece, leaf, stop, leave, look, turn, walk]);
+  }, [busy, opened, leaving, inside, piece, stop, leave, look, turn, walk]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (inside !== null) panel.current?.focus({ preventScroll: true });
@@ -301,7 +306,11 @@ export default function Gallery() {
     else setFeature(null);
   };
   const reading = piece === BOOK && inside !== null,
-    sheetNow = reading && leaf > 0 ? pages[leaf - 1] : null,
+    // The pages in view: the back of the leaf turned last and the front of the next one.
+    faces =
+      reading && leaf > 0
+        ? [side <= 0 ? leaf * 2 - 3 : -1, side >= 0 ? leaf * 2 - 2 : -1].filter((i) => pages[i])
+        : [],
     shown = piece !== null && !reading && inside !== null ? PIECES[piece] : null,
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
@@ -412,20 +421,26 @@ export default function Gallery() {
             className={styles.round}
             aria-label="Halaman sebelumnya"
             disabled={leaf === 0}
-            onClick={() => turn(leaf - 1)}
+            onClick={() => turn(-1)}
           >
             <ArrowLeft size={20} />
           </button>
           <h2 id="room-name" ref={panel} tabIndex={-1} aria-live="polite">
-            {sheetNow ? sheetNow.title : 'Buku menu'}
-            <span>{sheetNow ? `${leaf} / ${SHEETS}` : 'Tekan bukunya untuk membuka'}</span>
+            {faces.length ? faces.map((i) => pages[i].title).join(' · ') : 'Buku menu'}
+            <span>
+              {!faces.length
+                ? 'Tekan bukunya untuk membuka'
+                : side
+                  ? `${faces[0] + 1} / ${FACES}`
+                  : `${leaf} / ${SHEETS}`}
+            </span>
           </h2>
           <button
             type="button"
             className={styles.round}
             aria-label="Halaman berikutnya"
-            disabled={leaf === SHEETS}
-            onClick={() => turn(leaf + 1)}
+            disabled={leaf === SHEETS && side >= 0}
+            onClick={() => turn(1)}
           >
             <ArrowRight size={20} />
           </button>
@@ -433,11 +448,11 @@ export default function Gallery() {
             Kembali ke meja
           </button>
           {/* The page itself is a picture: its text for those who cannot see it. */}
-          {sheetNow && (
+          {!!faces.length && (
             <ul className={styles.hidden}>
-              {sheetNow.groups.flatMap((g) =>
-                g.items.map((one) => (
-                  <li key={g.name + one.name}>
+              {faces.flatMap((i) =>
+                pages[i].items.map((one) => (
+                  <li key={i + one.name}>
                     {one.name}
                     {one.price !== null && ', ' + money(one.price)}
                     {one.out && ' (sedang habis)'}

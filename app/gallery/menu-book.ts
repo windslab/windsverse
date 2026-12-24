@@ -15,6 +15,7 @@ import {
   sheetAt,
   W,
 } from './menu-leaf';
+import { border, drawMotif, rule } from './menu-art';
 import type { BookPage } from './menu-pages';
 
 // The menu book on its stand: a grimoire, bound in dark leather with brass on its corners. Every sheet is a drawing cut out along its skyline, a little above the
@@ -31,29 +32,21 @@ const H = 21,
 const PRINT = 0.52;
 /** Where the drawing ends and there is room to write, and whether its colour asks for dark ink. */
 const PAPER = [
-  { from: 650, dark: false },
-  { from: 628, dark: false },
-  { from: 628, dark: false },
-  { from: 655, dark: true },
-  { from: 560, dark: true },
-  { from: 505, dark: false },
+  { from: 596, dark: false, color: '#17292e' },
+  { from: 584, dark: false, color: '#28444b' },
+  { from: 584, dark: false, color: '#476f78' },
+  { from: 612, dark: true, color: '#6297a0' },
+  { from: 512, dark: true, color: '#7ab1ba' },
+  { from: 466, dark: false, color: '#185b66' },
 ];
-const FONT = "'Hanken Grotesk', system-ui, sans-serif";
-const { clamp, lerp } = THREE.MathUtils;
-
-/** The headings, drawn beforehand one under the other: their typeface is not on every device. */
-const TITLES = ['Best Seller', 'Coffee', 'Non Coffee', 'Snack & Food'];
-function tinted(titles: HTMLImageElement, line: number, ink: string) {
-  const c = document.createElement('canvas');
-  c.width = titles.naturalWidth;
-  c.height = titles.naturalHeight / TITLES.length;
-  const x = c.getContext('2d')!;
-  x.drawImage(titles, 0, -line * c.height);
-  x.globalCompositeOperation = 'source-in';
-  x.fillStyle = ink;
-  x.fillRect(0, 0, c.width, c.height);
-  return c;
-}
+/** Old book faces: a heavy one for titles, a sturdy one for the menu, an italic for the notes. */
+const FACE = {
+    Gloock: 'Gloock-Regular',
+    YoungSerif: 'YoungSerif-Regular',
+    Crimson: 'CrimsonPro-Italic',
+  },
+  FONT = (name: keyof typeof FACE) => `'${name}', Georgia, serif`;
+const { lerp, clamp } = THREE.MathUtils;
 
 /** The grain of the first drawing, for the others. */
 let speckle: HTMLCanvasElement | null = null;
@@ -189,84 +182,103 @@ function chart() {
   return map;
 }
 
-/** Writes a page of the menu below its drawing, as large as the number of lines allows. */
-function write(
-  x: CanvasRenderingContext2D,
-  page: BookPage,
-  sheet: number,
-  titles: HTMLImageElement | null,
-) {
-  const { from, dark } = PAPER[sheet],
-    ink = dark ? '#0f262c' : '#fbf6e9',
-    accent = dark ? '#0f262c' : '#edd395',
-    left = 128,
-    right = ART.w - 104,
-    foot = ART.h - 84,
-    best = sheet === 0,
-    // A single group of the same name needs no heading of its own.
-    headed = page.groups.filter((g) => g.name && g.name !== page.title),
-    count = page.groups.reduce((n, g) => n + g.items.length, 0),
-    text = (
-      s: string,
-      at: number,
-      y: number,
-      size: number,
-      weight: number,
-      color: string,
-      align: CanvasTextAlign = 'left',
-    ) => {
-      x.font = `${weight} ${size}px ${FONT}`;
+/** Prints a page of the menu below its drawing; what the list leaves free goes to an engraving. */
+function write(x: CanvasRenderingContext2D, page: BookPage, sheet: number, rear: boolean) {
+  const { from, dark, color: paper } = PAPER[sheet],
+    ink = dark ? '#0f262c' : '#fbf3df',
+    accent = dark ? '#0f262c' : sheet === 2 ? '#fbe3a8' : '#e9c987',
+    // A little more room on the side of the fold.
+    [l, r] = rear ? [44, ART.w - 72] : [72, ART.w - 44],
+    [left, right] = [l + 76, r - 76],
+    cx = (l + r) / 2,
+    foot = ART.h - 92,
+    set = (font: keyof typeof FACE, size: number, color: string, align: CanvasTextAlign) => {
+      x.font = `400 ${size}px ${FONT(font)}`;
       x.fillStyle = color;
       x.textAlign = align;
-      x.fillText(s, at, y);
-      return x.measureText(s).width;
+    },
+    /** One line of text, made smaller when it does not fit; returns its width. */
+    text = (
+      line: string,
+      at: number,
+      y: number,
+      font: keyof typeof FACE,
+      size: number,
+      color: string,
+      align: CanvasTextAlign = 'left',
+      space = right - left,
+    ) => {
+      set(font, size, color, align);
+      const wide = x.measureText(line).width;
+      if (wide > space) set(font, (size * space) / wide, color, align);
+      x.fillText(line, at, y);
+      return Math.min(wide, space);
     };
-  let y = from + 82;
-  const line = TITLES.indexOf(page.title);
-  if (titles && line >= 0) x.drawImage(tinted(titles, line, ink), left - 6, y - 108);
-  else text(page.title, left, y, 104, 700, ink);
-  y += best || headed.length ? 40 : 84;
-  const row = Math.min(best ? 212 : 104, (foot - y) / (count + headed.length * 1.45)),
-    size = Math.min(row * 0.7, best ? 60 : 54);
-  for (const g of page.groups) {
-    if (headed.includes(g)) {
-      y += row * 1.45;
-      text(g.name, left, y - row * 0.22, size * 0.86, 700, accent);
-    }
-    for (const one of g.items) {
-      y += row;
-      const at = best ? y - row * 0.42 : y - row * 0.24,
-        price = one.out
-          ? 'Habis'
-          : one.price === null
-            ? ''
-            : new Intl.NumberFormat('id-ID').format(one.price);
-      x.globalAlpha = one.out ? 0.55 : 1;
-      const taken = price
-        ? text(price, right, best ? y - 34 : at, size, 600, ink, 'right') + 36
-        : 0;
-      let fit = size;
-      x.font = `600 ${fit}px ${FONT}`;
-      const wide = x.measureText(one.name).width;
-      if (wide > right - left - taken) fit *= (right - left - taken) / wide;
-      text(one.name, left, at, fit, best ? 700 : 500, ink);
-      if (one.note) {
-        x.globalAlpha *= 0.85;
-        // It stops well short of the price at the end of the line.
-        x.font = `400 37px ${FONT}`;
-        const long = x.measureText(one.note).width,
-          space = right - left - Math.max(taken, 190) - 24;
-        text(one.note, left, at + 52, 37 * Math.min(1, space / long), 400, ink);
-      }
-      x.globalAlpha = 1;
-      if (best) {
-        x.globalAlpha = 0.28;
-        x.fillStyle = ink;
-        x.fillRect(left, y + 4, right - left, 2);
-        x.globalAlpha = 1;
-      }
-    }
+  x.globalAlpha = 0.75;
+  border(x, [l, from + 22, r, ART.h - 44], accent);
+  x.globalAlpha = 1;
+
+  if (!page.items.length) {
+    // A plate: only a drawing, the name of the house and its motto.
+    const size = Math.min(right - left, foot - from - 330);
+    drawMotif(x, page.motif, cx, from + 80 + size / 2, size, accent, paper);
+    text(page.title, cx, from + size + 200, 'Gloock', 112, ink, 'center');
+    if (page.over) text(page.over, cx, from + size + 268, 'Crimson', 52, accent, 'center');
+    return;
   }
+
+  let y = from + 98;
+  x.letterSpacing = '9px';
+  const over = text(page.over.toUpperCase(), cx, y, 'YoungSerif', 32, accent, 'center');
+  x.letterSpacing = '0px';
+  for (const s of [-1, 1])
+    drawMotif(x, 'star', cx + s * (over / 2 + 40), y - 11, 38, accent, paper, false);
+  y += 126;
+  text(page.title, cx, y, 'Gloock', 122, ink, 'center');
+  y += 50;
+  rule(x, cx, y, 330, accent);
+  y += 26;
+
+  const count = page.items.length,
+    noted = page.items.some((one) => one.note),
+    room = foot - y,
+    // A short list leaves room for a large engraving, a long one takes the whole page.
+    art = noted || count > 8 ? 0 : count > 5 ? 340 : 440,
+    row = Math.min(noted ? 212 : 122, (room - art) / count),
+    size = noted ? 62 : Math.min(60, row * 0.62);
+  for (const one of page.items) {
+    y += row;
+    const at = noted ? y - row * 0.44 : y - row * 0.26,
+      price = one.out
+        ? 'Habis'
+        : one.price === null
+          ? ''
+          : new Intl.NumberFormat('id-ID').format(one.price);
+    x.globalAlpha = one.out ? 0.55 : 1;
+    const taken = price ? text(price, right, at, 'YoungSerif', size, accent, 'right') : 0,
+      name = text(one.name, left, at, 'YoungSerif', size, ink, 'left', right - left - taken - 60);
+    // Dots lead the eye from the name to its price.
+    if (price) {
+      x.fillStyle = accent;
+      x.globalAlpha *= 0.6;
+      for (let d = right - taken - 22; d > left + name + 18; d -= 17) {
+        x.beginPath();
+        x.arc(d, at - 4, 2.6, 0, Math.PI * 2);
+        x.fill();
+      }
+      x.globalAlpha = one.out ? 0.55 : 1;
+    }
+    if (one.note) {
+      text(one.note, left, at + 54, 'Crimson', 46, ink);
+      x.globalAlpha = 0.35;
+      x.fillStyle = accent;
+      x.fillRect(left, y - 2, right - left, 2.5);
+    }
+    x.globalAlpha = 1;
+  }
+  const free = foot - y;
+  if (!noted && free > 200)
+    drawMotif(x, page.motif, cx, y + free / 2 + 8, Math.min(free - 16, 620), accent, paper);
 }
 
 /** The four windows of the cover, as they are drawn in its frame. */
@@ -322,7 +334,12 @@ function block(w: number, h: number, d: number, round: number, bevel = 0.25) {
     .rotateX(-Math.PI / 2);
 }
 
-export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Material) {
+export function menuBook(
+  scale: number,
+  wood: THREE.Material,
+  plaster: THREE.Material,
+  coarse: boolean,
+) {
   const group = new THREE.Group(),
     add = <T extends THREE.Object3D>(to: THREE.Object3D, o: T, x = 0, y = 0, z = 0) => {
       o.position.set(x, y, z);
@@ -527,8 +544,10 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     pull = 0,
     dirty = true,
     asked = false,
-    titles: HTMLImageElement | null = null,
+    lettered = false,
     pages: BookPage[] = [];
+  /** Pages still to be printed: one at a time, so that the room keeps moving. */
+  const stale = new Set<number>();
 
   const xs: number[] = [],
     zs: number[] = [];
@@ -560,28 +579,41 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     fold.position.z = seamAt(turned[0]) - 0.3;
     for (const one of clasps)
       one.rotation.y = (Math.PI / 2) * ease(clamp((turned[0] - 0.4) / 0.5, 0, 1));
-    book.position.x = (-(W + GAP) / 2) * (1 - open);
   };
 
-  const print = (i: number) => {
-    const { art, front } = sheets[i];
+  /** Prints one side of a sheet: 0 is the front of the first, 1 its back, 2 the front of the next. */
+  const print = (page: number) => {
+    const i = page >> 1,
+      rear = page % 2 === 1,
+      { art, front, back } = sheets[i],
+      side = rear ? back : front;
     if (!art) return;
-    const c = (front.map?.image as HTMLCanvasElement) ?? document.createElement('canvas');
-    c.width = art.naturalWidth;
-    c.height = art.naturalHeight;
+    const c = (side.map?.image as HTMLCanvasElement) ?? document.createElement('canvas');
+    c.width = coarse ? 820 : art.naturalWidth;
+    c.height = Math.round((c.width * ART.h) / ART.w);
     const x = c.getContext('2d')!;
-    x.drawImage(art, 0, 0);
-    x.scale(c.width / ART.w, c.height / ART.h);
+    if (rear) x.setTransform(-1, 0, 0, 1, c.width, 0);
+    x.drawImage(art, 0, 0, c.width, c.height);
     if (i) grain(x, 0.75);
-    if (pages[i]) write(x, pages[i], i, titles);
-    if (!front.map) {
-      front.map = new THREE.CanvasTexture(c);
-      front.map.colorSpace = THREE.SRGBColorSpace;
-      front.map.anisotropy = 8;
-      front.color.setScalar(PRINT);
-      front.needsUpdate = true;
-    } else front.map.needsUpdate = true;
+    x.setTransform(c.width / ART.w, 0, 0, c.height / ART.h, 0, 0);
+    if (lettered && pages[page]) write(x, pages[page], i, rear);
+    if (!side.map) {
+      side.map = new THREE.CanvasTexture(c);
+      side.map.colorSpace = THREE.SRGBColorSpace;
+      side.map.anisotropy = 8;
+      if (rear) {
+        // Seen from behind the sheet is the other way round, its print is not.
+        side.map.wrapS = THREE.RepeatWrapping;
+        side.map.repeat.x = -1;
+        side.map.offset.x = 1;
+      }
+      side.color.setScalar(PRINT);
+      side.needsUpdate = true;
+    } else side.map.needsUpdate = true;
+    sheets[i].one.visible = !!front.map && !!back.map;
+    dirty = true;
   };
+  const again = () => sheets.forEach((_, i) => stale.add(i * 2).add(i * 2 + 1));
   const picture = async (name: string) => {
       const image = new Image();
       image.src = `/gallery/book/${name}.webp?v=1`;
@@ -634,32 +666,26 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
       heaven.map.colorSpace = THREE.SRGBColorSpace;
       heaven.color.setScalar(PRINT);
       heaven.needsUpdate = true;
-      void picture('titles').then((image) => {
-        titles = image;
-        sheets.forEach((_, i) => print(i));
-      }, quiet);
+      void Promise.allSettled(
+        Object.entries(FACE).map(async ([name, file]) => {
+          const face = new FontFace(name, `url(/gallery/fonts/${file}.ttf?v=1)`);
+          document.fonts.add(await face.load());
+        }),
+      ).then(() => {
+        lettered = true;
+        again();
+      });
       sheets.forEach((sheet, i) => {
         void picture(`page-${i + 1}`).then((image) => {
           sheet.art = image;
-          print(i);
-          // The back shows only the drawing, half as fine.
-          const c = document.createElement('canvas');
-          c.width = image.naturalWidth / 2;
-          c.height = image.naturalHeight / 2;
-          const x = c.getContext('2d')!;
-          x.drawImage(image, 0, 0, c.width, c.height);
-          if (i) grain(x, 0.6);
-          const map = new THREE.CanvasTexture(c);
-          map.colorSpace = THREE.SRGBColorSpace;
-          dress(sheet.back, map);
-          sheet.one.visible = true;
+          stale.add(i * 2).add(i * 2 + 1);
         }, quiet);
       });
     },
     fill(next: BookPage[]) {
       if (JSON.stringify(next) === JSON.stringify(pages)) return;
       pages = next;
-      sheets.forEach((_, i) => print(i));
+      again();
     },
     turn(to: number) {
       leaf = clamp(to, 0, SHEETS);
@@ -671,14 +697,18 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
       held = i >= 0 && i < SHEETS ? i : null;
       pull = by < 0 ? -by : 1 - by;
     },
-    /** Lets go of it; returns the leaf that is then on top. */
-    drop(by: number) {
+    /** Lets go of it: it falls to the side where it belongs. */
+    drop() {
       held = null;
-      if (Math.abs(by) > 0.18) leaf = clamp(leaf - Math.sign(by), 0, SHEETS);
-      return leaf;
     },
     /** Moves the leaves; true while anything still moves. */
     move(dt: number, atOnce: boolean) {
+      for (const page of stale) {
+        stale.delete(page);
+        if (!sheets[page >> 1].art) continue;
+        print(page);
+        break;
+      }
       let moving = dirty;
       dirty = false;
       if (atOnce)

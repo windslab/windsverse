@@ -1,84 +1,105 @@
 import { SHEETS } from './menu-leaf';
 import { PIECES } from './pieces';
 
-// What is printed in the menu book: the café's own menu, shared out over its six sheets.
+// What is printed in the menu book: the café's own menu, one kind on every page. Both sides of a
+// sheet are used, so an open book shows two kinds side by side, in the order of the café's menu.
 
 export type Product = { name: string; price: number; status: string; category?: string };
 export type Category = { id: string; name: string };
-type Item = { name: string; price: number | null; note?: string; out: boolean };
-type Group = { name: string; items: Item[] };
-export type BookPage = { title: string; groups: Group[] };
+export type Item = { name: string; price: number | null; note?: string; out: boolean };
+export type Motif =
+  | 'star'
+  | 'iced'
+  | 'cup'
+  | 'lemon'
+  | 'cocoa'
+  | 'milk'
+  | 'kettle'
+  | 'shake'
+  | 'berry'
+  | 'skewer'
+  | 'telescope';
+export type BookPage = {
+  /** A small line over the title: what kind of page this is. */
+  over: string;
+  title: string;
+  items: Item[];
+  motif: Motif;
+};
 
-/** The drinks without coffee share the middle sheets. */
-const OTHERS = SHEETS - 3;
+/** Pages one can read: both sides of every sheet, but for the very last back. */
+export const FACES = SHEETS * 2 - 1;
 
+const MOTIFS: [RegExp, Motif][] = [
+  [/snack|food|makan|camilan/i, 'skewer'],
+  [/hot.*(coffee|kopi)|kopi panas/i, 'cup'],
+  [/coffee|kopi/i, 'iced'],
+  [/hot|panas/i, 'kettle'],
+  [/choco|cokelat|coklat/i, 'cocoa'],
+  [/shake/i, 'shake'],
+  [/yogh?urt/i, 'berry'],
+  [/milk|susu/i, 'milk'],
+  [/fresh|tea|teh|segar/i, 'lemon'],
+];
 const item = (p: Product): Item => ({
   name: p.name.trim().replace(/\s+/g, ' '),
   price: p.price,
   out: p.status !== 'tersedia',
 });
-/** Lines a group takes, its heading included. */
-const lines = (groups: Group[]) => groups.reduce((n, g) => n + g.items.length + 1.6, 0);
 
-/** Shares the groups out in their own order, so that the fullest page is as empty as possible. */
-function share(groups: Group[], pages: number): Group[][] {
-  if (pages === 1) return [groups];
-  let best: Group[][] = [],
-    least = Infinity;
-  for (let cut = 1; cut <= groups.length - pages + 1; cut++) {
-    const all = [groups.slice(0, cut), ...share(groups.slice(cut), pages - 1)],
-      most = Math.max(...all.map(lines));
-    if (most < least) [best, least] = [all, most];
-  }
-  return best;
-}
-
-export function bookPages(categories: Category[], products: Product[]): BookPage[] {
-  const groups = categories
-      .map((c) => ({
-        name: c.name.trim(),
+/** The pages in reading order: the front of the first sheet, its back, the front of the next… */
+export function bookPages(categories: Category[], products: Product[], motto = ''): BookPage[] {
+  const pages: BookPage[] = categories
+    .map((c) => {
+      const title = c.name.trim(),
+        motif = MOTIFS.find(([kind]) => kind.test(title))?.[1] ?? 'star';
+      return {
+        over: motif === 'skewer' ? 'Camilan' : /cup|iced/.test(motif) ? 'Coffee' : 'Non Coffee',
+        title,
         items: products.filter((p) => p.category === c.id).map(item),
-      }))
-      .filter((g) => g.items.length),
-    isFood = (g: Group) => /snack|food|makan|camilan/i.test(g.name),
-    isCoffee = (g: Group) => !isFood(g) && /coffee|kopi/i.test(g.name),
-    others = groups.filter((g) => !isFood(g) && !isCoffee(g));
-  // Too few kinds of drinks for the pages there are: the longest runs on over the next one.
-  while (others.length < OTHERS) {
-    const long = others.reduce((a, b) => (b.items.length > a.items.length ? b : a), {
-      name: '',
-      items: [],
-    } as Group);
-    if (long.items.length < 2) break;
-    const half = Math.ceil(long.items.length / 2);
-    others.splice(
-      others.indexOf(long),
-      1,
-      { name: long.name, items: long.items.slice(0, half) },
-      { name: long.name, items: long.items.slice(half) },
-    );
+        motif,
+      };
+    })
+    .filter((page) => page.items.length);
+  // More kinds than pages: the two shortest neighbours share one.
+  while (pages.length > FACES - 1) {
+    let at = 0;
+    for (let i = 1; i < pages.length - 1; i++)
+      if (
+        pages[i].items.length + pages[i + 1].items.length <
+        pages[at].items.length + pages[at + 1].items.length
+      )
+        at = i;
+    const [a, b] = pages.slice(at, at + 2);
+    pages.splice(at, 2, {
+      ...a,
+      title: `${a.title} & ${b.title}`,
+      items: [...a.items, ...b.items],
+    });
   }
-  while (others.length < OTHERS) others.push({ name: '', items: [] });
+  // Fewer: a plate with a drawing takes the free page, just before the last kind.
+  while (pages.length && pages.length < FACES - 1)
+    pages.splice(pages.length - 1, 0, {
+      over: motto,
+      title: 'Winds Space',
+      items: [],
+      motif: 'telescope',
+    });
   return [
     {
+      over: 'Paling disukai',
       title: 'Best Seller',
-      groups: [
-        {
-          name: '',
-          items: PIECES.map((one) => {
-            const p = products.find((q) => one.find.test(q.name.trim()));
-            return {
-              name: one.name,
-              price: p?.price ?? null,
-              note: one.line,
-              out: !!p && p.status !== 'tersedia',
-            };
-          }),
-        },
-      ],
+      motif: 'star',
+      items: PIECES.map((one) => {
+        const p = products.find((q) => one.find.test(q.name.trim()));
+        return {
+          name: one.name,
+          price: p?.price ?? null,
+          note: one.line,
+          out: !!p && p.status !== 'tersedia',
+        };
+      }),
     },
-    { title: 'Coffee', groups: groups.filter(isCoffee) },
-    ...share(others, OTHERS).map((g) => ({ title: 'Non Coffee', groups: g })),
-    { title: 'Snack & Food', groups: groups.filter(isFood) },
+    ...pages,
   ];
 }

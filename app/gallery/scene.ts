@@ -5,6 +5,7 @@ import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
 import { yard } from './yard';
+import { engraving } from './engrave';
 import { menuBook } from './menu-book';
 import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
@@ -38,6 +39,8 @@ const HALF = 3.4,
   DEPTH = 3.1,
   // How far in front of the middle of the table the menu book stands.
   STAND = 0.98,
+  // The carved logo on the wall behind the table.
+  LOGO = { w: 1.9, y: 2.2, ratio: 0.364 },
   MENU = ROOMS.findIndex((room) => room.id === 'menu');
 
 export type GalleryEvents = {
@@ -49,8 +52,11 @@ export type GalleryEvents = {
   onStop: (stop: number) => void;
   /** One of the things on the menu table was pressed. */
   onPiece: (piece: number) => void;
-  /** Another leaf of the menu book lies on top; 0 is its closed cover. */
-  onLeaf: (leaf: number) => void;
+  /**
+   * Another leaf of the menu book lies on top; 0 is its closed cover. `side` is the page in view on
+   * a narrow screen, -1 left or 1 right; 0 when both are.
+   */
+  onLeaf: (leaf: number, side: -1 | 0 | 1) => void;
 };
 export type GalleryApi = ReturnType<typeof createGallery>;
 
@@ -476,6 +482,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     SCALE,
     wood,
     new THREE.MeshStandardMaterial({ color: 0xcbc6bb, roughness: 0.8, dithering: true }),
+    coarse,
   );
   book.group.position.set(0, 0, -DEPTH + STAND);
   book.group.children[2].traverse((o) => o.layers.set(1));
@@ -483,6 +490,19 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   menu.g.add(shine(book.group, 0.1));
   book.brass.envMapIntensity = 0.8;
   (wood as THREE.MeshStandardMaterial).envMapIntensity = grain;
+  // The name of the house, cut into the middle of the back wall, with a little light on it.
+  const engraved = engraving(
+    new THREE.TextureLoader().load('/gallery/logo-engraved.webp?v=1'),
+    LOGO.w,
+    LOGO.w * LOGO.ratio,
+    0.03,
+  );
+  engraved.position.set(0, LOGO.y, -5.77);
+  engraved.layers.set(1);
+  menu.g.add(engraved);
+  const wash = mesh(menu.g, new THREE.PlaneGeometry(4.2, 2.6), beam(radial, 0xffe6c6, 0.13));
+  wash.position.set(0, LOGO.y + 0.2, -5.76);
+  wash.layers.set(1);
   const bookHit = mesh(
     menu.g,
     new THREE.BoxGeometry(1.04, 1.02, 0.62),
@@ -663,6 +683,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     aroundTo = 0,
     turned = 0,
     turnedTo = 0,
+    // The menu book: the page in view on a narrow screen, how far a finger pushes it aside, and
+    // where one looks now, from the left page (-1) to the right one (1).
+    side: -1 | 1 = 1,
+    slide = 0,
+    aside = 1,
     shadows = 4,
     portrait = false,
     time = 0,
@@ -715,9 +740,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (!portrait) want.shift.y = 0.05;
     } else if (inside === MENU) {
       if (piece === null) {
-        const far = portrait ? Math.min(3.4, 1.45 / (0.89 * camera.aspect)) : 2.85;
-        want.at.set(Math.sin(around) * far, portrait ? 2.5 : 2.3, Math.cos(around) * far);
-        want.look.set(0, table.top - (portrait ? 0.12 : 0.1), 0.2);
+        const far = portrait ? Math.min(3.4, 1.45 / (0.89 * camera.aspect)) : 3.2;
+        want.at.set(Math.sin(around) * far, portrait ? 2.35 : 2.05, Math.cos(around) * far);
+        want.look.set(0, portrait ? 1.12 : 1.22, 0);
       } else if (piece === BOOK) {
         // Straight in front of the page; on a phone only the right-hand one fits.
         const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
@@ -726,7 +751,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
             : Math.max(book.size.h / (tall * 0.77), (book.size.w * 2.2) / (tall * camera.aspect));
         // A little further back while the book is shut: its cover is larger than its pages.
         const back = 1.1 - 0.1 * book.open;
-        book.place(portrait ? book.open : 0, want.look, a);
+        book.place(aside, want.look, a);
         want.at.copy(want.look).addScaledVector(a, far * back);
         // The sheets lie above each other: moving aside a little shows their depth.
         const idle = still ? 0 : coarse ? 1 : 0.35,
@@ -795,7 +820,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const size = () => {
     const w = canvas.clientWidth || innerWidth,
       h = canvas.clientHeight || innerHeight;
+    const was = portrait;
     portrait = w / h < 0.85;
+    // On a phone the carved logo fits between the two buttons at the top.
+    engraved.scale.setScalar(portrait ? 0.74 : 1);
+    engraved.position.y = LOGO.y - (portrait ? 0.38 : 0);
+    wash.position.y = engraved.position.y + 0.2;
+    if (piece === BOOK && was !== portrait) {
+      side = 1;
+      tell();
+    }
     camera.fov = portrait ? 58 : 50;
     camera.aspect = w / h;
     renderer.setPixelRatio(ratio);
@@ -813,12 +847,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const hit = ray.intersectObject(book.reach)[0];
     if (!hit) return 0;
     if (!book.leaf) return 1;
-    return book.reach.worldToLocal(hit.point).x > 0 ? 1 : -1;
+    return (portrait ? pointer.x : book.reach.worldToLocal(hit.point).x) > 0 ? 1 : -1;
   };
-  const turnTo = (leaf: number) => {
-    const before = book.leaf;
-    book.turn(leaf);
-    if (book.leaf !== before) events.onLeaf(book.leaf);
+  const tell = () => events.onLeaf(book.leaf, portrait && book.leaf ? side : 0);
+  /** On a narrow screen: is the other page of the same spread the next one to read? */
+  const beside = (by: number) => portrait && (by > 0 ? side < 0 : side > 0 && book.leaf > 1);
+  /** One page on (1) or back (-1); on a wide screen that is always a whole leaf. */
+  const read = (by: number) => {
+    if (!by) return;
+    if (beside(by)) side = by > 0 ? 1 : -1;
+    else {
+      const before = book.leaf;
+      book.turn(before + by);
+      if (book.leaf === before) return;
+      side = by > 0 && book.leaf > 1 ? -1 : 1;
+    }
+    tell();
   };
   const under = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
@@ -881,8 +925,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     grab.moved = true;
     if (inside === MENU) {
       // Up close one turns the piece; from further away one walks around the table.
-      if (piece === BOOK) book.drag(THREE.MathUtils.clamp(dx / reading(), -1, 1));
-      else if (piece !== null) turnedTo += (e.clientX - grab.last) * 0.011;
+      if (piece === BOOK) {
+        const by = THREE.MathUtils.clamp(dx / reading(), -1, 1);
+        if (beside(-Math.sign(by))) {
+          book.drop();
+          slide = -by * 2;
+        } else {
+          slide = 0;
+          book.drag(by);
+        }
+      } else if (piece !== null) turnedTo += (e.clientX - grab.last) * 0.011;
       else {
         const far = portrait ? 0.5 : 0.95;
         aroundTo = THREE.MathUtils.clamp(aroundTo - (e.clientX - grab.last) * 0.005, -far, far);
@@ -907,10 +959,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     grab = null;
     if (inside === MENU && piece === BOOK) {
       under(e);
-      if (moved) {
-        const before = book.leaf;
-        if (book.drop((e.clientX - x) / reading()) !== before) events.onLeaf(book.leaf);
-      } else turnTo(book.leaf + leafAt());
+      book.drop();
+      slide = 0;
+      const by = (e.clientX - x) / reading();
+      if (!moved) read(leafAt());
+      else if (Math.abs(by) > 0.18) read(-Math.sign(by));
     } else if (!moved) {
       const pick = under(e);
       if (pick !== null) events.onPick(pick);
@@ -928,7 +981,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const cancel = () => {
     grab = null;
-    book.drop(0);
+    book.drop();
+    slide = 0;
     target = Math.round(target);
   };
   const leave = () => {
@@ -1063,6 +1117,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       });
       if (Math.abs((inside ?? walk) - MENU) < 1.2) book.prepare();
       if (book.move(dt, still)) shadows = 2;
+      const toward = !book.leaf ? 1 : portrait ? THREE.MathUtils.clamp(side + slide, -1, 1) : 0;
+      aside += (toward - aside) * ease(slide ? 14 : 4.5);
       // The lamp swings over to what is being looked at.
       const at = beamer.target.position,
         to = -DEPTH + (inside !== MENU || piece === null ? 0.35 : piece === BOOK ? STAND : 0);
@@ -1238,6 +1294,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       inside = i;
       hovered = touched = piece = null;
       book.turn(0);
+      side = 1;
       aroundTo = 0;
     },
     /** Steps up to one of the things on the menu table, or back from it. */
@@ -1245,13 +1302,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (i !== piece) turned = turnedTo = 0;
       piece = i;
       touched = null;
-      if (i !== BOOK) book.turn(0);
+      if (i !== BOOK) {
+        book.turn(0);
+        side = 1;
+      }
       if (i !== null) aroundTo = 0;
     },
-    /** Turns the menu book to a leaf; 0 closes it. */
-    turn(leaf: number) {
-      book.turn(leaf);
-    },
+    /** One page on (1) or back (-1) in the menu book. */
+    read,
     /** What is printed in the menu book. */
     print(pages: BookPage[]) {
       book.fill(pages);
