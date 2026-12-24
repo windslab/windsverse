@@ -130,9 +130,9 @@ function bricks(
     top = base + rows * row,
     foot = base + footRows * row,
     // Where the face of the plain wall is, and how far foot and piers stand out from it.
-    face = front + 0.07,
-    step = 0.12,
-    pier = { at: [3.75, 7.6], half: 0.466, out: 0.2 },
+    face = front + 0.2,
+    step = 0.21,
+    pier = { at: [3.75, 7.6], half: 0.466, out: 0.32 },
     maps = clayMaps(light ? 256 : 512),
     colors = [
       0xb0553f, 0xa34a38, 0xc06a52, 0x96432f, 0xb96350, 0xc98a76, 0x8a5344, 0x5f5350, 0x74605a,
@@ -252,18 +252,18 @@ function bricks(
   });
   for (const side of [-1, 1]) {
     for (const [y1, z, r] of [
-      [top, face - 0.024, frame.r - 0.06],
-      [foot, face + step - 0.024, frame.r + 0.012],
+      [top, face - 0.024, frame.r - 0.04],
+      [foot, face + step - 0.024, frame.r + 0.045],
     ]) {
-      const bed = new THREE.Mesh(cut(side, base, y1, r, reach, 0.1), mortar);
-      bed.position.z = z - 0.1;
+      const bed = new THREE.Mesh(cut(side, base, y1, r, reach, 0.24), mortar);
+      bed.position.z = z - 0.24;
       bed.receiveShadow = true;
       group.add(bed);
     }
     for (let k = 0; k < rows; k++) {
       const low = k < footRows,
         out = low ? step : 0,
-        r = low ? frame.r + 0.012 : frame.r - 0.06,
+        r = low ? frame.r + 0.012 : frame.r - 0.04,
         y0 = base + k * row,
         y1 = y0 + HIGH,
         start = Math.max(edge(y0, r), edge(y1, r));
@@ -301,17 +301,17 @@ function bricks(
       foot,
       foot + 0.06,
       face + step,
-      0.17,
+      0.29,
     );
-    slope.position.set(slope.position.x, foot + 0.018, face + step / 2 - 0.012);
+    slope.position.set(slope.position.x, foot + step / 2 - 0.04, face + step / 2 - 0.012);
     slope.rotation.x = Math.PI / 4;
     for (let x = edge(foot + 0.05, frame.r) + 0.02; x < reach; x += wide + JOINT)
       if (!pier.at.some((at) => Math.abs(x + wide / 2 - at) < pier.half))
         lay(
           side * (x + wide / 2),
-          foot + 0.036,
+          foot + step / 2 - 0.022,
           face + step / 2,
-          [wide, 0.07, 0.185],
+          [wide, 0.07, 0.31],
           true,
           [Math.PI / 4, 0, 0],
           0.8,
@@ -320,8 +320,8 @@ function bricks(
       lay(
         side * (x + wide / 2),
         top + HIGH / 2 - 0.004,
-        face - 0.03,
-        [wide, HIGH, 0.16],
+        face - 0.09,
+        [wide, HIGH, 0.28],
         true,
         [0.05, 0, 0],
         1.3,
@@ -358,9 +358,9 @@ function bricks(
         const x = side * at - pier.half - step * 0.9 + w * (i + 0.5);
         lay(
           x,
-          foot + 0.036,
+          foot + step / 2 - 0.022,
           face + pier.out + step / 2,
-          [w - JOINT, 0.07, 0.185],
+          [w - JOINT, 0.07, 0.31],
           true,
           [Math.PI / 4, 0, 0],
           0.8,
@@ -370,9 +370,9 @@ function bricks(
       for (const end of [-1, 1])
         lay(
           side * at + end * (pier.half + step * 0.45),
-          foot + 0.034,
+          foot + step / 2 - 0.024,
           face + pier.out / 2 + 0.02,
-          [0.17, 0.07, 0.15],
+          [0.27, 0.07, 0.15],
           true,
           [0, 0, (-end * Math.PI) / 4],
           0.8,
@@ -401,7 +401,7 @@ function fireflies(count: number, front: number, glow: THREE.Texture) {
       new THREE.Vector3(
         (Math.random() - 0.5) * 13,
         0.25 + Math.random() ** 1.4 * 3,
-        front + 0.5 + Math.random() * 5.5,
+        front + 1 + Math.random() * 5.2,
       ),
     flies = Array.from({ length: count }, () => ({
       p: spot(),
@@ -533,7 +533,7 @@ export function yard(
       z = p.getZ(i),
       // Old water stains across the slabs, and dirt gathered at the foot of the wall.
       stain = 0.82 + 0.3 * noise(x * 0.45 + 60, z * 0.45 + 60, 97, 91),
-      dirt = 1 - 0.4 * Math.exp((front + 0.25 - z) * 3.5);
+      dirt = 1 - 0.4 * Math.exp((front + 0.4 - z) * 3.5);
     // The door faces the middle of a slab.
     uv.setXY(i, x / SLAB + 0.5, (z - front - 0.2) / SLAB);
     color.fill(stain * dirt, i * 3, i * 3 + 3);

@@ -264,8 +264,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   // The hall's floor never mirrors the yard, so it is spared from drawing it again.
   outside.group.traverse((o) => o.layers.set(1));
   camera.layers.enable(1);
-  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
-  ring.position.set(0, GATE.y, 0.52);
+  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.82, wood), 0.25);
+  ring.position.set(0, GATE.y, 0.7);
   // The frame shades the door softly, instead of throwing a hard ring onto it.
   ring.traverse((o) => (o.castShadow = false));
   front.add(ring);
@@ -825,7 +825,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     seenFrom.copy(drift);
     bulb.group.getWorldPosition(flame);
     shadeOf.uniforms.away.value = leaf.position.x;
-    shadeOf.uniforms.bulb.value.set(flame.x * 0.25, 0.2);
+    shadeOf.uniforms.bulb.value.set(flame.x * 0.3, 0.25);
     halo.position.x = flame.x;
     if (logoShadow) {
       // Letters barely off the wall: the shadow stays close and shifts away from the bulb.

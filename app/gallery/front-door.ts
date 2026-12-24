@@ -5,173 +5,58 @@ import * as THREE from 'three';
 
 const THICK = 0.13;
 
-const SYMBOL = { width: 1200, height: 1200, middle: 571 };
-/** The sign on the door: a W and a V woven into each other, with a scroll at every end. */
-function symbol() {
-  const make = () => {
-      const c = document.createElement('canvas');
-      c.width = SYMBOL.width;
-      c.height = SYMBOL.height;
-      return [c, c.getContext('2d')!] as const;
-    },
-    [half, h] = make(),
-    [whole, w] = make();
-  type Point = [number, number];
-  // A line of the pen through chained Bézier curves, thick in the middle and thin at the ends.
-  const pen = (from: Point, curves: [Point, Point, Point][], thick: number[], gap = 0) => {
-    const dots: [number, number][] = [];
-    let start = from;
-    for (const [a, b, end] of curves) {
-      for (let i = 0; i <= 160; i++) {
-        const t = i / 160,
-          s = 1 - t,
-          at = (k: 0 | 1) =>
-            s ** 3 * start[k] + 3 * s * s * t * a[k] + 3 * s * t * t * b[k] + t ** 3 * end[k];
-        dots.push([at(0), at(1)]);
-      }
-      start = end;
-    }
-    const draw = (extra: number) => {
-      h.beginPath();
-      dots.forEach(([a, b], i) => {
-        const v = (i / (dots.length - 1)) * (thick.length - 1),
-          k = Math.min(thick.length - 2, Math.floor(v)),
-          r = (thick[k] + (thick[k + 1] - thick[k]) * (v - k)) / 2 + extra;
-        h.moveTo(a + r, b);
-        h.arc(a, b, r, 0, 7);
-      });
-      h.fill();
-    };
+/**
+ * The sign on the door: a wide W and a tall V in one even line, woven through each other. Their
+ * tips all lie on one circle, just inside the edge of the door. `r` is the door's radius in pixels.
+ */
+function sign(x: CanvasRenderingContext2D, r: number) {
+  const rim = 0.87,
+    // Tips are given by their direction from the middle of the door, in degrees.
+    tip = (deg: number) =>
+      [
+        Math.cos((deg * Math.PI) / 180) * rim * r,
+        -Math.sin((deg * Math.PI) / 180) * rim * r,
+      ] as const,
+    line = 0.058 * r,
+    w = new Path2D(),
+    v = new Path2D(),
+    arm = (path: Path2D, side: number, bend: [number, number], to: readonly [number, number]) =>
+      path.quadraticCurveTo(side * bend[0] * r, -bend[1] * r, to[0], to[1]);
+  // The outer arms open like a cup; the inner ones meet in a point.
+  w.moveTo(...tip(154));
+  arm(w, -1, [0.5, -0.12], tip(246));
+  w.lineTo(0, -0.27 * r);
+  w.lineTo(...tip(294));
+  arm(w, 1, [0.5, -0.12], tip(26));
+  v.moveTo(...tip(119));
+  arm(v, -1, [0.16, 0.02], tip(270));
+  arm(v, 1, [0.16, 0.02], tip(61));
+  const draw = (path: Path2D, gap: boolean) => {
     if (gap) {
-      h.globalCompositeOperation = 'destination-out';
-      draw(gap);
-      h.globalCompositeOperation = 'source-over';
+      x.globalCompositeOperation = 'destination-out';
+      x.lineWidth = line * 1.95;
+      x.stroke(path);
+      x.globalCompositeOperation = 'source-over';
     }
-    draw(0);
+    x.lineWidth = line;
+    x.stroke(path);
   };
-  // Left half only; the right one is its mirror image.
-  // The wing: up from the foot, over the top and into a scroll.
-  pen(
-    [345, 985],
-    [
-      [
-        [410, 900],
-        [442, 790],
-        [460, 700],
-      ],
-      [
-        [486, 590],
-        [486, 490],
-        [474, 420],
-      ],
-      [
-        [446, 255],
-        [356, 146],
-        [240, 146],
-      ],
-      [
-        [128, 146],
-        [72, 232],
-        [72, 325],
-      ],
-      [
-        [72, 438],
-        [140, 486],
-        [208, 486],
-      ],
-      [
-        [276, 486],
-        [308, 436],
-        [306, 388],
-      ],
-      [
-        [304, 342],
-        [272, 316],
-        [236, 322],
-      ],
-    ],
-    [20, 34, 44, 40, 28, 38, 44, 36, 34, 30, 14],
-  );
-  // The foot of the inner arch, ending in a scroll too.
-  const arch: [Point, Point, Point][] = [
-    [
-      [590, 720],
-      [545, 800],
-      [494, 868],
-    ],
-    [
-      [424, 960],
-      [344, 1010],
-      [268, 1010],
-    ],
-    [
-      [184, 1010],
-      [130, 944],
-      [130, 868],
-    ],
-    [
-      [130, 796],
-      [180, 756],
-      [238, 758],
-    ],
-    [
-      [298, 760],
-      [326, 806],
-      [304, 858],
-    ],
-  ];
-  pen([611, 606], arch, [22, 36, 40, 34, 38, 32, 30, 14]);
-  // The long stroke of the V goes over the wing and under the arch.
-  pen(
-    [150, 262],
-    [
-      [
-        [140, 214],
-        [186, 194],
-        [226, 200],
-      ],
-      [
-        [290, 210],
-        [318, 262],
-        [336, 306],
-      ],
-      [
-        [430, 550],
-        [520, 780],
-        [611, 1050],
-      ],
-    ],
-    [34, 22, 30, 42, 44, 42, 34],
-    13,
-  );
-  h.save();
-  h.beginPath();
-  h.arc(521, 805, 74, 0, 7);
-  h.clip();
-  pen([611, 606], arch, [22, 36, 40, 34, 38, 32, 30, 14], 13);
-  h.restore();
-  // Between the wings: a bar and a small spear.
-  h.fillRect(512, 562, 99, 26);
-  h.beginPath();
-  h.moveTo(611, 300);
-  h.quadraticCurveTo(584, 356, 598, 400);
-  h.lineTo(592, 548);
-  h.lineTo(611, 548);
-  h.fill();
-
-  w.beginPath();
-  w.rect(0, 0, 611.5, SYMBOL.height);
-  w.save();
-  w.clip();
-  w.drawImage(half, 0, 0);
-  w.restore();
-  w.translate(1222, 0);
-  w.scale(-1, 1);
-  w.beginPath();
-  w.rect(0, 0, 611.5, SYMBOL.height);
-  w.clip();
-  w.drawImage(half, 0, 0);
-  return whole;
+  x.lineJoin = 'miter';
+  x.miterLimit = 6;
+  draw(w, false);
+  draw(v, true);
+  // On the right the W comes back over the V.
+  x.save();
+  x.beginPath();
+  x.rect(0.06 * r, -0.12 * r, 0.3 * r, 0.62 * r);
+  x.clip();
+  draw(w, true);
+  x.restore();
+  // A fine ring through all the tips holds the letters together.
+  x.lineWidth = line * 0.42;
+  x.beginPath();
+  x.arc(0, 0, rim * r, 0, Math.PI * 2);
+  x.stroke();
 }
 
 /** Planks and the carved sign, drawn once for the whole door: its colour and its relief. */
@@ -213,9 +98,8 @@ function carvedMaps(r: number, wood: HTMLCanvasElement, size: number) {
     }
   });
 
-  x.setTransform(px * 0.003, 0, 0, px * 0.003, size / 2, size / 2);
-  x.translate(-611, -SYMBOL.middle);
-  x.drawImage(symbol(), 0, 0);
+  x.translate(size / 2, size / 2);
+  sign(x, r * px);
 
   // How far every point of the letter is from its outline: a chisel goes deepest in the middle.
   const letter = x.getImageData(0, 0, size, size).data,
