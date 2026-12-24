@@ -3,10 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Books, Joinery, dice } from './bookcase';
 import { noise } from './building';
 import { armchair, floorLamp, roundCarpet } from './reading-chair';
+import { MOTIFS, stainedGlass, starrySky } from './stained-glass';
 
 // The library: a round tower of thick stone behind the secret door. A staircase climbs along its
 // wall to a gallery, with shelves under it, over it and all the way up; books hang from the
-// ceiling on ropes, wound with little lights. The doorway is at z = 0 and the tower lies at -z.
+// ceiling on ropes, under a round window full of stars. The doorway is at z = 0 and the tower lies at -z.
 
 const R = 4.4,
   /** The middle of the tower, and the flat wall it is entered through. */
@@ -16,13 +17,16 @@ const R = 4.4,
   STEPS = 18,
   RISE = 0.17,
   UP = STEPS * RISE,
-  FIRST = rad(172),
+  /** The stairs climb from the right, along the back, to the gallery on the left. */
+  FIRST = rad(8),
   TURN = rad(120) / STEPS,
-  LANDING = FIRST - STEPS * TURN,
-  END = rad(-27),
+  LANDING = FIRST + STEPS * TURN,
+  END = rad(207),
   INNER = 3.2,
   SHELF = R - 0.32,
-  ROW = 0.33;
+  ROW = 0.33,
+  /** The round window in the middle of the ceiling. */
+  EYE = 1.2;
 export const SEAT = new THREE.Vector3(0.05, 0, -4.2);
 
 function rad(degrees: number) {
@@ -36,12 +40,12 @@ const at = (a: number, r: number, y: number): [number, number, number] => [
 ];
 /** Height of the walkway: the steps, then the gallery. */
 const tread = (a: number) =>
-  a >= FIRST ? 0 : a <= LANDING ? UP : Math.ceil((FIRST - a) / TURN - 1e-6) * RISE;
+  a <= FIRST ? 0 : a >= LANDING ? UP : Math.ceil((a - FIRST) / TURN - 1e-6) * RISE;
 
 const WINDOWS = [
-  { a: rad(150), y: 3.05 },
-  { a: rad(116), y: 4.05 },
-  { a: rad(82), y: 5 },
+  { a: rad(30), y: 2.46 },
+  { a: rad(64), y: 3.3 },
+  { a: rad(98), y: 4.16 },
 ].map((w) => ({ ...w, w: 0.84, h: 1.65 }));
 
 /** One rough block of stone, one unit wide and high, with its edges knocked off. */
@@ -126,47 +130,6 @@ function stoneMaps(size: number) {
   return { map, normalMap };
 }
 
-/** The night outside, behind leaded panes. */
-function night() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 512;
-  const x = c.getContext('2d')!,
-    g = x.createLinearGradient(0, 0, 0, 512),
-    random = dice(12);
-  g.addColorStop(0, '#101c3a');
-  g.addColorStop(0.6, '#2b4a78');
-  g.addColorStop(1, '#5a7ea6');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 512);
-  for (let i = 0; i < 130; i++) {
-    x.fillStyle = `rgba(230,240,255,${0.3 + random() * 0.7})`;
-    const r = random() ** 5 * 2.4 + 0.7;
-    x.beginPath();
-    x.arc(random() * 256, random() * 430, r, 0, 7);
-    x.fill();
-  }
-  x.strokeStyle = '#0a0c10';
-  x.lineWidth = 5;
-  for (let i = -8; i < 16; i++) {
-    x.beginPath();
-    x.moveTo(i * 43, 0);
-    x.lineTo(i * 43 + 300, 512);
-    x.moveTo(i * 43 + 300, 0);
-    x.lineTo(i * 43, 512);
-    x.stroke();
-  }
-  x.lineWidth = 12;
-  x.strokeRect(0, 0, 256, 512);
-  x.beginPath();
-  x.moveTo(128, 0);
-  x.lineTo(128, 512);
-  x.stroke();
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return map;
-}
-
 /** A pointed arch, `grow` larger all round. */
 function lancet(w: number, h: number, grow = 0) {
   const x = w / 2 + grow,
@@ -178,6 +141,24 @@ function lancet(w: number, h: number, grow = 0) {
   s.quadraticCurveTo(x, h - w * 0.28, 0, h + grow * 1.2);
   s.quadraticCurveTo(-x, h - w * 0.28, -x, spring);
   return s;
+}
+
+/** The bricks around a window: how far they reach, and the outline they follow. */
+const RIM = 0.2,
+  OUTLINE = lancet(WINDOWS[0].w, WINDOWS[0].h).getSpacedPoints(400);
+const NORMALS = OUTLINE.map((p, i) => {
+  const q = OUTLINE[Math.min(400, i + 1)],
+    o = OUTLINE[Math.max(0, i - 1)];
+  return new THREE.Vector2(q.y - o.y, o.x - q.x).normalize();
+});
+/** Half the width a window takes with its bricks, `y` above its sill. */
+function halfAt(y: number) {
+  let half = 0;
+  OUTLINE.forEach((p, i) => {
+    const x = p.x + NORMALS[i].x * RIM;
+    if (Math.abs(p.y + NORMALS[i].y * RIM - y) < 0.05) half = Math.max(half, x);
+  });
+  return half || (y < 0 ? WINDOWS[0].w / 2 + RIM : 0);
 }
 
 function masonry(coarse: boolean) {
@@ -198,25 +179,32 @@ function masonry(coarse: boolean) {
   /** Behind shelves nobody sees the wall. */
   const hidden = (a: number, y: number, h: number) => {
     const floor = tread(a),
-      over = a < FIRST - 0.05 && a > END + 0.05;
-    return over && y - h / 2 > (a <= LANDING ? 0 : floor) && y + h / 2 < floor + ROW * 5 - 0.05;
+      over = a > FIRST + 0.05 && a < END - 0.05;
+    return (
+      over &&
+      y - h / 2 > (a >= LANDING ? 0 : floor) &&
+      y + h / 2 < floor + ROW * (a >= LANDING ? 5 : 4) - 0.05
+    );
   };
   const from = -Math.asin((FRONT - Z) / R),
     to = Math.PI - from;
   let y = 0;
   while (y < H) {
-    const h = 0.27 + random() * 0.17,
-      middle = y + h / 2;
+    let h = 0.27 + random() * 0.17;
+    // Every sill rests on a full course.
+    for (const one of WINDOWS) {
+      const left = one.y - RIM - y;
+      if (left > 0.01 && left < h + 0.2) h = left > 0.46 ? left / 2 : left;
+    }
+    const middle = y + h / 2;
     for (let a = from - random() * 0.08; a < to; ) {
       let w = 0.4 + random() * 0.52,
         c = a + w / R / 2;
       a += w / R;
       // Beside a window the stones are cut to fit.
       for (const one of WINDOWS) {
-        if (middle < one.y - h / 2 || middle > one.y + one.h) continue;
-        const spring = one.h - one.w * 0.85,
-          t = Math.max(0, (middle - one.y - spring) / (one.h - spring)),
-          half = (one.w / 2) * Math.sqrt(1 - t * t * 0.96) + 0.03,
+        if (middle < one.y - RIM || middle > one.y + one.h + RIM) continue;
+        const half = halfAt(middle - one.y) + 0.01,
           off = (c - one.a) * R,
           left = off - w / 2,
           right = off + w / 2;
@@ -241,6 +229,47 @@ function masonry(coarse: boolean) {
       if (Math.abs(c) < 3.9) lay(c, middle, FRONT + 0.02, w, h);
     }
     y += h;
+  }
+  // Bricks stand around every window, each square to the edge it lies on.
+  for (const one of WINDOWS) {
+    out.set(-Math.cos(one.a), 0, Math.sin(one.a));
+    way.crossVectors(up, out);
+    const [cx, , cz] = at(one.a, R + 0.02, 0),
+      frame = new THREE.Matrix4().makeBasis(way, up, out).setPosition(cx, one.y, cz),
+      brick = (x: number, y: number, turn: number, long: number, thick: number) => {
+        const m = frame
+          .clone()
+          .multiply(new THREE.Matrix4().makeTranslation(x, y, 0))
+          .multiply(new THREE.Matrix4().makeRotationZ(turn));
+        m.scale(new THREE.Vector3(long - 0.01, thick - 0.012, 0.17 + random() * 0.035));
+        put.push({ m, tone: 0.78 + random() * 0.42, warm: 1.8 + random() });
+      };
+    const sill = one.w / 2 + RIM,
+      count = 9;
+    for (let i = 0; i < count; i++)
+      brick(((i + 0.5) / count - 0.5) * sill * 2, -RIM / 2, Math.PI / 2, RIM, (sill * 2) / count);
+    // From the sill up to the point, on either side.
+    const side = OUTLINE.filter((p, i) => p.x > 0.001 && p.y > 0.001 && NORMALS[i].x > 0.02);
+    let long = 0;
+    const steps = side.map((p, i) => (long += i ? p.distanceTo(side[i - 1]) : 0)),
+      bricks = Math.round(long / 0.118);
+    for (let i = 0; i < bricks; i++) {
+      const s = ((i + 0.5) / bricks) * long,
+        k = Math.max(
+          1,
+          steps.findIndex((v) => v >= s),
+        ),
+        p = side[k],
+        q = side[k - 1],
+        turn = Math.atan2(q.x - p.x, p.y - q.y),
+        x = p.x + (Math.cos(turn) * RIM) / 2,
+        y = p.y + (Math.sin(turn) * RIM) / 2,
+        // On the bend the outer ends lie further apart.
+        thick = (long / bricks) * (turn > 0.05 ? 1.1 : 1);
+      brick(x, y, turn, RIM, thick);
+      brick(-x, y, Math.PI - turn, RIM, thick);
+    }
+    brick(0, one.h + RIM * 0.62, Math.PI / 2, RIM * 1.25, 0.13);
   }
   const material = new THREE.MeshStandardMaterial({
     ...stoneMaps(coarse ? 256 : 512),
@@ -269,7 +298,7 @@ function masonry(coarse: boolean) {
   wall.receiveShadow = true;
   wall.computeBoundingSphere();
   const mortar = new THREE.MeshStandardMaterial({
-    color: 0x2c2723,
+    color: 0x54483b,
     roughness: 1,
     side: THREE.DoubleSide,
   });
@@ -298,46 +327,157 @@ function masonry(coarse: boolean) {
   entry.position.z = FRONT + 0.03;
   group.add(wall, back, entry);
 
-  // Tall windows, one higher than the other, as the stairs climb past them.
-  const sky = night(),
-    glass = new THREE.MeshBasicMaterial({ map: sky, color: 0xb9c4d8 }),
-    rim = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 0.95 });
-  for (const one of WINDOWS) {
+  // Tall windows, one higher than the other, as the stairs climb past them; no two alike.
+  WINDOWS.forEach((one, i) => {
     const pane = new THREE.ShapeGeometry(lancet(one.w, one.h), 16),
       p = pane.attributes.position,
       uv = pane.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / one.w + 0.5, p.getY(i) / one.h);
-    const frame = lancet(one.w, one.h, 0.13);
-    frame.holes.push(lancet(one.w, one.h, -0.01));
-    const w = new THREE.Group();
-    w.add(
-      new THREE.Mesh(pane, glass),
-      new THREE.Mesh(
-        new THREE.ExtrudeGeometry(frame, {
-          depth: 0.13,
-          bevelThickness: 0.025,
-          bevelSize: 0.025,
-          bevelSegments: 2,
-          curveSegments: 12,
-        }),
-        rim,
-      ),
+    for (let k = 0; k < p.count; k++) uv.setXY(k, p.getX(k) / one.w + 0.5, p.getY(k) / one.h);
+    const w = new THREE.Mesh(
+      pane,
+      new THREE.MeshBasicMaterial({ map: stainedGlass(MOTIFS[i], coarse ? 256 : 420, 40 + i) }),
     );
-    w.position.set(...at(one.a, R + 0.0, one.y));
+    w.position.set(...at(one.a, R - 0.02, one.y));
     w.rotation.y = one.a - Math.PI / 2;
     group.add(w);
+  });
+  return group;
+}
+
+/** The stairs stand on a smooth plastered wall, stepped along its top. */
+function underStairs(plaster: THREE.Material) {
+  const pos: number[] = [],
+    normal: number[] = [],
+    uv: number[] = [],
+    parts = 3,
+    quad = (p: number[][], n: number[][], t: number[][]) => {
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        pos.push(...p[i]);
+        normal.push(...n[i]);
+        uv.push(...t[i]);
+      }
+    };
+  const top = (k: number) => (k + 1) * RISE - 0.05;
+  for (let k = 0; k < STEPS; k++)
+    for (let i = 0; i < parts; i++) {
+      const b = FIRST + (k + i / parts) * TURN,
+        a = b + TURN / parts,
+        face = (v: number) => [-Math.cos(v), 0, Math.sin(v)];
+      quad(
+        [at(a, INNER, 0), at(b, INNER, 0), at(b, INNER, top(k)), at(a, INNER, top(k))],
+        [face(a), face(b), face(b), face(a)],
+        [
+          [-a * INNER, 0],
+          [-b * INNER, 0],
+          [-b * INNER, top(k)],
+          [-a * INNER, top(k)],
+        ],
+      );
+    }
+  // Its two ends: low beside the first step, high under the gallery.
+  for (const [a, high, way] of [
+    [LANDING, UP - 0.05, 1],
+    [FIRST, RISE - 0.05, -1],
+  ]) {
+    const n = [-Math.sin(a) * way, 0, -Math.cos(a) * way],
+      ends = way > 0 ? [R, INNER] : [INNER, R];
+    quad(
+      [at(a, ends[0], 0), at(a, ends[1], 0), at(a, ends[1], high), at(a, ends[0], high)],
+      [n, n, n, n],
+      [
+        [ends[0], 0],
+        [ends[1], 0],
+        [ends[1], high],
+        [ends[0], high],
+      ],
+    );
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const m = new THREE.Mesh(g, plaster);
+  m.receiveShadow = true;
+  return m;
+}
+
+/** A round pane in the middle of the ceiling, and the stars above it. */
+function skylight(coarse: boolean) {
+  const group = new THREE.Group(),
+    iron = new THREE.MeshStandardMaterial({ color: 0x17150f, roughness: 0.5, metalness: 0.6 }),
+    ring = (r: number, tube: number, y: number) => {
+      const one = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 10, 72), iron);
+      one.rotation.x = Math.PI / 2;
+      one.position.y = y;
+      group.add(one);
+    };
+  const sky = new THREE.Mesh(
+    new THREE.CircleGeometry(7, 48),
+    new THREE.MeshBasicMaterial({ map: starrySky(coarse ? 1024 : 2048), fog: false }),
+  );
+  sky.rotation.x = Math.PI / 2;
+  sky.position.y = 3;
+  const kerb = new THREE.Mesh(
+    new THREE.CylinderGeometry(EYE + 0.05, EYE + 0.05, 0.34, 64, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.9, side: THREE.BackSide }),
+  );
+  kerb.position.y = 0.16;
+  const glass = new THREE.Mesh(
+    new THREE.CircleGeometry(EYE, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x9fc0e8,
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  glass.rotation.x = Math.PI / 2;
+  glass.position.y = 0.2;
+  // A broad flat ring covers the ends of the boards.
+  const board = new THREE.Mesh(
+    new THREE.RingGeometry(EYE, EYE + 0.28, 72),
+    new THREE.MeshStandardMaterial({ color: 0x4a2c1a, roughness: 0.7 }),
+  );
+  board.rotation.x = Math.PI / 2;
+  board.position.y = -0.012;
+  group.add(sky, kerb, glass, board);
+  ring(EYE + 0.04, 0.075, -0.01);
+  ring(EYE * 0.42, 0.014, 0.18);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8,
+      bar = new THREE.Mesh(new THREE.BoxGeometry(EYE * 0.58, 0.03, 0.022), iron);
+    bar.position.set(Math.cos(a) * EYE * 0.71, 0.18, Math.sin(a) * EYE * 0.71);
+    bar.rotation.y = -a;
+    group.add(bar);
+  }
+  group.position.set(0, H, Z);
   return group;
 }
 
 /** Shelves, stairs, gallery, floor and ceiling. */
-function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
+function joinery(
+  wood: THREE.Material,
+  skin: THREE.Material,
+  plaster: THREE.Material,
+  coarse: boolean,
+) {
   const group = new THREE.Group(),
     random = dice(2024),
     boards = new Joinery(random),
     books = new Books(random, coarse);
   /** A piece of a ring, from the angle `a` down to `b`. */
-  const wedge = (a: number, b: number, r0: number, r1: number, y: number, h: number, shade = 1) =>
+  const wedge = (
+    from: number,
+    to: number,
+    r0: number,
+    r1: number,
+    y: number,
+    h: number,
+    shade = 1,
+  ) => {
+    const a = Math.max(from, to),
+      b = Math.min(from, to);
     boards.solid(
       [
         at(a, r0, y),
@@ -351,6 +491,7 @@ function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
       ],
       shade,
     );
+  };
   /** A bookcase between two angles, open towards the middle of the tower. */
   const bay = (
     a: number,
@@ -386,38 +527,34 @@ function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
   };
 
   for (let k = 0; k < STEPS; k++) {
-    const a = FIRST - k * TURN,
-      b = a - TURN,
+    const a = FIRST + k * TURN,
+      b = a + TURN,
       y = (k + 1) * RISE;
-    wedge(a + 0.008, b, INNER - 0.03, R, y - 0.045, 0.045, 1.1);
-    // The riser, and whatever fits under the step.
-    wedge(a - 0.004, a - 0.012, INNER + 0.02, R, y - RISE, RISE - 0.045, 0.7);
-    const rows = Math.floor((y - 0.13) / ROW);
-    if (rows > 0) bay(a, b, INNER, 0.07, rows, ROW, k === STEPS - 1);
-    wedge(a, b, INNER, INNER + 0.05, 0, 0.07, 0.8);
-    const above = 0.07 + Math.max(0, rows) * ROW + (rows > 0 ? 0.03 : 0);
-    wedge(a, b, INNER + 0.005, INNER + 0.04, above, y - 0.045 - above, 0.75);
+    wedge(a - 0.008, b, INNER - 0.04, R, y - 0.055, 0.055, 1.1);
+    // The riser.
+    wedge(a + 0.004, a + 0.012, INNER + 0.02, R, y - RISE, RISE - 0.055, 0.8);
     // Over the step, against the wall: these climb along with the stairs.
-    bay(a, b, SHELF, y, 5, ROW, true);
+    bay(b, a, SHELF, y, 4, ROW, true);
   }
+  group.add(underStairs(plaster));
   const parts = 6,
-    wide = (LANDING - END) / parts;
+    wide = (END - LANDING) / parts;
   for (let k = 0; k < parts; k++) {
-    const a = LANDING - k * wide,
+    const a = END - k * wide,
       b = a - wide;
     bay(a, b, SHELF, 0.05, 8, 0.345, k === parts - 1);
     bay(a, b, SHELF, UP, 5, ROW, k === parts - 1);
   }
   for (let i = 0; i < 12; i++) {
-    const s = (LANDING - END + 0.02) / 12,
-      a = LANDING - i * s;
+    const s = (END - LANDING + 0.02) / 12,
+      a = END + 0.02 - i * s;
     wedge(a, a - s, INNER - 0.03, R, UP - 0.045, 0.045, 1.05);
     wedge(a, a - s, INNER + 0.02, INNER + 0.09, UP - 0.24, 0.195, 0.85);
     wedge(a, a - s, INNER + 0.09, R, UP - 0.09, 0.03, 0.6);
     if (i % 2) wedge(a, a - 0.03, INNER + 0.05, R, UP - 0.22, 0.14, 0.7);
   }
   // Posts that carry the gallery.
-  for (const a of [LANDING - 0.03, LANDING - 0.72, END + 0.06])
+  for (const a of [LANDING + 0.72, END - 0.06])
     wedge(a + 0.02, a - 0.02, INNER, INNER + 0.13, 0, UP - 0.22, 0.95);
 
   // Floor and ceiling: boards from wall to wall.
@@ -427,18 +564,27 @@ function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
       far = Z - Math.sqrt(R * R - c * c) - 0.05,
       near = x > -1.4 && x < 1.2 ? 0.02 : FRONT + 0.05,
       cut = near + (far - near) * (0.3 + random() * 0.4);
+    const hole = EYE + 0.03,
+      free = c < hole ? Math.sqrt(hole * hole - c * c) : 0;
+    for (const [f, t] of free
+      ? [
+          [near, Z + free],
+          [Z - free, far],
+        ]
+      : [[near, far]])
+      boards.box(x + plank / 2, H, (f + t) / 2, plank - 0.006, 0.04, f - t, 0.45);
     for (const [f, t] of [
       [near, cut],
       [cut, far],
-    ]) {
+    ])
       boards.box(x + plank / 2, -0.03, (f + t) / 2, plank - 0.006, 0.045, f - t - 0.005, 0.62);
-      boards.box(x + plank / 2, H, (f + t) / 2, plank - 0.006, 0.04, f - t, 0.45);
-    }
   }
-  for (const z of [-1.2, -2.6, -3.9, -5.3]) {
+  // Beams run past the round window, and two short ones frame it.
+  for (const z of [Z + 1.5, Z - 1.5, Z - 2.9]) {
     const half = Math.sqrt(R * R - (z - Z) ** 2);
     boards.box(0, H - 0.24, z, half * 2, 0.24, 0.2, 0.7);
   }
+  for (const x of [-1.5, 1.5]) boards.box(x, H - 0.24, Z, 0.2, 0.24, 2.8, 0.7);
   const frame = new THREE.Mesh(boards.build(), wood),
     shelf = books.build(skin);
   frame.castShadow = frame.receiveShadow = true;
@@ -449,11 +595,11 @@ function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
   const iron = new THREE.MeshStandardMaterial({ color: 0x17150f, roughness: 0.55, metalness: 0.6 }),
     bars: [number, number][] = [];
   for (let k = 0; k < STEPS; k++)
-    for (const f of [0.25, 0.75]) bars.push([FIRST - (k + f) * TURN, (k + 1) * RISE]);
-  for (let a = LANDING - 0.03; a > END; a -= TURN / 2) bars.push([a, UP]);
-  const slope = (a: number) => Math.min(UP, Math.max(0, ((FIRST - a) / TURN + 0.5) * RISE)) + 0.92;
+    for (const f of [0.25, 0.75]) bars.push([FIRST + (k + f) * TURN, (k + 1) * RISE]);
+  for (let a = LANDING + 0.03; a < END; a += TURN / 2) bars.push([a, UP]);
+  const slope = (a: number) => Math.min(UP, Math.max(0, ((a - FIRST) / TURN + 0.5) * RISE)) + 0.92;
   const bar = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.009, 0.009, 1, 6),
+      new THREE.CylinderGeometry(0.02, 0.02, 1, 10),
       iron,
       bars.length,
     ),
@@ -464,13 +610,13 @@ function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
     bar.setMatrixAt(i, m);
   });
   const line: THREE.Vector3[] = [];
-  for (let a = FIRST + 0.01; a > END; a -= 0.05)
+  for (let a = FIRST - 0.01; a < END; a += 0.05)
     line.push(new THREE.Vector3(...at(a, INNER + 0.04, slope(a))));
   const curve = new THREE.CatmullRomCurve3(line),
-    hold = new THREE.TubeGeometry(curve, 160, 0.03, 10),
+    hold = new THREE.TubeGeometry(curve, 160, 0.058, 14),
     long = curve.getLength(),
     uv = hold.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * long, uv.getY(i) * 0.19);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * long, uv.getY(i) * 0.36);
   hold.setAttribute(
     'color',
     new THREE.BufferAttribute(new Float32Array(uv.count * 3).fill(1.05), 3),
@@ -478,9 +624,10 @@ function joinery(wood: THREE.Material, skin: THREE.Material, coarse: boolean) {
   const rail = new THREE.Mesh(hold, wood);
   rail.castShadow = true;
   const newel = new Joinery(random),
-    [nx, , nz] = at(FIRST + 0.03, INNER + 0.04, 0);
-  newel.box(nx, 0, nz, 0.1, 1.06, 0.1);
-  newel.box(nx, 1.06, nz, 0.14, 0.035, 0.14);
+    [nx, , nz] = at(FIRST - 0.03, INNER + 0.04, 0);
+  newel.box(nx, 0, nz, 0.17, 1.12, 0.17);
+  newel.box(nx, 0, nz, 0.22, 0.14, 0.22);
+  newel.box(nx, 1.12, nz, 0.23, 0.05, 0.23);
   group.add(bar, rail, new THREE.Mesh(newel.build(), wood));
   return group;
 }
@@ -523,25 +670,24 @@ type Hung = {
 const HUNG: Hung[] = [
   { x: 0.05, z: 0.1, y: 2.25, turn: 0.35, open: 0.5, size: 1.1, color: 0x7a2b22 },
   { x: -0.62, z: -0.15, y: 2.62, turn: -0.5, open: 0.38, size: 1, color: 0x2f5040 },
-  { x: 0.58, z: 0.2, y: 2.78, turn: 1, open: 0.55, size: 0.95, color: 0x2b4058 },
+  { x: 0.58, z: 0.15, y: 2.78, turn: 1, open: 0.55, size: 0.95, color: 0x2b4058 },
   { x: -0.2, z: -0.55, y: 3.05, turn: 0.1, open: 0.45, size: 1.05, color: 0x9a7438 },
-  { x: -0.95, z: 0.35, y: 3.3, turn: 0.8, open: 0.6, size: 0.95, color: 0x5b2a45 },
+  { x: -0.95, z: 0.2, y: 3.3, turn: 0.8, open: 0.6, size: 0.95, color: 0x5b2a45 },
   { x: 0.98, z: -0.35, y: 3.35, turn: -0.3, open: 0.4, size: 1.1, color: 0x6e4527 },
-  { x: 0.25, z: 0.5, y: 3.55, turn: -0.9, open: 0.5, size: 0.95, color: 0x33544f },
+  { x: 0.3, z: 0.12, y: 3.55, turn: -0.9, open: 0.5, size: 0.95, color: 0x33544f },
   { x: -0.5, z: 0.05, y: 3.95, turn: 0.4, open: 0.42, size: 1.05, color: 0x7f3324 },
   { x: 0.6, z: 0.1, y: 4.2, turn: 0.15, open: 0.55, size: 1, color: 0x27384a },
   { x: -0.05, z: -0.3, y: 4.6, turn: -0.6, open: 0.48, size: 1, color: 0x8a6a35 },
 ];
 
-/** Books on ropes from the ceiling, half open, each wound with a string of lights. */
-function hanging(glow: THREE.Texture) {
+/** Books on ropes from the ceiling, half open. */
+function hanging() {
   const group = new THREE.Group(),
     paper = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.85,
       side: THREE.DoubleSide,
     }),
-    bulb = new THREE.MeshBasicMaterial({ color: 0xffd699 }),
     random = dice(88);
   const all = HUNG.map((one) => {
     const g = new THREE.Group(),
@@ -551,8 +697,6 @@ function hanging(glow: THREE.Texture) {
       parts: THREE.BufferGeometry[] = [];
     // Everything is measured from the spine; it hangs that far under the ceiling.
     for (const side of [-1, 1]) {
-      const c = Math.cos(one.open),
-        s = Math.sin(one.open) * side;
       const cover = new THREE.BoxGeometry(long, wide, 0.007);
       cover.translate(0, -wide / 2, 0).rotateX(-one.open * side);
       cover.translate(0, 0, side * 0.014);
@@ -590,8 +734,6 @@ function hanging(glow: THREE.Texture) {
         }
         parts.push(tinted(strip(points, long * 0.93), 0xeadbb6, 0.95 - i * 0.05));
       }
-      void c;
-      void s;
     }
     const spine = new THREE.CylinderGeometry(0.02, 0.02, long, 10);
     parts.push(tinted(spine.rotateZ(Math.PI / 2).translate(0, -0.004, 0), one.color, 0.85));
@@ -618,67 +760,27 @@ function hanging(glow: THREE.Texture) {
       parts.push(tinted(loop.translate(end.x, 0, 0), hemp));
     }
     parts.push(tinted(new THREE.SphereGeometry(0.014, 8, 6).translate(0, 0.2, 0), hemp));
-    // The wire: around the covers, then up along the rope.
-    const deep = Math.cos(one.open) * wide,
-      half = Math.sin(one.open) * wide + 0.02,
-      wire: THREE.Vector3[] = [];
-    for (let i = 0; i <= 60; i++) {
-      const t = i / 60,
-        a = t * Math.PI * 2 * 2.6 + 0.6,
-        y = -deep * 0.52 + Math.cos(a) * (deep * 0.56 + 0.022),
-        spread = THREE.MathUtils.clamp(-y / deep, 0.12, 1);
-      wire.push(
-        new THREE.Vector3((t - 0.5) * long * 0.86, y, Math.sin(a) * (half * spread + 0.02)),
-      );
-    }
-    for (let i = 1; i <= 16; i++) {
-      const a = i * 1.1;
-      wire.push(new THREE.Vector3(Math.cos(a) * 0.022, 0.12 + i * 0.05, Math.sin(a) * 0.022));
-    }
-    const curve = new THREE.CatmullRomCurve3(wire);
-    parts.push(tinted(new THREE.TubeGeometry(curve, 150, 0.0017, 4), 0x6b4a22));
     const book = new THREE.Mesh(mergeGeometries(parts), paper);
     book.castShadow = true;
-    const count = 24,
-      spots = curve.getSpacedPoints(count - 1);
-    const lights = new THREE.Mesh(
-      mergeGeometries(
-        spots.map((p) => new THREE.IcosahedronGeometry(0.0075, 1).translate(p.x, p.y, p.z)),
-      ),
-      bulb,
-    );
-    const shine = new THREE.Points(
-      new THREE.BufferGeometry().setFromPoints(spots),
-      new THREE.PointsMaterial({
-        map: glow,
-        color: 0xffb45e,
-        size: 0.13,
-        transparent: true,
-        opacity: 0.7,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
     const own = new THREE.Group();
-    own.add(book, lights, shine);
+    own.add(book);
     own.position.y = -drop;
     own.rotation.y = one.turn;
     g.add(own);
     g.position.set(SEAT.x + one.x, H - 0.24, SEAT.z + one.z);
     group.add(g);
-    return { g, own, shine: shine.material, turn: one.turn };
+    return { g, own, turn: one.turn };
   });
   return {
     group,
     move(time: number) {
-      all.forEach(({ g, own, shine, turn }, i) => {
+      all.forEach(({ g, own, turn }, i) => {
         g.rotation.set(
           Math.sin(time * 0.6 + i * 1.7) * 0.007,
           0,
           Math.sin(time * 0.5 + i * 2.9) * 0.008,
         );
         own.rotation.y = turn + Math.sin(time * 0.23 + i * 2.1) * 0.22;
-        shine.opacity = 0.62 + 0.2 * Math.sin(time * (0.9 + (i % 4) * 0.23) + i * 1.9);
       });
     },
   };
@@ -688,20 +790,28 @@ export function library(
   timber: THREE.MeshStandardMaterial,
   skin: THREE.Material,
   glow: THREE.Texture,
+  plaster: THREE.Material,
   coarse: boolean,
-  changed: () => void,
 ) {
   const group = new THREE.Group(),
-    hung = hanging(glow),
-    chair = armchair(timber, changed),
+    hung = hanging(),
+    chair = armchair(),
     rug = roundCarpet(1.32),
     lamp = floorLamp(glow);
   chair.position.copy(SEAT);
   chair.rotation.y = -0.3;
   rug.position.copy(SEAT).setY(0.022);
   rug.position.z += 0.12;
-  lamp.group.position.set(SEAT.x + 0.92, 0.02, SEAT.z - 0.25);
-  group.add(masonry(coarse), joinery(timber, skin, coarse), hung.group, chair, rug, lamp.group);
+  lamp.group.position.set(SEAT.x + 0.95, 0.02, SEAT.z + 0.12);
+  group.add(
+    masonry(coarse),
+    joinery(timber, skin, plaster, coarse),
+    skylight(coarse),
+    hung.group,
+    chair,
+    rug,
+    lamp.group,
+  );
   return {
     group,
     brass: lamp.brass,

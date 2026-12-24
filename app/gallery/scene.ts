@@ -642,12 +642,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   // The library: the bookcase that is its door, and the tower behind it.
   const hallway = rooms[LIBRARY].g,
     shelf = secretDoor(timber, leather, coarse),
-    tower = library(timber, leather, radial, coarse, () => (settling = 3));
+    tower = library(timber, leather, radial, plasterOf(0xd3cec3), coarse);
   shelf.position.z = PIVOT;
   hallway.add(shine(shelf, 0.12), tower.group);
   tower.brass.envMap = environment;
   tower.brass.envMapIntensity = 0.7;
-  const candle = new THREE.PointLight(0xffa858, 0, 13, 1.35);
+  const candle = new THREE.PointLight(0xffc48c, 0, 13, 1.35);
   candle.position.copy(tower.flame);
   hallway.add(candle);
   // While the door is all but shut, a warm glow stands in for the room behind it.
@@ -1365,7 +1365,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // Drawn once at the very start, or the first turn of the door would stutter.
     tower.group.visible = within || since < 0.2;
     ember.visible = !tower.group.visible;
-    candle.intensity = within ? 15 : 0;
+    candle.intensity = within ? 10 : 0;
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
     if (within && !still) tower.move(time);
@@ -1485,12 +1485,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
         lamp.target.position.copy(room.center).setY(0);
         lamp.distance = i === LIBRARY ? 12 : 8;
-        lamp.color.setHex(i === LIBRARY ? 0xffd9a8 : 0xfff0da);
+        lamp.color.setHex(i === LIBRARY ? 0xe9e6ea : 0xfff0da);
         if (i === LIBRARY) {
           // High up in the tower, it falls past the hanging books.
-          hallway.localToWorld(lamp.position.set(SEAT.x - 0.5, 6.7, SEAT.z + 1.1));
+          hallway.localToWorld(lamp.position.set(SEAT.x - 0.4, 6.8, SEAT.z + 1.9));
           hallway.localToWorld(lamp.target.position.set(SEAT.x, 0, SEAT.z));
-          lamp.intensity = within ? 62 : 0;
+          lamp.intensity = within ? 78 : 0;
           return;
         }
         lamp.intensity =
