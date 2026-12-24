@@ -210,7 +210,9 @@
   font-size: 13px;
   color: #4a4034;
 }
-.field input {
+/* The :not() pair outweighs the dark input rule in globals.css. */
+.field input:not([type='checkbox']):not([type='radio']) {
+  color-scheme: light;
   padding: 10px 12px;
   border: 1px solid #ddcfb6;
   border-radius: 10px;
@@ -218,6 +220,14 @@
   color: #2f2a22;
   font: inherit;
   font-size: 15px;
+}
+.field input:not([type='checkbox']):not([type='radio']):focus {
+  border-color: #4d5a39;
+  box-shadow: 0 0 0 2px #4d5a3933;
+}
+.agree input {
+  color-scheme: light;
+  accent-color: #4d5a39;
 }
 .agree {
   display: flex;

@@ -10,10 +10,19 @@ import AuditPanel from './audit-panel';
 import CameraAdmin from './camera-admin';
 import MusicAdmin from './music-admin';
 import RosterPlanner from './roster-planner';
+import { quickCash, savedMode, saveMode, type StaffLook, type StaffMode } from './staff-look';
 import MemberPos, { type MemberFree } from './member-pos';
 import { memberRules, voucherValue } from '@/lib/member';
 import MemberAdmin from './member-admin';
-import { startTransition, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import {
   Calculator,
   QrCode,
@@ -38,6 +47,8 @@ import {
   ChefHat,
   LogOut,
   Plus,
+  Minus,
+  Palette,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -71,6 +82,7 @@ import {
   SidebarFooter,
   SidebarInset,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar';
 import {
   Dialog,
@@ -235,7 +247,7 @@ const fmtDate = (value: string) =>
   });
 const nav = [
   {
-    group: 'OPERASIONAL',
+    group: 'Harian',
     items: [
       ['dashboard', 'Ringkasan', LayoutDashboard],
       ['pos', 'Kasir POS', ShoppingCart],
@@ -245,7 +257,7 @@ const nav = [
     ],
   },
   {
-    group: 'TIM & KEUANGAN',
+    group: 'Tim & keuangan',
     items: [
       ['roster', 'Kalender shift', CalendarDays],
       ['attendance', 'Absensi', Clock],
@@ -256,7 +268,7 @@ const nav = [
     ],
   },
   {
-    group: 'KATALOG & RUANG TIM',
+    group: 'Katalog & lainnya',
     items: [
       ['products', 'Menu kafe', Coffee],
       ['recipes', 'Resep & HPP', ChefHat],
@@ -270,7 +282,71 @@ const nav = [
   },
 ];
 const restricted = ['financials', 'employees', 'products', 'settings', 'camera', 'music'];
-export default function Cafe({ name }: { name: string }) {
+/** The daily jobs, always one tap away in Lite. */
+const liteNav = ['dashboard', 'pos', 'orders', 'members', 'roster'];
+const liteMore = ['expenses', 'attendance', 'tables', 'recipes', 'books', 'guide'];
+const nextStatus: Record<string, { to: string; label: string }> = {
+  diproses: { to: 'sedang_dibuat', label: 'Mulai buat' },
+  sedang_dibuat: { to: 'siap_disajikan', label: 'Siap disajikan' },
+  siap_disajikan: { to: 'selesai', label: 'Selesaikan' },
+};
+const liteLabel: Record<string, string> = { pos: 'Kasir', roster: 'Jadwal' };
+const LOOKS: { mode: StaffMode; label: string; text: string }[] = [
+  { mode: 'classic', label: 'Lama', text: 'Tampilan yang selama ini dipakai.' },
+  { mode: 'lite', label: 'Baru · Lite', text: 'Pekerjaan harian saja, tombol besar.' },
+  { mode: 'advanced', label: 'Baru · Advanced', text: 'Semua menu.' },
+];
+const PAY_METHODS = [
+  { value: 'tunai', label: 'Tunai' },
+  { value: 'qris', label: 'QRIS' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'ewallet', label: 'E-wallet' },
+];
+/** Every choice in view: one tap instead of opening a list first. */
+function Segments({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  label: string;
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          type="button"
+          key={o.value}
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+/** On a phone the menu slides away once a page is chosen, the open page included. */
+function MenuButton({
+  onChoose,
+  ...props
+}: { onChoose: () => void } & ComponentProps<typeof SidebarMenuButton>) {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <SidebarMenuButton
+      {...props}
+      onClick={() => {
+        setOpenMobile(false);
+        onChoose();
+      }}
+    />
+  );
+}
+export default function Cafe({ name, look }: { name: string; look: StaffLook }) {
+  const [mode, setMode] = useState<StaffMode>(look.classic ? 'classic' : 'lite');
   const [accounts, setAccounts] = useState<any[]>([]);
   const [shown, setS] = useState<State>(blank()),
     [estimates, setEstimates] = useState<Estimate[]>([]),
@@ -322,6 +398,35 @@ export default function Cafe({ name }: { name: string }) {
     pending = useRef<any>(null),
     initialLoad = useRef(true);
   const admin = actor?.role === 'admin';
+  const classic = mode === 'classic';
+  const lite = mode === 'lite';
+  // Lite shows an admin the same calm cards as the team; corrections live in Advanced.
+  const manage = admin && !lite;
+  /** Classic also tells the team which menu has no cost yet, as it always did. */
+  const showHpp = classic || manage;
+  const kicker = classic ? 'eyebrow uppercase' : 'kicker';
+  const person = actor?.employeeId || '';
+  const { showClassic } = look;
+  useEffect(() => {
+    if (!person) return;
+    const saved = savedMode(person);
+    setMode(saved);
+    showClassic(saved === 'classic');
+  }, [person, showClassic]);
+  const pickMode = (next: StaffMode) => {
+    setMode(next);
+    saveMode(person, next);
+    showClassic(next === 'classic');
+    setSearch('');
+    setOrderFilter('all');
+    // A page Lite does not show would leave no way to see where you are.
+    if (next === 'lite' && ![...liteNav, ...liteMore].includes(tab)) setTab('dashboard');
+  };
+  const go = (id: string) => {
+    setTab(id);
+    setSearch('');
+    window.scrollTo(0, 0);
+  };
   const canEditKind = (kind: Kind) =>
     admin || ['ingredients', 'recipes', 'expenses', 'books'].includes(kind);
   // Several shifts may run at once (a morning employee entering sales in the evening); each
@@ -1184,6 +1289,7 @@ export default function Cafe({ name }: { name: string }) {
       if (result.id) setReceipt(result);
     }
   };
+  const inCart: Record<string, number> = Object.fromEntries(cart.map((i) => [i.id, i.quantity]));
   const subtotal = cart.reduce((v, i) => v + i.price * i.quantity, 0);
   // A member's stamp reward comes off the bill like a discount.
   const freeDrink = cart.find((i) => i.id === memberFree?.productId);
@@ -1199,6 +1305,26 @@ export default function Cafe({ name }: { name: string }) {
       ? Math.round((Math.max(0, subtotal - allDiscount) * (settings?.taxPercentage || 0)) / 100)
       : 0,
     total = Math.max(0, subtotal - allDiscount) + tax;
+  const discountField = (
+    <label>
+      Diskon (Rp)
+      {/* A member's stamp reward is filled in here by itself; what is typed beyond it
+                  is the cashier's own discount (sent apart, the server adds the reward). */}
+      <NumberInput
+        min={0}
+        max={subtotal}
+        blankZero
+        value={allDiscount}
+        onValue={(n) => setDiscount(Math.max(0, n - freeValue))}
+      />
+    </label>
+  );
+  const taxField = (
+    <label className="row">
+      <Checkbox checked={taxEnabled} onCheckedChange={(v) => setTaxEnabled(v === true)} />
+      Pajak {settings?.taxPercentage || 0}%<span className="ml-auto">{money(tax)}</span>
+    </label>
+  );
   const payOrder = (o: Row) =>
     setModal({
       title: 'Terima pembayaran ' + o.no,
@@ -1283,16 +1409,15 @@ export default function Cafe({ name }: { name: string }) {
   };
   // One card on the first page: check in, check out, or move on to the next shift of a full day.
   const checkInCard = () => (
-    <section className="panel">
+    <section className="panel checkin" data-on={myAttendance ? '' : undefined}>
       <div className="section-head">
         {myAttendance ? (
           <>
             <div>
-              <p className="eyebrow">SEDANG BERTUGAS</p>
+              <p className={kicker}>Sedang bertugas</p>
               <h2>{s.shifts.find((sh) => sh.id === myAttendance.shiftId)?.name || 'Shift'}</h2>
               <small>
-                Cek in {dateTime(myAttendance.checkIn)}. Semua transaksi dari akunmu masuk ke shift
-                ini sampai kamu cek out.
+                Cek in {clock(myAttendance.checkIn)}. Pesanan dari akunmu masuk ke shift ini.
               </small>
             </div>
             <div className="row">
@@ -1306,7 +1431,7 @@ export default function Cafe({ name }: { name: string }) {
                 </button>
               )}
               <button
-                className="button primary"
+                className={classic ? 'button primary' : 'button'}
                 disabled={busy}
                 onClick={() => act('attendance.out', { id: myAttendance.id }, 'Cek out tercatat')}
               >
@@ -1318,7 +1443,7 @@ export default function Cafe({ name }: { name: string }) {
         ) : myNextShift ? (
           <>
             <div>
-              <p className="eyebrow">SHIFT KAMU HARI INI</p>
+              <p className={kicker}>Shift kamu hari ini</p>
               <h2>{myNextShift.name}</h2>
               <small>Jadwal {hours(myNextShift)}. Cek in bisa kapan saja.</small>
             </div>
@@ -1333,14 +1458,14 @@ export default function Cafe({ name }: { name: string }) {
           </>
         ) : myShiftsToday.length ? (
           <div>
-            <p className="eyebrow">ABSENSI HARI INI</p>
+            <p className={kicker}>Absensi hari ini</p>
             <h2>Sudah lengkap.</h2>
             <small>Terima kasih untuk hari ini.</small>
           </div>
         ) : (
           <>
             <div>
-              <p className="eyebrow">ABSENSI HARI INI</p>
+              <p className={kicker}>Absensi hari ini</p>
               <h2>Kamu tidak dijadwalkan hari ini.</h2>
               <small>Kalau kamu menggantikan teman, cek in sebagai pengganti.</small>
             </div>
@@ -1669,217 +1794,346 @@ export default function Cafe({ name }: { name: string }) {
         return true;
       },
     });
+  const navItem = (id: string) => nav.flatMap((g) => g.items).find((i) => i[0] === id) as any;
+  const liteHome = () => (
+    <>
+      <div className="lite-main">
+        <button className="lite-pos" onClick={() => go('pos')}>
+          <ShoppingCart size={30} />
+          <strong>Catat pesanan</strong>
+          <span>Buka kasir</span>
+        </button>
+        <button onClick={() => go('orders')}>
+          <ClipboardList size={30} />
+          <strong>
+            {activeOrders.length ? activeOrders.length + ' pesanan aktif' : 'Tidak ada antrean'}
+          </strong>
+          <span>Lihat pesanan</span>
+        </button>
+      </div>
+      <nav className="lite-more" aria-label="Menu lainnya">
+        {liteMore.map((id) => {
+          const [, label, Icon] = navItem(id);
+          return (
+            <button key={id} onClick={() => go(id)}>
+              <Icon size={21} />
+              {label}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="lite-foot">
+        <a className="text-link" href="/menu" target="_blank">
+          Menu pelanggan
+        </a>
+        <button className="button" onClick={logout}>
+          <LogOut size={17} />
+          Keluar
+        </button>
+      </div>
+    </>
+  );
   let content: ReactNode = null;
   if (tab === 'dashboard')
     content = (
       <>
-        <div className="welcome">
-          <div>
-            <p className="eyebrow">RUANG OPERASIONAL / {localDate()}</p>
-            <h1>Setiap shift, terlihat jelas.</h1>
-            <p>Pantau pesanan dan ritme kerja tim hari ini.</p>
-          </div>
-          <button className="button primary" onClick={() => setTab('pos')}>
-            <Plus size={18} />
-            Pesanan baru
-          </button>
-        </div>
-        {(!admin || myShiftsToday.length > 0 || myAttendance) && checkInCard()}
-        <div className="metrics">
-          <Metric
-            label="Pesanan aktif"
-            value={String(activeOrders.length)}
-            detail="Dari kasir hingga siap disajikan"
-            icon={Receipt}
-          />
-          <Metric
-            label="Tim sedang bertugas"
-            value={String(
-              s.attendance.filter((at) => at.status === 'hadir' && !at.checkOut).length,
-            )}
-            detail={current?.name || 'Belum ada shift berjalan'}
-            icon={Users}
-          />
-          {admin && (
-            <>
-              <Metric
-                label="Laba shift berjalan"
-                value={money(totals?.profit || 0)}
-                detail="Sesudah HPP & biaya, sebelum gaji"
-              />
-              <Metric
-                label="Estimasi gaji / orang"
-                value={money(totals?.wage || 0)}
-                detail="Dikunci saat shift ditutup"
-                icon={Wallet}
-              />
-            </>
-          )}
-        </div>
-        <div className="dashboard-grid">
-          <section className="panel activity-panel">
-            <div className="section-head">
-              <div>
-                <p className="eyebrow">LIVE OPERATIONS</p>
-                <h2>Ruang aktivitas kafe</h2>
-              </div>
-              <Badge value={current ? 'open' : 'planned'} />
+        {classic ? (
+          <div className="welcome">
+            <div>
+              <p className="eyebrow">RUANG OPERASIONAL / {localDate()}</p>
+              <h1>Setiap shift, terlihat jelas.</h1>
+              <p>Pantau pesanan dan ritme kerja tim hari ini.</p>
             </div>
-            <CafeActivity
-              orders={activeOrders}
-              tables={s.tables}
-              staff={s.attendance
-                .filter((at) => at.status === 'hadir' && !at.checkOut)
-                .map((at) => ({ id: at.employeeId, name: employee(at.employeeId) }))}
-            />
-            <div className="row between">
-              <small>Gerakan mengikuti status pesanan yang tercatat.</small>
-              <button className="text-link" onClick={() => setTab('orders')}>
-                Lihat antrean
-              </button>
-            </div>
-          </section>
-          <section className="panel">
-            <div className="section-head">
-              <h2>Shift hari ini</h2>
-              <CalendarDays size={19} />
-            </div>
-            {s.shifts
-              .filter((sh) => sh.date === localDate())
-              .map((sh) => (
-                <div className="shift-mini" key={sh.id}>
-                  <div className="row between">
-                    <strong>{sh.name}</strong>
-                    <Badge value={sh.status} />
-                  </div>
-                  <p>
-                    {dateTime(sh.startAt)} –{' '}
-                    {new Date(sh.endAt).toLocaleTimeString('id-ID', {
-                      timeZone: CAFE_TIMEZONE,
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
-                  <div className="avatars">
-                    {sh.employeeIds.map((id: string) => (
-                      <span key={id} title={employee(id)}>
-                        {employee(id).slice(0, 2).toUpperCase()}
-                      </span>
-                    ))}
-                  </div>
-                  <small>{sh.employeeIds.map(employee).join(', ')}</small>
-                </div>
-              ))}
-            {!s.shifts.some((sh) => sh.date === localDate()) && (
-              <Empty>Belum ada jadwal hari ini.</Empty>
-            )}
-            <button className="button w-full" onClick={() => setTab('roster')}>
-              Buka kalender shift
+            <button className="button primary" onClick={() => setTab('pos')}>
+              <Plus size={18} />
+              Pesanan baru
             </button>
-          </section>
-        </div>
-        <div className="dashboard-grid">
-          <section className="panel">
-            <div className="section-head">
-              <h2>Antrean terbaru</h2>
-              <span className="badge">{activeOrders.length} pesanan</span>
+          </div>
+        ) : (
+          <div className="welcome">
+            <div>
+              <h1>Halo, {actor?.name.split(' ')[0]}</h1>
+              <p>
+                {new Date().toLocaleDateString('id-ID', {
+                  timeZone: CAFE_TIMEZONE,
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </p>
             </div>
-            {activeOrders
-              .slice(-4)
-              .reverse()
-              .map((o) => (
-                <div className="list-row" key={o.id}>
-                  <div>
-                    <strong>{o.no}</strong>
-                    <p>{o.items.map((i: any) => i.quantity + '× ' + i.name).join(', ')}</p>
-                  </div>
-                  <Badge value={o.status} />
-                </div>
-              ))}
-            {!activeOrders.length && <Empty>Belum ada pesanan aktif.</Empty>}
-          </section>
-          <section className="panel">
-            <div className="section-head">
-              <h2>Perlu perhatian</h2>
-              <Activity size={19} />
-            </div>
-            {s.ingredients
-              .filter((i) => i.trackStock === true && i.stock <= i.minStock)
-              .map((i) => (
-                <div className="list-row" key={i.id}>
-                  <span>{i.name}</span>
-                  <strong className="warning">
-                    {i.stock} {i.unit}
-                  </strong>
-                </div>
-              ))}
-            {!s.ingredients.some((i) => i.trackStock === true && i.stock <= i.minStock) && (
-              <p className="muted">Tidak ada bahan di bawah batas stok minimum.</p>
+            {!lite && (
+              <button className="button primary" onClick={() => go('pos')}>
+                <Plus size={18} />
+                Pesanan baru
+              </button>
             )}
-            <p className="muted">
-              {s.loans.filter((l) => !l.returnDate && l.dueDate < localDate()).length} buku melewati
-              batas pengembalian.
-            </p>
-          </section>
-        </div>
+          </div>
+        )}
+        {(!admin || myShiftsToday.length > 0 || myAttendance) && checkInCard()}
+        {lite && liteHome()}
+        {!lite && (
+          <>
+            <div className="metrics">
+              <Metric
+                label="Pesanan aktif"
+                value={String(activeOrders.length)}
+                detail="Dari kasir hingga siap disajikan"
+                icon={Receipt}
+              />
+              <Metric
+                label="Tim sedang bertugas"
+                value={String(
+                  s.attendance.filter((at) => at.status === 'hadir' && !at.checkOut).length,
+                )}
+                detail={current?.name || 'Belum ada shift berjalan'}
+                icon={Users}
+              />
+              {admin && (
+                <>
+                  <Metric
+                    label="Laba shift berjalan"
+                    value={money(totals?.profit || 0)}
+                    detail="Sesudah HPP & biaya, sebelum gaji"
+                  />
+                  <Metric
+                    label="Estimasi gaji / orang"
+                    value={money(totals?.wage || 0)}
+                    detail="Dikunci saat shift ditutup"
+                    icon={Wallet}
+                  />
+                </>
+              )}
+            </div>
+            <div className="dashboard-grid">
+              <section className="panel activity-panel">
+                <div className="section-head">
+                  <div>
+                    {classic && <p className="eyebrow">LIVE OPERATIONS</p>}
+                    <h2>Ruang aktivitas kafe</h2>
+                  </div>
+                  <Badge value={current ? 'open' : 'planned'} />
+                </div>
+                <CafeActivity
+                  orders={activeOrders}
+                  tables={s.tables}
+                  staff={s.attendance
+                    .filter((at) => at.status === 'hadir' && !at.checkOut)
+                    .map((at) => ({ id: at.employeeId, name: employee(at.employeeId) }))}
+                />
+                <div className="row between">
+                  <small>Gerakan mengikuti status pesanan yang tercatat.</small>
+                  <button className="text-link" onClick={() => setTab('orders')}>
+                    Lihat antrean
+                  </button>
+                </div>
+              </section>
+              <section className="panel">
+                <div className="section-head">
+                  <h2>Shift hari ini</h2>
+                  <CalendarDays size={19} />
+                </div>
+                {s.shifts
+                  .filter((sh) => sh.date === localDate())
+                  .map((sh) => (
+                    <div className="shift-mini" key={sh.id}>
+                      <div className="row between">
+                        <strong>{sh.name}</strong>
+                        <Badge value={sh.status} />
+                      </div>
+                      <p>
+                        {dateTime(sh.startAt)} –{' '}
+                        {new Date(sh.endAt).toLocaleTimeString('id-ID', {
+                          timeZone: CAFE_TIMEZONE,
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                      <div className="avatars">
+                        {sh.employeeIds.map((id: string) => (
+                          <span key={id} title={employee(id)}>
+                            {employee(id).slice(0, 2).toUpperCase()}
+                          </span>
+                        ))}
+                      </div>
+                      <small>{sh.employeeIds.map(employee).join(', ')}</small>
+                    </div>
+                  ))}
+                {!s.shifts.some((sh) => sh.date === localDate()) && (
+                  <Empty>Belum ada jadwal hari ini.</Empty>
+                )}
+                <button className="button w-full" onClick={() => setTab('roster')}>
+                  Buka kalender shift
+                </button>
+              </section>
+            </div>
+            <div className="dashboard-grid">
+              <section className="panel">
+                <div className="section-head">
+                  <h2>Antrean terbaru</h2>
+                  <span className="badge">{activeOrders.length} pesanan</span>
+                </div>
+                {activeOrders
+                  .slice(-4)
+                  .reverse()
+                  .map((o) => (
+                    <div className="list-row" key={o.id}>
+                      <div>
+                        <strong>{o.no}</strong>
+                        <p>{o.items.map((i: any) => i.quantity + '× ' + i.name).join(', ')}</p>
+                      </div>
+                      <Badge value={o.status} />
+                    </div>
+                  ))}
+                {!activeOrders.length && <Empty>Belum ada pesanan aktif.</Empty>}
+              </section>
+              <section className="panel">
+                <div className="section-head">
+                  <h2>Perlu perhatian</h2>
+                  <Activity size={19} />
+                </div>
+                {s.ingredients
+                  .filter((i) => i.trackStock === true && i.stock <= i.minStock)
+                  .map((i) => (
+                    <div className="list-row" key={i.id}>
+                      <span>{i.name}</span>
+                      <strong className="warning">
+                        {i.stock} {i.unit}
+                      </strong>
+                    </div>
+                  ))}
+                {!s.ingredients.some((i) => i.trackStock === true && i.stock <= i.minStock) && (
+                  <p className="muted">Tidak ada bahan di bawah batas stok minimum.</p>
+                )}
+                <p className="muted">
+                  {s.loans.filter((l) => !l.returnDate && l.dueDate < localDate()).length} buku
+                  melewati batas pengembalian.
+                </p>
+              </section>
+            </div>
+          </>
+        )}
       </>
     );
+  const hppNotice = showHpp && missingRecipeProducts.length > 0 && (
+    <div className="notice warning">
+      Kasir tetap bisa dipakai untuk uji coba. Menu tanpa resep/HPP dicatat dengan HPP Rp0 dan stok
+      bahan tidak dipotong; laba shift dan gaji bersifat sementara sampai resep dilengkapi.
+    </div>
+  );
+  // Classic opens a list, the new look shows every choice.
+  const Pick = classic ? Choice : Segments;
   if (tab === 'pos')
     content = (
       <>
-        <div className="section-head">
-          <div className="page-search">
-            <Search size={17} />
-            <input
-              placeholder="Cari menu…"
-              aria-label="Cari menu kasir"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <Choice
-            label="Kategori menu"
-            value={category}
-            onChange={setCategory}
-            options={[{ value: 'all', label: 'Semua kategori' }, ...categoryOptions()]}
-          />
-        </div>
-        <div className="notice">
-          {openShiftNow ? (
-            <>
-              <strong>{openShiftNow.name}</strong> · Shift sedang berjalan.
-            </>
-          ) : (
-            <>
-              <span>
-                {admin
-                  ? 'Tidak ada shift berjalan. Pilih shift yang sudah lewat pada pesanan untuk mencatat transaksi terlambat.'
-                  : 'Kamu belum cek in. Cek in dulu di Ringkasan supaya pesanan masuk ke shift-mu.'}
-              </span>
-              {!admin && (
-                <button className="button primary" onClick={() => setTab('dashboard')}>
-                  <Clock size={16} />
-                  Ke tombol cek in
-                </button>
+        {classic && (
+          <>
+            <div className="section-head">
+              <div className="page-search">
+                <Search size={17} />
+                <input
+                  placeholder="Cari menu…"
+                  aria-label="Cari menu kasir"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <Choice
+                label="Kategori menu"
+                value={category}
+                onChange={setCategory}
+                options={[{ value: 'all', label: 'Semua kategori' }, ...categoryOptions()]}
+              />
+            </div>
+            <div className="notice">
+              {openShiftNow ? (
+                <>
+                  <strong>{openShiftNow.name}</strong> · Shift sedang berjalan.
+                </>
+              ) : (
+                <>
+                  <span>
+                    {admin
+                      ? 'Tidak ada shift berjalan. Pilih shift yang sudah lewat pada pesanan untuk mencatat transaksi terlambat.'
+                      : 'Kamu belum cek in. Cek in dulu di Ringkasan supaya pesanan masuk ke shift-mu.'}
+                  </span>
+                  {!admin && (
+                    <button className="button primary" onClick={() => setTab('dashboard')}>
+                      <Clock size={16} />
+                      Ke tombol cek in
+                    </button>
+                  )}
+                  {admin && (
+                    <button className="button" onClick={() => setTab('roster')}>
+                      <CalendarDays size={16} />
+                      Buka kalender shift
+                    </button>
+                  )}
+                </>
               )}
-              {admin && (
-                <button className="button" onClick={() => setTab('roster')}>
-                  <CalendarDays size={16} />
-                  Buka kalender shift
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        {missingRecipeProducts.length > 0 && (
-          <div className="notice warning">
-            Kasir tetap bisa dipakai untuk uji coba. Menu tanpa resep/HPP dicatat dengan HPP Rp0 dan
-            stok bahan tidak dipotong; laba shift dan gaji bersifat sementara sampai resep
-            dilengkapi.
-          </div>
+            </div>
+            {hppNotice}
+          </>
         )}
         <div className="pos-layout">
-          <section>
+          <section className="pos-menu">
+            {!classic && (
+              <>
+                <div className="section-head">
+                  <div className="page-search">
+                    <Search size={17} />
+                    <input
+                      placeholder="Cari menu…"
+                      aria-label="Cari menu kasir"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="chips" role="group" aria-label="Kategori menu">
+                  {[{ value: 'all', label: 'Semua' }, ...categoryOptions()].map((c) => (
+                    <button
+                      type="button"
+                      key={c.value}
+                      aria-pressed={category === c.value}
+                      onClick={() => setCategory(c.value)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                {!openShiftNow && (
+                  <div className="notice row between wrap">
+                    <span>
+                      {admin
+                        ? 'Tidak ada shift berjalan. Pilih shift yang sudah lewat pada pesanan untuk mencatat transaksi terlambat.'
+                        : 'Kamu belum cek in. Cek in dulu supaya pesanan masuk ke shift-mu.'}
+                    </span>
+                    {admin ? (
+                      <button className="button" onClick={() => go('roster')}>
+                        <CalendarDays size={16} />
+                        Buka kalender shift
+                      </button>
+                    ) : myNextShift ? (
+                      <button
+                        className="button primary"
+                        disabled={busy}
+                        onClick={() => act('attendance.in', {}, 'Cek in tercatat')}
+                      >
+                        <Clock size={16} />
+                        Cek in {myNextShift.name}
+                      </button>
+                    ) : (
+                      <button className="button primary" onClick={() => go('dashboard')}>
+                        <Clock size={16} />
+                        Ke tombol cek in
+                      </button>
+                    )}
+                  </div>
+                )}
+                {hppNotice}
+              </>
+            )}
             <div className="product-grid">
               {filtered(s.products)
                 .filter(
@@ -1899,22 +2153,46 @@ export default function Cafe({ name }: { name: string }) {
                       showInCart(p.id);
                     }}
                   >
-                    {p.image ? (
-                      <img src={p.image} alt={p.name} />
+                    {classic ? (
+                      <>
+                        {p.image ? (
+                          <img src={p.image} alt={p.name} />
+                        ) : (
+                          <div className="product-icon">
+                            <Coffee size={42} />
+                          </div>
+                        )}
+                        <small>
+                          {categoryName(p.category)}
+                          {!s.recipes.some((r) => r.productId === p.id) && ' · HPP belum diisi'}
+                        </small>
+                        <h2>{p.name}</h2>
+                        <div className="row between">
+                          <strong>{money(p.price)}</strong>
+                          <Plus size={20} />
+                        </div>
+                      </>
                     ) : (
-                      <div className="product-icon">
-                        <Coffee size={42} />
-                      </div>
+                      <>
+                        {p.image ? (
+                          <img src={p.image} alt="" loading="lazy" />
+                        ) : (
+                          <div className="product-icon">
+                            <Coffee size={28} />
+                          </div>
+                        )}
+                        <h2>{p.name}</h2>
+                        <strong>{money(p.price)}</strong>
+                        {manage && !s.recipes.some((r) => r.productId === p.id) && (
+                          <small>HPP belum diisi</small>
+                        )}
+                        {inCart[p.id] > 0 && (
+                          <span className="product-count" aria-label={inCart[p.id] + ' di pesanan'}>
+                            {inCart[p.id]}
+                          </span>
+                        )}
+                      </>
                     )}
-                    <small>
-                      {categoryName(p.category)}
-                      {!s.recipes.some((r) => r.productId === p.id) && ' · HPP belum diisi'}
-                    </small>
-                    <h2>{p.name}</h2>
-                    <div className="row between">
-                      <strong>{money(p.price)}</strong>
-                      <Plus size={20} />
-                    </div>
                   </button>
                 ))}
             </div>
@@ -1973,10 +2251,28 @@ export default function Cafe({ name }: { name: string }) {
                       <Trash2 size={16} />
                     </button>
                   </div>
-                  {!s.recipes.some((r) => r.productId === i.id) && (
+                  {showHpp && !s.recipes.some((r) => r.productId === i.id) && (
                     <small className="warning">HPP belum diisi · untuk uji coba</small>
                   )}
                   <div className="row cart-item-edit">
+                    {!classic && (
+                      <button
+                        type="button"
+                        className="step"
+                        aria-label={'Kurangi ' + i.name}
+                        onClick={() =>
+                          setCart((c) =>
+                            i.quantity > 1
+                              ? c.map((x) =>
+                                  x.id === i.id ? { ...x, quantity: x.quantity - 1 } : x,
+                                )
+                              : c.filter((x) => x.id !== i.id),
+                          )
+                        }
+                      >
+                        <Minus size={18} />
+                      </button>
+                    )}
                     <NumberInput
                       aria-label={'Jumlah ' + i.name}
                       min={1}
@@ -1987,8 +2283,23 @@ export default function Cafe({ name }: { name: string }) {
                         setCart((c) => c.map((x) => (x.id === i.id ? { ...x, quantity } : x)))
                       }
                     />
+                    {!classic && (
+                      <button
+                        type="button"
+                        className="step"
+                        aria-label={'Tambah ' + i.name}
+                        disabled={i.quantity >= 100}
+                        onClick={() =>
+                          setCart((c) =>
+                            c.map((x) => (x.id === i.id ? { ...x, quantity: x.quantity + 1 } : x)),
+                          )
+                        }
+                      >
+                        <Plus size={18} />
+                      </button>
+                    )}
                     <input
-                      placeholder="Catatan pesanan"
+                      placeholder="Catatan"
                       aria-label={'Catatan ' + i.name}
                       value={i.notes || ''}
                       onChange={(e) =>
@@ -2019,7 +2330,7 @@ export default function Cafe({ name }: { name: string }) {
               onFree={setMemberFree}
             />
             <label>
-              Nama pemesan (opsional, untuk lacak pesanan)
+              Nama pemesan (opsional)
               <input
                 value={customerName}
                 maxLength={40}
@@ -2028,7 +2339,7 @@ export default function Cafe({ name }: { name: string }) {
                 onChange={(e) => setCustomerName(e.target.value)}
               />
             </label>
-            <Choice
+            <Pick
               label="Jenis pesanan"
               value={orderType}
               onChange={setOrderType}
@@ -2054,18 +2365,7 @@ export default function Cafe({ name }: { name: string }) {
               <span>Subtotal</span>
               <span>{money(subtotal)}</span>
             </div>
-            <label>
-              Diskon (Rp)
-              {/* A member's stamp reward is filled in here by itself; what is typed beyond it
-                  is the cashier's own discount (sent apart, the server adds the reward). */}
-              <NumberInput
-                min={0}
-                max={subtotal}
-                blankZero
-                value={allDiscount}
-                onValue={(n) => setDiscount(Math.max(0, n - freeValue))}
-              />
-            </label>
+            {!lite && discountField}
             {freeValue > 0 && (
               <small className="muted">
                 Termasuk hadiah member{' '}
@@ -2073,37 +2373,101 @@ export default function Cafe({ name }: { name: string }) {
                 {money(freeValue)}
               </small>
             )}
-            <label className="row">
-              <Checkbox checked={taxEnabled} onCheckedChange={(v) => setTaxEnabled(v === true)} />
-              Pajak {settings?.taxPercentage || 0}%<span className="ml-auto">{money(tax)}</span>
-            </label>
+            {lite ? (
+              <details className="cart-extra">
+                <summary>
+                  <span>Diskon & pajak</span>
+                  <span>
+                    {[discount > 0 && 'diskon ' + money(discount), tax > 0 && 'pajak ' + money(tax)]
+                      .filter(Boolean)
+                      .join(' · ') || 'tidak ada'}
+                  </span>
+                </summary>
+                {discountField}
+                {taxField}
+              </details>
+            ) : (
+              taxField
+            )}
             {/* Stays at the bottom of the order panel, so paying never needs a scroll past the menu. */}
             <div className="cart-pay" id="cart-pay">
               <div className="total row between">
                 <strong>Total</strong>
                 <strong>{money(total)}</strong>
               </div>
-              <div className="cart-pay-row">
-                <Choice
-                  label="Metode"
-                  value={paymentMethod}
-                  onChange={setPaymentMethod}
-                  options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
-                />
-                {paymentMethod === 'tunai' && (
-                  <label>
-                    Uang diterima
-                    <input
-                      type="number"
-                      min={0}
-                      value={cashPaid}
-                      onChange={(e) => setCashPaid(e.target.value)}
+              {classic ? (
+                <>
+                  <div className="cart-pay-row">
+                    <Choice
+                      label="Metode"
+                      value={paymentMethod}
+                      onChange={setPaymentMethod}
+                      options={opts(['tunai', 'qris', 'transfer', 'ewallet'])}
                     />
-                  </label>
-                )}
-              </div>
-              {paymentMethod === 'tunai' && (
-                <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
+                    {paymentMethod === 'tunai' && (
+                      <label>
+                        Uang diterima
+                        <input
+                          type="number"
+                          min={0}
+                          value={cashPaid}
+                          onChange={(e) => setCashPaid(e.target.value)}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {paymentMethod === 'tunai' && (
+                    <small>Kembalian {money(Math.max(0, Number(cashPaid) - total))}</small>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Segments
+                    label="Metode bayar"
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    options={PAY_METHODS}
+                  />
+                  {paymentMethod === 'tunai' && (
+                    <>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        aria-label="Uang diterima"
+                        placeholder="Uang diterima"
+                        value={cashPaid}
+                        onChange={(e) => setCashPaid(e.target.value)}
+                      />
+                      {total > 0 && (
+                        <div
+                          className="quick-cash"
+                          role="group"
+                          aria-label="Uang diterima, pilihan cepat"
+                        >
+                          {quickCash(total).map((n) => (
+                            <button
+                              type="button"
+                              key={n}
+                              aria-pressed={Number(cashPaid) === n}
+                              onClick={() => setCashPaid(String(n))}
+                            >
+                              {n === total ? 'Uang pas' : n / 1000 + ' rb'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {paymentMethod === 'tunai' && (
+                    <p className="row between change">
+                      <span>
+                        {Number(cashPaid) >= total || !cashPaid ? 'Kembalian' : 'Uang masih kurang'}
+                      </span>
+                      <strong>{money(Math.abs(cashPaid ? Number(cashPaid) - total : 0))}</strong>
+                    </p>
+                  )}
+                </>
               )}
               <button
                 className="button primary"
@@ -2133,12 +2497,128 @@ export default function Cafe({ name }: { name: string }) {
                   ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
               }
             >
-              Bayar · {money(total)}
+              Bayar {cart.reduce((n, i) => n + i.quantity, 0)} item · {money(total)}
             </button>
           )}
         </div>
       </>
     );
+  const orderCard = (o: Row) => (
+    <article className="panel order-card" key={o.id}>
+      <div className="row between">
+        <strong>{lite ? o.customerName || 'Tanpa nama' : o.no}</strong>
+        {/* In Lite the column already says where a running order stands. */}
+        {(!lite || !nextStatus[o.status]) && <Badge value={o.status} />}
+      </div>
+      <small>
+        {o.historicalEntry
+          ? `${fmtDate(o.date)} (diinput ${dateTime(o.createdAt)})`
+          : dateTime(o.createdAt)}{' '}
+        · {lite ? '' : shiftName(o.shiftId) + ' · '}
+        {o.orderType === 'takeaway'
+          ? 'Bawa pulang'
+          : o.tableId
+            ? 'Meja ' + s.tables.find((t) => t.id === o.tableId)?.number
+            : 'Makan di tempat'}
+        {lite ? ' · ' + o.no.split('-').pop() : o.customerName ? ' · ' + o.customerName : ''}
+      </small>
+      {showHpp && hasMissingHpp(o) && (
+        <div className="notice warning">
+          HPP belum diisi saat transaksi. Menu tersebut tercatat dengan HPP Rp0 dan stok bahan tidak
+          dipotong. Lengkapi HPP sebelum menghitung atau membayar gaji.
+        </div>
+      )}
+      <ul>
+        {o.items.map((i: any, n: number) => (
+          <li key={n}>
+            {i.quantity}× {i.name}
+            {i.notes && <small> · {i.notes}</small>}
+          </li>
+        ))}
+      </ul>
+      <div className="row between">
+        <strong>{money(o.total)}</strong>
+        <button className="icon-button" aria-label="Lihat struk" onClick={() => setReceipt(o)}>
+          <Printer size={18} />
+        </button>
+      </div>
+      <div className="row wrap">
+        {manage && o.status !== 'dibatalkan' && hasMissingHpp(o) && (
+          <button
+            className="button primary"
+            disabled={
+              busy ||
+              s.payrolls.some((pr) => pr.period === o.date.slice(0, 7) && pr.status === 'lunas')
+            }
+            onClick={() => completeHpp(o)}
+          >
+            <ChefHat size={15} />
+            Lengkapi HPP
+          </button>
+        )}
+        {manage && o.status !== 'dibatalkan' && (
+          <button className="button" disabled={busy} onClick={() => correctOrder(o)}>
+            <Pencil size={15} />
+            Koreksi
+          </button>
+        )}
+        {manage && (
+          <button className="button danger" disabled={busy} onClick={() => deleteOrder(o)}>
+            <Trash2 size={15} />
+            Hapus transaksi
+          </button>
+        )}
+        {o.status === 'menunggu_pembayaran' && (
+          <button className="button primary" disabled={busy} onClick={() => payOrder(o)}>
+            Terima pembayaran
+          </button>
+        )}
+        {nextStatus[o.status] && (
+          <button
+            className="button primary"
+            disabled={busy}
+            onClick={() => act('order.status', { id: o.id, status: nextStatus[o.status].to })}
+          >
+            {nextStatus[o.status].label}
+          </button>
+        )}
+        {manage && ['menunggu_pembayaran', 'diproses'].includes(o.status) && (
+          <button
+            className="button danger"
+            onClick={() =>
+              setModal({
+                title: 'Batalkan pesanan',
+                description: o.paid
+                  ? 'Lakukan pengembalian uang secara manual sebelum mengonfirmasi. Aplikasi tidak memproses refund bank.'
+                  : 'Stok pesanan akan dikembalikan.',
+                fields: [
+                  { key: 'reason', label: 'Alasan pembatalan', required: true },
+                  {
+                    key: 'refundRecorded',
+                    label: 'Pembayaran telah dikembalikan (jika sudah dibayar)',
+                    type: 'boolean',
+                  },
+                ],
+                initial: {},
+                submit: (v: any) => act('order.status', { id: o.id, status: 'dibatalkan', ...v }),
+              })
+            }
+          >
+            Batalkan
+          </button>
+        )}
+      </div>
+    </article>
+  );
+  // What still needs doing, oldest first, in the order the work happens.
+  const board = [
+    { label: 'Belum bayar', statuses: ['menunggu_pembayaran'] },
+    { label: 'Baru', statuses: ['diproses'] },
+    { label: 'Dibuat', statuses: ['sedang_dibuat'] },
+    { label: 'Siap', statuses: ['siap_disajikan'] },
+  ]
+    .map((b) => ({ ...b, orders: activeOrders.filter((o) => b.statuses.includes(o.status)) }))
+    .filter((b) => b.orders.length);
   const orderDays =
     tab === 'orders'
       ? ordersByDate(
@@ -2158,32 +2638,51 @@ export default function Cafe({ name }: { name: string }) {
   if (tab === 'orders')
     content = (
       <>
-        <div className="section-head">
-          <h1>Pesanan</h1>
-          <div className="row">
-            <span className="badge">{activeOrders.length} aktif</span>
-            <Choice
-              label="Filter status pesanan"
-              value={orderFilter}
-              onChange={setOrderFilter}
-              options={[
-                { value: 'all', label: 'Semua status' },
-                { value: 'hpp_incomplete', label: 'HPP belum lengkap' },
-                ...opts([
-                  'menunggu_pembayaran',
-                  'diproses',
-                  'sedang_dibuat',
-                  'siap_disajikan',
-                  'selesai',
-                  'dibatalkan',
-                ]),
-              ]}
-            />
+        {!lite && (
+          <div className="section-head">
+            <h1>Pesanan</h1>
+            <div className="row">
+              <span className="badge">{activeOrders.length} aktif</span>
+              <Choice
+                label="Filter status pesanan"
+                value={orderFilter}
+                onChange={setOrderFilter}
+                options={[
+                  { value: 'all', label: 'Semua status' },
+                  { value: 'hpp_incomplete', label: 'HPP belum lengkap' },
+                  ...opts([
+                    'menunggu_pembayaran',
+                    'diproses',
+                    'sedang_dibuat',
+                    'siap_disajikan',
+                    'selesai',
+                    'dibatalkan',
+                  ]),
+                ]}
+              />
+            </div>
           </div>
-        </div>
+        )}
+        {lite &&
+          (board.length ? (
+            <div className="order-board">
+              {board.map((b) => (
+                <section key={b.label}>
+                  <h2>
+                    {b.label} <span>{b.orders.length}</span>
+                  </h2>
+                  {b.orders.map(orderCard)}
+                </section>
+              ))}
+            </div>
+          ) : (
+            <Empty>Tidak ada pesanan yang menunggu.</Empty>
+          ))}
+        {lite && orderDays.length > 0 && <h2 className="history-title">Riwayat</h2>}
         {orderDays.slice(0, orderDaysShown).map((day, dayIndex) => {
           const open =
-            orderDaysOpen[day.date] ?? (dayIndex === 0 || !!search || orderFilter !== 'all');
+            orderDaysOpen[day.date] ??
+            ((!lite && dayIndex === 0) || !!search || orderFilter !== 'all');
           return (
             <details
               className="order-day"
@@ -2212,160 +2711,7 @@ export default function Cafe({ name }: { name: string }) {
                         {group.orders.length} pesanan · {money(group.total)}
                       </small>
                     </div>
-                    <div className="orders-grid">
-                      {group.orders.map((o) => (
-                        <article className="panel order-card" key={o.id}>
-                          <div className="row between">
-                            <strong>{o.no}</strong>
-                            <Badge value={o.status} />
-                          </div>
-                          <small>
-                            {o.historicalEntry
-                              ? `${fmtDate(o.date)} (diinput ${dateTime(o.createdAt)})`
-                              : dateTime(o.createdAt)}{' '}
-                            · {shiftName(o.shiftId)} ·{' '}
-                            {o.orderType === 'takeaway'
-                              ? 'Bawa pulang'
-                              : o.tableId
-                                ? 'Meja ' + s.tables.find((t) => t.id === o.tableId)?.number
-                                : 'Makan di tempat'}
-                            {o.customerName ? ' · ' + o.customerName : ''}
-                          </small>
-                          {hasMissingHpp(o) && (
-                            <div className="notice warning">
-                              HPP belum diisi saat transaksi. Menu tersebut tercatat dengan HPP Rp0
-                              dan stok bahan tidak dipotong. Lengkapi HPP sebelum menghitung atau
-                              membayar gaji.
-                            </div>
-                          )}
-                          <ul>
-                            {o.items.map((i: any, n: number) => (
-                              <li key={n}>
-                                {i.quantity}× {i.name}
-                                {i.notes && <small> · {i.notes}</small>}
-                              </li>
-                            ))}
-                          </ul>
-                          <div className="row between">
-                            <strong>{money(o.total)}</strong>
-                            <button
-                              className="icon-button"
-                              aria-label="Lihat struk"
-                              onClick={() => setReceipt(o)}
-                            >
-                              <Printer size={18} />
-                            </button>
-                          </div>
-                          <div className="row wrap">
-                            {admin && o.status !== 'dibatalkan' && hasMissingHpp(o) && (
-                              <button
-                                className="button primary"
-                                disabled={
-                                  busy ||
-                                  s.payrolls.some(
-                                    (pr) =>
-                                      pr.period === o.date.slice(0, 7) && pr.status === 'lunas',
-                                  )
-                                }
-                                onClick={() => completeHpp(o)}
-                              >
-                                <ChefHat size={15} />
-                                Lengkapi HPP
-                              </button>
-                            )}
-                            {admin && o.status !== 'dibatalkan' && (
-                              <button
-                                className="button"
-                                disabled={busy}
-                                onClick={() => correctOrder(o)}
-                              >
-                                <Pencil size={15} />
-                                Koreksi
-                              </button>
-                            )}
-                            {admin && (
-                              <button
-                                className="button danger"
-                                disabled={busy}
-                                onClick={() => deleteOrder(o)}
-                              >
-                                <Trash2 size={15} />
-                                Hapus transaksi
-                              </button>
-                            )}
-                            {o.status === 'menunggu_pembayaran' && (
-                              <button
-                                className="button primary"
-                                disabled={busy}
-                                onClick={() => payOrder(o)}
-                              >
-                                Terima pembayaran
-                              </button>
-                            )}
-                            {(
-                              {
-                                diproses: 'sedang_dibuat',
-                                sedang_dibuat: 'siap_disajikan',
-                                siap_disajikan: 'selesai',
-                              } as any
-                            )[o.status] && (
-                              <button
-                                className="button primary"
-                                disabled={busy}
-                                onClick={() =>
-                                  act('order.status', {
-                                    id: o.id,
-                                    status: (
-                                      {
-                                        diproses: 'sedang_dibuat',
-                                        sedang_dibuat: 'siap_disajikan',
-                                        siap_disajikan: 'selesai',
-                                      } as any
-                                    )[o.status],
-                                  })
-                                }
-                              >
-                                {
-                                  (
-                                    {
-                                      diproses: 'Mulai buat',
-                                      sedang_dibuat: 'Siap disajikan',
-                                      siap_disajikan: 'Selesaikan',
-                                    } as any
-                                  )[o.status]
-                                }
-                              </button>
-                            )}
-                            {admin && ['menunggu_pembayaran', 'diproses'].includes(o.status) && (
-                              <button
-                                className="button danger"
-                                onClick={() =>
-                                  setModal({
-                                    title: 'Batalkan pesanan',
-                                    description: o.paid
-                                      ? 'Lakukan pengembalian uang secara manual sebelum mengonfirmasi. Aplikasi tidak memproses refund bank.'
-                                      : 'Stok pesanan akan dikembalikan.',
-                                    fields: [
-                                      { key: 'reason', label: 'Alasan pembatalan', required: true },
-                                      {
-                                        key: 'refundRecorded',
-                                        label: 'Pembayaran telah dikembalikan (jika sudah dibayar)',
-                                        type: 'boolean',
-                                      },
-                                    ],
-                                    initial: {},
-                                    submit: (v: any) =>
-                                      act('order.status', { id: o.id, status: 'dibatalkan', ...v }),
-                                  })
-                                }
-                              >
-                                Batalkan
-                              </button>
-                            )}
-                          </div>
-                        </article>
-                      ))}
-                    </div>
+                    <div className="orders-grid">{group.orders.map(orderCard)}</div>
                   </section>
                 ))}
             </details>
@@ -3995,7 +4341,7 @@ export default function Cafe({ name }: { name: string }) {
       <main className="login">
         <Toaster />
         <BrandMark logo={settings?.logo} />
-        <p className="eyebrow">WINDS SPACE / PENGATURAN AWAL</p>
+        <p className={kicker}>Pengaturan awal</p>
         <h1>Siapkan ruang kafe Anda.</h1>
         <p>
           Akun {name} akan menjadi pemilik. Data operasional dimulai kosong. Setelah masuk, atur
@@ -4014,87 +4360,157 @@ export default function Cafe({ name }: { name: string }) {
     );
   return (
     <SidebarProvider>
-      <Toaster richColors />
-      <Sidebar>
-        <SidebarHeader>
-          <div className="brand">
-            <BrandMark logo={settings?.logo} />
-            <div>
-              <strong>WINDS SPACE</strong>
-              <small>CAFE MANAGEMENT</small>
+      <Toaster
+        richColors
+        theme={classic ? 'dark' : look.theme}
+        position={classic ? undefined : 'top-center'}
+      />
+      {!lite && (
+        <Sidebar>
+          <SidebarHeader>
+            <div className="brand">
+              <BrandMark logo={settings?.logo} />
+              <div>
+                {classic ? (
+                  <>
+                    <strong>WINDS SPACE</strong>
+                    <small>CAFE MANAGEMENT</small>
+                  </>
+                ) : (
+                  <strong>Winds Space</strong>
+                )}
+              </div>
             </div>
-          </div>
-        </SidebarHeader>
-        <SidebarContent>
-          {nav.map((g) => (
-            <SidebarGroup key={g.group}>
-              <SidebarGroupLabel>{g.group}</SidebarGroupLabel>
-              <SidebarMenu>
-                {g.items
-                  .filter(([id]) => admin || !restricted.includes(id as string))
-                  .map(([id, label, Icon]: any) => (
-                    <SidebarMenuItem key={id}>
-                      <SidebarMenuButton
-                        isActive={tab === id}
-                        onClick={() => {
-                          setTab(id);
-                          setSearch('');
-                        }}
-                      >
-                        <Icon size={18} />
-                        <span>{label}</span>
-                        {id === 'orders' && activeOrders.length > 0 && (
-                          <span className="nav-count">{activeOrders.length}</span>
-                        )}
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
-        </SidebarContent>
-        <SidebarFooter>
-          <a className="button" href="/" target="_blank">
-            Dashboard 3D <ArrowUpRight size={16} />
-          </a>
-          <a className="button" href="/menu" target="_blank">
-            Menu pelanggan <ArrowUpRight size={16} />
-          </a>
-          <div className="profile">
-            <div className="avatar">{actor.name.slice(0, 2).toUpperCase()}</div>
-            <div>
-              <strong>{actor.name}</strong>
-              <small>{actor.role === 'admin' ? 'Pemilik / admin' : 'Karyawan'}</small>
+          </SidebarHeader>
+          <SidebarContent>
+            {nav.map((g) => (
+              <SidebarGroup key={g.group}>
+                <SidebarGroupLabel className={classic ? 'uppercase' : undefined}>
+                  {g.group}
+                </SidebarGroupLabel>
+                <SidebarMenu>
+                  {g.items
+                    .filter(([id]) => admin || !restricted.includes(id as string))
+                    .map(([id, label, Icon]: any) => (
+                      <SidebarMenuItem key={id}>
+                        <MenuButton isActive={tab === id} onChoose={() => go(id)}>
+                          <Icon size={18} />
+                          <span>{label}</span>
+                          {id === 'orders' && activeOrders.length > 0 && (
+                            <span className="nav-count">{activeOrders.length}</span>
+                          )}
+                        </MenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                </SidebarMenu>
+              </SidebarGroup>
+            ))}
+          </SidebarContent>
+          <SidebarFooter>
+            <a className="button" href="/" target="_blank">
+              Dashboard 3D <ArrowUpRight size={16} />
+            </a>
+            <a className="button" href="/menu" target="_blank">
+              Menu pelanggan <ArrowUpRight size={16} />
+            </a>
+            <div className="profile">
+              <div className="avatar">{actor.name.slice(0, 2).toUpperCase()}</div>
+              <div>
+                <strong>{actor.name}</strong>
+                <small>{actor.role === 'admin' ? 'Pemilik / admin' : 'Karyawan'}</small>
+              </div>
+              <button className="icon-button" onClick={logout} aria-label="Keluar">
+                <LogOut size={17} />
+              </button>
             </div>
-            <button className="icon-button" onClick={logout} aria-label="Keluar">
-              <LogOut size={17} />
-            </button>
-          </div>
-        </SidebarFooter>
-      </Sidebar>
+          </SidebarFooter>
+        </Sidebar>
+      )}
       <SidebarInset>
         <header className="topbar">
           <div className="row">
-            <SidebarTrigger />
-            <span>Workspace</span>
-            <span className="muted">/</span>
-            <strong>{title}</strong>
+            {!lite ? (
+              <SidebarTrigger />
+            ) : liteNav.includes(tab) ? (
+              <BrandMark logo={settings?.logo} />
+            ) : (
+              <button
+                className="icon-button"
+                aria-label="Kembali ke Ringkasan"
+                onClick={() => go('dashboard')}
+              >
+                <ChevronLeft size={22} />
+              </button>
+            )}
+            {classic && (
+              <>
+                <span>Workspace</span>
+                <span className="muted">/</span>
+              </>
+            )}
+            <strong className="topbar-title">{title}</strong>
           </div>
+          {lite && (
+            <nav className="lite-nav" aria-label="Menu utama">
+              {liteNav.map((id) => {
+                const [, label, Icon] = navItem(id);
+                return (
+                  <button
+                    key={id}
+                    aria-current={tab === id ? 'page' : undefined}
+                    onClick={() => go(id)}
+                  >
+                    <Icon size={21} />
+                    <span>{liteLabel[id] || label}</span>
+                    {id === 'orders' && activeOrders.length > 0 && (
+                      <i className="nav-count">{activeOrders.length}</i>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
           <div className="row">
+            <span
+              className={'connection ' + (error ? 'offline' : '')}
+              title={synced ? 'Diperbarui ' + synced + ' WITA' : undefined}
+            >
+              <span className={error ? '' : 'hide-mobile'}>
+                {error ? 'Terputus' : 'Tersinkron'}
+              </span>
+            </span>
             <button
-              className="icon-button"
+              className="button look-button"
+              onClick={() =>
+                setModal({
+                  title: 'Pilih tampilan',
+                  description: 'Bisa diganti kapan saja. Pilihanmu tersimpan di perangkat ini.',
+                  looks: true,
+                })
+              }
+            >
+              <Palette size={18} />
+              <span>{classic ? 'Coba tampilan baru' : 'Tampilan'}</span>
+            </button>
+            <button
+              className={classic ? 'icon-button' : 'icon-button hide-mobile'}
               aria-label="Kalkulator cepat"
               onClick={() => setModal({ title: 'Kalkulator cepat', calculator: true })}
             >
               <Calculator size={19} />
             </button>
-            <span className={'connection ' + (error ? 'offline' : '')}>
-              {error ? 'Koneksi terputus' : 'Tersinkron'}
-            </span>
-            <small className="hide-mobile">{synced} WITA</small>
+            {!classic && (
+              <button
+                className="icon-button"
+                aria-label={look.theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+                onClick={look.toggle}
+              >
+                {look.theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+              </button>
+            )}
           </div>
         </header>
-        <main className="workspace">
+        <main className="workspace" data-mode={mode} data-tab={tab}>
           {error && (
             <div role="alert" className="error">
               {error} · Perubahan belum dikonfirmasi sampai server merespons.
@@ -4113,23 +4529,26 @@ export default function Cafe({ name }: { name: string }) {
             'attendance',
             'chat',
             'guide',
-          ].includes(tab) && (
-            <div className="page-search">
-              <Search size={17} />
-              <input
-                placeholder="Cari…"
-                aria-label="Cari data"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-          )}
+          ].includes(tab) &&
+            !(lite && tab === 'orders') && (
+              <div className="page-search">
+                <Search size={17} />
+                <input
+                  placeholder="Cari…"
+                  aria-label="Cari data"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+            )}
           {content}
         </main>
-        <footer className="app-footer">
-          <span>Winds Space · Operasional v1</span>
-          <span>Pembaruan otomatis 3 detik · Jadwal WITA</span>
-        </footer>
+        {classic && (
+          <footer className="app-footer">
+            <span>Winds Space · Operasional v1</span>
+            <span>Pembaruan otomatis 3 detik · Jadwal WITA</span>
+          </footer>
+        )}
       </SidebarInset>
       {admin && (
         <RosterPlanner
@@ -4155,7 +4574,24 @@ export default function Cafe({ name }: { name: string }) {
                 'Isi data lalu simpan. Perubahan berlaku pada semua perangkat.'}
             </DialogDescription>
           </DialogHeader>
-          {modal?.calculator ? (
+          {modal?.looks ? (
+            <div className="look-choices">
+              {LOOKS.map((l) => (
+                <button
+                  type="button"
+                  key={l.mode}
+                  aria-pressed={mode === l.mode}
+                  onClick={() => {
+                    pickMode(l.mode);
+                    setModal(null);
+                  }}
+                >
+                  <strong>{l.label}</strong>
+                  <span>{l.text}</span>
+                </button>
+              ))}
+            </div>
+          ) : modal?.calculator ? (
             <CalculatorPanel />
           ) : modal?.qr ? (
             <QrPanel tables={s.tables} name={settings?.name || 'Winds Space'} />

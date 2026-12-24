@@ -47,7 +47,7 @@
   border-radius: var(--radius-sm, 0.5rem);
   background: var(--background);
 }
-.search input {
+.search input:not([type='checkbox']):not([type='radio']) {
   flex: 1;
   min-width: 0;
   border: 0;
@@ -197,9 +197,9 @@
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
 }
 .warn {
-  background: color-mix(in srgb, #f2b84b 12%, transparent);
-  border: 1px solid color-mix(in srgb, #f2b84b 40%, transparent);
-  color: #f6d595;
+  background: var(--st-warn-bg, color-mix(in srgb, #f2b84b 12%, transparent));
+  border: 1px solid var(--st-warn-line, color-mix(in srgb, #f2b84b 40%, transparent));
+  color: var(--st-warn-text, #f6d595);
 }
 .tableWrap {
   overflow-x: auto;

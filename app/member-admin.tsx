@@ -1,7 +1,7 @@
 'use client';
 // Member tab in the café system: the member list and each member's card (gifts are claimed here),
 // and for the admin the rules, the yearly gift collection and the sign-up QR poster.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import QRCode from 'qrcode';
 import { Box, CupSoda, Download, Gift, Printer, Ticket, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,8 +17,10 @@ import {
   STAMPS_PER_CARD,
   type CardDesign,
 } from '@/lib/member';
-import MemberCard3D from './member/card-3d';
 import { TEMPLATE_HEIGHT, TEMPLATE_WIDTH, drawTemplate } from './member/card-art';
+
+// The 3D library is large: it loads when a card is opened, not with the till.
+const MemberCard3D = lazy(() => import('./member/card-3d'));
 
 type Act = (action: string, payload: Record<string, unknown>, success?: string) => Promise<unknown>;
 const day = (iso?: string | null) =>
@@ -908,7 +910,9 @@ function CardDesignPanel({ s, busy, act }: { s: State; busy: boolean; act: Act }
   return (
     <div className="member-panel member-design">
       <div className="member-design-preview">
-        <MemberCard3D face={SAMPLE_FACE} design={design} fresh={2} />
+        <Suspense fallback={null}>
+          <MemberCard3D face={SAMPLE_FACE} design={design} fresh={2} />
+        </Suspense>
         <small className="muted">
           Pratinjau langsung (belum tersimpan sampai kamu tekan Simpan). Geser untuk memutar, ketuk
           untuk membalik.

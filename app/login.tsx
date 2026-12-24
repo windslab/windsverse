@@ -1,9 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Coffee, ShieldCheck, Eye, EyeOff, ArrowRight } from 'lucide-react';
+import { ArrowRight, Coffee, Eye, EyeOff, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { useStaffTheme } from './staff-look';
 import Cafe from './cafe';
 import { BrandMark } from '@/components/brand-mark';
 export default function Login() {
+  const look = useStaffTheme();
   const [ready, setReady] = useState(false),
     [signedIn, setSignedIn] = useState(false),
     [canActivate, setCanActivate] = useState(false),
@@ -46,51 +48,81 @@ export default function Login() {
         <p>Menyiapkan ruang kafe…</p>
       </main>
     );
-  if (signedIn) return <Cafe name="" />;
+  if (signedIn) return <Cafe name="" look={look} />;
   return (
     <main className="auth-page">
-      <section className="auth-story">
-        <div className="brand">
-          <BrandMark logo={logo} />
+      {look.classic ? (
+        <section className="auth-story">
+          <div className="brand">
+            <BrandMark logo={logo} />
+            <div>
+              <strong>WINDS SPACE</strong>
+              <small>CAFE MANAGEMENT</small>
+            </div>
+          </div>
           <div>
-            <strong>WINDS SPACE</strong>
-            <small>CAFE MANAGEMENT</small>
+            <p className="eyebrow">RUANG KERJA TIM KAFE</p>
+            <h1>
+              Setiap shift,
+              <br />
+              cerita baru.
+            </h1>
+            <p>
+              Pesanan, jadwal, dan hasil kerja tim.
+              <br />
+              Semuanya dimulai dari sini.
+            </p>
+            <div className="auth-scene" aria-hidden="true">
+              <span className="auth-steam">∿ ∿ ∿</span>
+              <Coffee size={100} strokeWidth={1} />
+              <div className="auth-counter" />
+              <span className="auth-dot dot-one" />
+              <span className="auth-dot dot-two" />
+            </div>
           </div>
-        </div>
-        <div>
-          <p className="eyebrow">RUANG KERJA TIM KAFE</p>
-          <h1>
-            Setiap shift,
-            <br />
-            cerita baru.
-          </h1>
-          <p>
-            Pesanan, jadwal, dan hasil kerja tim.
-            <br />
-            Semuanya dimulai dari sini.
-          </p>
-          <div className="auth-scene" aria-hidden="true">
-            <span className="auth-steam">∿ ∿ ∿</span>
-            <Coffee size={100} strokeWidth={1} />
-            <div className="auth-counter" />
-            <span className="auth-dot dot-one" />
-            <span className="auth-dot dot-two" />
-          </div>
-        </div>
-        <small>Coffee, Space & Conversation</small>
-      </section>
+          <small>Coffee, Space & Conversation</small>
+        </section>
+      ) : (
+        <header className="auth-top">
+          <a className="brand" href="/">
+            <BrandMark logo={logo} />
+            <strong>Winds Space</strong>
+          </a>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={look.theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+            onClick={look.toggle}
+          >
+            {look.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+        </header>
+      )}
       <section className="auth-panel">
         <div className="auth-card">
-          <span className="auth-icon">
-            <ShieldCheck size={25} />
-          </span>
-          <p className="eyebrow">{activate ? 'AKTIVASI PEMILIK' : 'SELAMAT DATANG KEMBALI'}</p>
-          <h2>{activate ? 'Buat akses admin.' : 'Masuk ke ruang kafe.'}</h2>
-          <p className="muted">
-            {activate
-              ? 'Masukkan kode penyiapan, lalu tentukan ID dan PIN milikmu. Setelah disimpan, gunakan keduanya untuk masuk dari perangkat mana pun.'
-              : 'Gunakan ID dan PIN yang diberikan admin. Admin dan karyawan masuk di halaman yang sama.'}
-          </p>
+          {look.classic ? (
+            <>
+              <span className="auth-icon">
+                <ShieldCheck size={25} />
+              </span>
+              <p className="eyebrow">{activate ? 'AKTIVASI PEMILIK' : 'SELAMAT DATANG KEMBALI'}</p>
+              <h2>{activate ? 'Buat akses admin.' : 'Masuk ke ruang kafe.'}</h2>
+              <p className="muted">
+                {activate
+                  ? 'Masukkan kode penyiapan, lalu tentukan ID dan PIN milikmu. Setelah disimpan, gunakan keduanya untuk masuk dari perangkat mana pun.'
+                  : 'Gunakan ID dan PIN yang diberikan admin. Admin dan karyawan masuk di halaman yang sama.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>{activate ? 'Buat akses admin' : 'Masuk staf'}</h1>
+              <p className="muted">
+                {activate
+                  ? 'Masukkan kode penyiapan, lalu tentukan ID dan PIN milikmu.'
+                  : 'Pakai ID dan PIN dari admin.'}
+              </p>
+            </>
+          )}
           <form
             className="stack"
             onSubmit={async (e) => {
@@ -223,7 +255,7 @@ export default function Login() {
             )}
             <button className="button primary auth-submit" disabled={busy}>
               {busy ? 'Memproses…' : activate ? 'Aktifkan & masuk' : 'Masuk'}
-              <ArrowRight size={18} />
+              {look.classic && <ArrowRight size={18} />}
             </button>
           </form>
           {!activate && (
@@ -245,14 +277,27 @@ export default function Login() {
             </button>
           )}
           <div className="auth-footer">
-            <a href="/menu" className="button auth-home-link">
-              Lihat menu kafe
-              <ArrowRight size={15} />
-            </a>
-            <a href="/" className="button auth-home-link">
-              Winds Verse
-              <ArrowRight size={15} />
-            </a>
+            {look.classic ? (
+              <>
+                <a href="/menu" className="button auth-home-link">
+                  Lihat menu kafe
+                  <ArrowRight size={15} />
+                </a>
+                <a href="/" className="button auth-home-link">
+                  Winds Verse
+                  <ArrowRight size={15} />
+                </a>
+              </>
+            ) : (
+              <>
+                <a href="/menu" className="text-link">
+                  Menu kafe
+                </a>
+                <a href="/" className="text-link">
+                  Halaman utama
+                </a>
+              </>
+            )}
           </div>
         </div>
       </section>
