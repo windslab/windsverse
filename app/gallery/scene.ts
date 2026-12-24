@@ -1,16 +1,9 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import {
-  doorLeaf,
-  fillet,
-  leafHeight,
-  plasterMaps,
-  roomShell,
-  signMaker,
-  soft,
-  wall,
-} from './building';
+import { fillet, plasterMaps, roomShell, signMaker, soft, wall } from './building';
+import { blackHole } from './portal';
+import { ceiling, doorFrame, roundDoor, roundFrame, woodMaps } from './wood';
 import { ROOMS } from './rooms';
 import { ON_PLINTH, piece, type Piece } from './objects';
 
@@ -23,7 +16,12 @@ const HALF = 3.4,
   LAST = ROOMS.length - 1,
   END = FIRST + STEP * LAST + 2.2,
   DOOR = { w: 2.4, h: 2.72 },
-  GATE = { w: 3.5, h: 4.15 },
+  // The round front door: its opening, its frame and the leaf that rolls into the wall.
+  GATE = { y: 2.02, open: 1.95, frame: 2.42, leaf: 2.04 },
+  TOP = GATE.y + GATE.frame,
+  // The last room lies beyond a black hole that hangs in front of the end wall.
+  HOLE = { y: 1.84, z: -END + 1.15 },
+  BEYOND = 1.4,
   EYE = 1.62,
   DEPTH = 3.1;
 
@@ -86,8 +84,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         dithering: true,
       }),
     plaster = plasterOf(0xf1ede4),
-    dark = new THREE.MeshStandardMaterial({ color: 0x151614, roughness: 0.85 }),
-    brass = new THREE.MeshStandardMaterial({ color: 0xb8975a, roughness: 0.3, metalness: 0.9 });
+    wood = new THREE.MeshStandardMaterial({
+      ...woodMaps(coarse ? 256 : 512),
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.58,
+      dithering: true,
+    });
 
   const radial = glowTexture((x, s) => {
     const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
@@ -185,75 +187,34 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       -END / 2,
     );
   }
-  mesh(
-    scene,
-    wall(HALF * 2 + 1, HEIGHT, [{ at: HALF + 0.5, ...DOOR }]),
-    plaster,
-    -HALF - 0.5,
-    0,
-    -END,
-  );
+  mesh(scene, wall(HALF * 2 + 1, HEIGHT, []), plaster, -HALF - 0.5, 0, -END);
   // (0, 0) of a fillet is its corner, with the walls running to -x and -z from there.
   mesh(scene, fillet(HEIGHT), plaster, HALF, 0, -END).rotation.y = Math.PI / 2;
   mesh(scene, fillet(HEIGHT), plaster, -HALF, 0, -END).rotation.y = Math.PI;
-  const ceiling = mesh(scene, new THREE.PlaneGeometry(HALF * 2, END), dark, 0, HEIGHT, -END / 2);
-  ceiling.rotation.x = Math.PI / 2;
+  const roof = ceiling(HALF * 2, END, STEP / 2, wood);
+  roof.position.y = HEIGHT;
+  scene.add(shine(roof, 0.12));
 
   // The facade, seen from the street at night.
   const front = new THREE.Group();
   scene.add(front);
-  mesh(front, wall(30, 13, [{ at: 15, ...GATE }]), plaster, -15, 0, 0.32);
-  const doors = [-1, 1].map((side) => {
-    const hinge = new THREE.Group();
-    hinge.position.set((side * GATE.w) / 2, 0, 0);
-    const w = GATE.w / 2 - 0.006,
-      h = GATE.h - 0.012,
-      paint = new THREE.MeshStandardMaterial({
-        color: 0x2c4f39,
-        normalMap: coat.normalMap,
-        normalScale: new THREE.Vector2(0.06, 0.06),
-        roughness: 0.62,
-      });
-    mesh(hinge, doorLeaf(w, h, side), paint, 0, 0.006);
-    // Half-round slats, each a little different in tone and depth, as painted timber is.
-    const count = 15,
-      slats = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.043, 1, 6, 12), paint, count),
-      m = new THREE.Matrix4(),
-      tone = new THREE.Color();
-    for (let i = 0; i < count; i++) {
-      const from = 0.14 + i * 0.0935,
-        uneven = Math.sin(i * 12.9 + side) * 0.5 + 0.5,
-        tall = leafHeight(h, from) - 0.32;
-      m.makeScale(1, tall / 1.086, 1);
-      m.setPosition(-side * from, 0.15 + tall / 2, 0.026 + uneven * 0.004);
-      slats.setMatrixAt(i, m);
-      slats.setColorAt(i, tone.setScalar(0.86 + uneven * 0.2));
-    }
-    hinge.add(slats);
-    mesh(hinge, new THREE.CapsuleGeometry(0.02, 1.45, 8, 16), brass, -side * (w - 0.1), 1.75, 0.15);
-    for (const y of [1.14, 2.36])
-      mesh(
-        hinge,
-        new THREE.CylinderGeometry(0.011, 0.015, 0.12, 12),
-        brass,
-        -side * (w - 0.1),
-        y,
-        0.09,
-      ).rotation.x = Math.PI / 2;
-    front.add(shine(hinge, 0.3));
-    return hinge;
-  });
-  const seam = mesh(
+  mesh(
     front,
-    new THREE.PlaneGeometry(0.5, GATE.h),
-    beam(radial, 0xffd9a0, 0.5),
+    wall(30, 13, [], 0.44, { x: 15, y: GATE.y, r: GATE.open + 0.15 }),
+    plaster,
+    -15,
     0,
-    GATE.h / 2,
-    0.12,
+    0.42,
   );
+  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.56, wood), 0.25);
+  ring.position.set(0, GATE.y, 0.52);
+  front.add(ring);
+  const leaf = shine(roundDoor(GATE.leaf, wood), 0.25);
+  leaf.position.set(0, GATE.y, 0.2);
+  front.add(leaf);
   const sill = mesh(
     front,
-    new THREE.PlaneGeometry(GATE.w * 2.1, 6),
+    new THREE.PlaneGeometry(6.6, 6),
     beam(spill, 0xffdcab, 0.16),
     0,
     0.012,
@@ -285,27 +246,24 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         new THREE.PlaneGeometry(c.width * k, c.height * k),
         flat(new THREE.CanvasTexture(c), 0.5),
         0.015,
-        GATE.h + 0.71,
-        0.326,
+        TOP + 0.5,
+        0.426,
       );
     shadow.renderOrder = 1;
-    mesh(
-      front,
-      new THREE.PlaneGeometry(w, h),
-      flat(map, 0.97),
-      0,
-      GATE.h + 0.78,
-      0.36,
-    ).renderOrder = 2;
+    mesh(front, new THREE.PlaneGeometry(w, h), flat(map, 0.97), 0, TOP + 0.57, 0.46).renderOrder =
+      2;
   });
-  mesh(front, new THREE.PlaneGeometry(9, 4.6), beam(radial, 0xffe2b8, 0.12), 0, GATE.h + 0.9, 0.33);
+  mesh(front, new THREE.PlaneGeometry(9, 4.6), beam(radial, 0xffe2b8, 0.12), 0, TOP + 0.7, 0.43);
 
   // Rooms.
   const sign = signMaker(DOOR.h, DOOR.w, radial);
   const targets: THREE.Mesh[] = [];
   const rooms = ROOMS.map((room, i) => {
     const g = new THREE.Group(),
-      { side, z } = place[i];
+      { side } = place[i],
+      // Seen from the hall this one is not a doorway but a black hole.
+      portal = i === LAST,
+      z = place[i].z - (portal ? BEYOND : 0);
     g.position.set(side * HALF, 0, z);
     g.rotation.y = (-side * Math.PI) / 2;
     scene.add(g);
@@ -317,7 +275,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     shell.receiveShadow = true;
     const lid = mesh(g, new THREE.PlaneGeometry(3.8, 5), plasterOf(tint), 0, 4, -2.8);
     lid.rotation.x = Math.PI / 2;
-    const plaque = sign(room.name);
+    const plaque = sign(room.name, !portal);
+    if (portal) plaque.group.position.z = BEYOND;
+    else g.add(shine(doorFrame(DOOR.w, DOOR.h, 0.34, wood), 0.25));
     g.add(shine(plaque.group, 0.9));
     const floor = mesh(
       g,
@@ -328,6 +288,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       1.6,
     );
     floor.rotation.x = -Math.PI / 2;
+    floor.visible = !portal;
     const pool = mesh(
       g,
       new THREE.PlaneGeometry(4.2, 4.2),
@@ -355,6 +316,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (HEIGHT - 0.4) / 2,
       0.05,
     );
+    if (portal) hit.position.z = HOLE.z - z;
     hit.userData.pick = i;
     targets.push(hit);
     return {
@@ -371,12 +333,36 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   });
   const gateHit = mesh(
     front,
-    new THREE.PlaneGeometry(GATE.w + 1, GATE.h + 1.6),
+    new THREE.CircleGeometry(GATE.frame + 0.1, 32),
     new THREE.MeshBasicMaterial({ visible: false }),
     0,
-    2.8,
-    0.2,
+    GATE.y,
+    0.6,
   );
+
+  const hole = blackHole(1.8, coarse);
+  hole.mesh.position.set(0, HOLE.y, HOLE.z);
+  scene.add(hole.mesh);
+  // Its light on the wall behind and the floor below.
+  const embers = [
+    mesh(
+      scene,
+      new THREE.PlaneGeometry(6.6, 5),
+      beam(radial, 0xff9a4a, 0.3),
+      0,
+      HOLE.y,
+      -END + 0.02,
+    ),
+    mesh(
+      scene,
+      new THREE.PlaneGeometry(6.4, 5),
+      beam(radial, 0xff8a3c, 0.3),
+      0,
+      0.013,
+      HOLE.z + 0.4,
+    ),
+  ];
+  embers[1].rotation.x = -Math.PI / 2;
 
   // Three lamps serve every room: only the rooms around the guest are ever in sight.
   const lamps = [0, 1, 2].map(() => {
@@ -501,17 +487,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     want.shift.set(0, 0);
     if (!opened) {
       const need =
-        (GATE.w + (portrait ? 0.7 : 5)) /
+        (GATE.frame * 2 + (portrait ? 0.3 : 4)) /
         2 /
         (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
       want.at.set(0, 1.55, Math.max(portrait ? 9.5 : 8.4, need));
-      want.look.set(0, portrait ? 2.5 : 2.75, 0);
+      want.look.set(0, portrait ? 2.6 : 2.85, 0);
       if (!portrait) want.shift.y = 0.05;
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
       if (side) want.at.set(side * (HALF - far), 1.6, z + 0.25);
-      else want.at.set(0.25, 1.6, z + far);
+      else want.at.set(0, 1.6, -END - (portrait ? 0.75 : 0.95));
       want.look.copy(rooms[inside].center);
       want.shift.set(portrait ? 0 : -0.17, portrait ? 0.19 : 0);
     } else {
@@ -679,16 +665,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     const ease = (speed: number) => (still ? 1 : 1 - Math.exp(-dt * speed));
     walk += (target - walk) * ease(5);
-    ajar += ((!opened && hovered === 'door' ? 0.13 : 0.012) - ajar) * ease(5);
+    ajar += ((!opened && hovered === 'door' ? 0.42 : 0) - ajar) * ease(5);
     openness = THREE.MathUtils.clamp(openness + (opened ? dt / (still ? 0.01 : 2.4) : 0), 0, 1);
-    const swing = Math.max(ajar, THREE.MathUtils.smootherstep(openness, 0, 1) * 1.72);
-    doors[0].rotation.y = swing;
-    doors[1].rotation.y = -swing;
-    const light = Math.min(1, swing * 1.6);
-    seam.scale.x = 1 + swing * 9;
-    seam.material.opacity = (0.5 + light * 0.25) * (1 - openness);
-    sill.material.opacity = 0.13 + light * 0.5;
-    sill.scale.x = 0.55 + light * 0.45;
+    // A heavy wheel: it takes a moment to start and turns exactly as far as it travels.
+    const away = Math.max(ajar, THREE.MathUtils.smootherstep(openness, 0, 1) * 4.12);
+    leaf.position.x = away;
+    leaf.rotation.z = -away / GATE.leaf;
+    leaf.visible = openness < 1;
+    const light = Math.min(1, away / 2.6);
+    sill.material.opacity = 0.05 + light * 0.5;
+    sill.position.x = (light - 1) * 1.2 * (away > 0.02 ? 1 : 0);
+    sill.scale.x = 0.4 + light * 0.6;
     street.intensity = 46 * (1 - openness * 0.7);
 
     aim();
@@ -723,6 +710,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
+    // Through the black hole there is only dark, until the sky on the other side.
+    const at = pose.at.z,
+      seen =
+        at > HOLE.z
+          ? THREE.MathUtils.smoothstep(at - HOLE.z, 0.3, 1.5)
+          : THREE.MathUtils.smoothstep(-END - 0.4 - at, 0, 0.32);
+    renderer.toneMappingExposure = 1.05 * seen;
+    hole.mesh.visible = embers[0].visible = embers[1].visible = at > HOLE.z && walk > LAST - 3.2;
+    hole.uniforms.time.value = still ? 4 : time;
+    hole.uniforms.power.value = 1 + rooms[LAST].warmth * 0.5;
+    hole.mesh.position.y = HOLE.y + (still ? 0 : Math.sin(time * 0.6) * 0.05);
     camera.setViewOffset(w, h, pose.shift.x * w, pose.shift.y * h, w, h);
 
     const here = inside ?? walk;
@@ -744,7 +742,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (Math.abs(i - here) < 1.5) {
         const { side, z } = place[i],
           reach = DEPTH - 1.5;
-        lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach));
+        lamp.position.set(side * (HALF + reach), 3.85, z - (side ? 0 : reach + BEYOND));
         lamp.target.position.copy(room.center).setY(1.05);
         lamp.color.setHex(ROOMS[i].id === 'telescope' ? 0xcfdcff : 0xfff0da);
         lamp.intensity =
@@ -752,7 +750,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     });
     hall.position.set(0, 3.5, pose.at.z - 2.4);
-    hall.intensity = (9 + 10 * (1 - arrival)) * Math.max(0.25, openness);
+    // The end of the hall is left dim, for the black hole to light by itself.
+    hall.intensity =
+      (1 - 0.72 * THREE.MathUtils.smoothstep(here, LAST - 1, LAST)) *
+      (9 + 10 * (1 - arrival)) *
+      Math.max(0.25, openness);
     dust.position.z = opened ? pose.at.z + 1 : 0;
     dust.position.y = Math.sin(time * 0.16) * 0.12;
     dust.rotation.y = Math.sin(time * 0.06) * 0.05;

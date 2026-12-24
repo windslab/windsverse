@@ -12,11 +12,11 @@ const canvas2d = (w: number, h: number) => {
   return [c, c.getContext('2d', { willReadFrequently: true })!] as const;
 };
 
-/** Smooth noise that repeats every `period` cells, so its texture has no seams. */
-function noise(x: number, y: number, period: number, seed: number) {
+/** Smooth noise that repeats every `period` cells (`across` of them along x), so its texture has no seams. */
+export function noise(x: number, y: number, period: number, seed: number, across = period) {
   const at = (i: number, j: number) => {
     const n =
-      Math.sin(((i + period) % period) * 127.1 + ((j + period) % period) * 311.7 + seed * 74.7) *
+      Math.sin(((i + across) % across) * 127.1 + ((j + period) % period) * 311.7 + seed * 74.7) *
       43758.5453;
     return n - Math.floor(n);
   };
@@ -76,11 +76,17 @@ export function plasterMaps(size: number) {
 }
 
 /** An opening's outline: straight sides and generously rounded upper corners. */
-const RADIUS = 0.42;
+export const RADIUS = 0.42;
 type Hole = { at: number; w: number; h: number };
 
 /** A thick wall with its doorways cut out and every edge rounded. Faces +z, front at z = 0. */
-export function wall(width: number, height: number, holes: Hole[], thickness = 0.34) {
+export function wall(
+  width: number,
+  height: number,
+  holes: Hole[],
+  thickness = 0.34,
+  round?: { x: number; y: number; r: number },
+) {
   const s = new THREE.Shape().moveTo(0, -0.2);
   for (const { at, w, h } of [...holes].sort((a, b) => a.at - b.at)) {
     const l = at - w / 2,
@@ -93,6 +99,7 @@ export function wall(width: number, height: number, holes: Hole[], thickness = 0
       .lineTo(r, -0.2);
   }
   s.lineTo(width, -0.2).lineTo(width, height).lineTo(0, height).closePath();
+  if (round) s.holes.push(new THREE.Path().absarc(round.x, round.y, round.r, 0, Math.PI * 2, true));
   const bevel = 0.055,
     g = new THREE.ExtrudeGeometry(s, {
       depth: thickness - bevel * 2,
@@ -101,45 +108,11 @@ export function wall(width: number, height: number, holes: Hole[], thickness = 0
       bevelSize: bevel,
       bevelOffset: -bevel,
       bevelSegments: 5,
-      curveSegments: 14,
+      curveSegments: round ? 96 : 14,
     });
   g.translate(0, 0, bevel - thickness);
   return toCreasedNormals(g, 0.7);
 }
-
-/** One leaf of the front door, its upper outer corner following the opening. `side` is its hinge. */
-export function doorLeaf(w: number, h: number, side: number) {
-  const s = new THREE.Shape(),
-    r = RADIUS;
-  if (side < 0)
-    s.moveTo(0, 0)
-      .lineTo(w, 0)
-      .lineTo(w, h)
-      .lineTo(r, h)
-      .absarc(r, h - r, r, Math.PI / 2, Math.PI, false)
-      .lineTo(0, 0);
-  else
-    s.moveTo(-w, 0)
-      .lineTo(0, 0)
-      .lineTo(0, h - r)
-      .absarc(-r, h - r, r, 0, Math.PI / 2, false)
-      .lineTo(-w, h)
-      .lineTo(-w, 0);
-  const g = new THREE.ExtrudeGeometry(s, {
-    depth: 0.05,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.02,
-    bevelOffset: -0.02,
-    bevelSegments: 4,
-    curveSegments: 14,
-  });
-  g.translate(0, 0, -0.025);
-  return toCreasedNormals(g, 0.7);
-}
-/** How high the leaf still is at a distance from its hinge. */
-export const leafHeight = (h: number, from: number) =>
-  from >= RADIUS ? h : h - RADIUS + Math.sqrt(RADIUS ** 2 - (RADIUS - from) ** 2);
 
 /** A room without a hard corner: walls sweep round into each other and up into the ceiling. */
 export function roomShell(width: number, depth: number, height: number) {
@@ -326,7 +299,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     }),
     bulb = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
 
-  return (text: string): Sign => {
+  return (text: string, doorway = true): Sign => {
     const group = new THREE.Group(),
       letters = stencil(text),
       ratio = letters.width / letters.height,
@@ -486,7 +459,7 @@ export function signMaker(doorTop: number, doorWidth: number, glow: THREE.Textur
     l.arcTo(w / 2 - dw / 2, sill - 10, w / 2, sill - 10, r);
     l.arcTo(w / 2 + dw / 2, sill - 10, w / 2 + dw / 2, h, r);
     l.lineTo(w / 2 + dw / 2, h);
-    l.fill();
+    if (doorway) l.fill();
     const map = new THREE.CanvasTexture(wallLight);
     map.anisotropy = 8;
     const light = new THREE.MeshBasicMaterial({
