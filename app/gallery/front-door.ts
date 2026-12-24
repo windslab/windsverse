@@ -1,62 +1,27 @@
 import * as THREE from 'three';
 
-// The round front door, one solid wheel of planks with a sign (W and V, interlaced) carved faintly
+// The round front door, one solid wheel of planks with a sign (W and V in one line) carved faintly
 // across all of it, and the bulb that lights it.
 
 const THICK = 0.13;
 
 /**
- * The sign on the door: a wide W and a tall V in one even line, woven through each other. Their
- * tips all lie on one circle, just inside the edge of the door. `r` is the door's radius in pixels.
+ * The sign on the door, drawn in one line: a W whose second half is a V, its last arm rising along
+ * the edge of the door and curling over like a gust of wind. `r` is the door's radius in pixels.
  */
 function sign(x: CanvasRenderingContext2D, r: number) {
-  const rim = 0.87,
-    // Tips are given by their direction from the middle of the door, in degrees.
-    tip = (deg: number) =>
-      [
-        Math.cos((deg * Math.PI) / 180) * rim * r,
-        -Math.sin((deg * Math.PI) / 180) * rim * r,
-      ] as const,
-    line = 0.058 * r,
-    w = new Path2D(),
-    v = new Path2D(),
-    arm = (path: Path2D, side: number, bend: [number, number], to: readonly [number, number]) =>
-      path.quadraticCurveTo(side * bend[0] * r, -bend[1] * r, to[0], to[1]);
-  // The outer arms open like a cup; the inner ones meet in a point.
-  w.moveTo(...tip(154));
-  arm(w, -1, [0.5, -0.12], tip(246));
-  w.lineTo(0, -0.27 * r);
-  w.lineTo(...tip(294));
-  arm(w, 1, [0.5, -0.12], tip(26));
-  v.moveTo(...tip(119));
-  arm(v, -1, [0.16, 0.02], tip(270));
-  arm(v, 1, [0.16, 0.02], tip(61));
-  const draw = (path: Path2D, gap: boolean) => {
-    if (gap) {
-      x.globalCompositeOperation = 'destination-out';
-      x.lineWidth = line * 1.95;
-      x.stroke(path);
-      x.globalCompositeOperation = 'source-over';
-    }
-    x.lineWidth = line;
-    x.stroke(path);
-  };
-  x.lineJoin = 'miter';
-  x.miterLimit = 6;
-  draw(w, false);
-  draw(v, true);
-  // On the right the W comes back over the V.
   x.save();
-  x.beginPath();
-  x.rect(0.06 * r, -0.12 * r, 0.3 * r, 0.62 * r);
-  x.clip();
-  draw(w, true);
+  x.scale(r, -r);
+  x.lineWidth = 0.056;
+  x.lineCap = x.lineJoin = 'round';
+  x.stroke(
+    new Path2D(
+      `M -.79 .41 L -.46 -.51 Q -.39 -.69 -.32 -.51 L -.07 .14 Q -.01 .29 .05 .14
+       L .28 -.60 Q .36 -.82 .45 -.60 C .57 -.29 .80 .00 .77 .32
+       C .73 .70 .32 .91 .01 .77 C -.19 .67 -.14 .43 .05 .48`,
+    ),
+  );
   x.restore();
-  // A fine ring through all the tips holds the letters together.
-  x.lineWidth = line * 0.42;
-  x.beginPath();
-  x.arc(0, 0, rim * r, 0, Math.PI * 2);
-  x.stroke();
 }
 
 /** Planks and the carved sign, drawn once for the whole door: its colour and its relief. */

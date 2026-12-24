@@ -28,7 +28,7 @@ const HALF = 3.4,
   CROWN = 0.24,
   BASE = 0.2,
   // The bulb over the logo.
-  BULB = { y: TOP + 1.02, z: 1.3, cord: 9 },
+  BULB = { y: TOP + 1.02, z: 1.65, cord: 9 },
   EXIT = -1,
   EYE = 1.62,
   DEPTH = 3.1;
@@ -264,8 +264,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   // The hall's floor never mirrors the yard, so it is spared from drawing it again.
   outside.group.traverse((o) => o.layers.set(1));
   camera.layers.enable(1);
-  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.82, wood), 0.25);
-  ring.position.set(0, GATE.y, 0.7);
+  const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
+  ring.position.set(0, GATE.y, 0.52);
   // The frame shades the door softly, instead of throwing a hard ring onto it.
   ring.traverse((o) => (o.castShadow = false));
   front.add(ring);
@@ -825,7 +825,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     seenFrom.copy(drift);
     bulb.group.getWorldPosition(flame);
     shadeOf.uniforms.away.value = leaf.position.x;
-    shadeOf.uniforms.bulb.value.set(flame.x * 0.3, 0.25);
+    shadeOf.uniforms.bulb.value.set(flame.x * 0.2, 0.2);
     halo.position.x = flame.x;
     if (logoShadow) {
       // Letters barely off the wall: the shadow stays close and shifts away from the bulb.

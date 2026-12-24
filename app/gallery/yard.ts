@@ -130,9 +130,9 @@ function bricks(
     top = base + rows * row,
     foot = base + footRows * row,
     // Where the face of the plain wall is, and how far foot and piers stand out from it.
-    face = front + 0.2,
-    step = 0.21,
-    pier = { at: [3.75, 7.6], half: 0.466, out: 0.32 },
+    face = front + 0.53,
+    step = 0.15,
+    pier = { at: [3.75, 7.6], half: 0.466, out: 0.2 },
     maps = clayMaps(light ? 256 : 512),
     colors = [
       0xb0553f, 0xa34a38, 0xc06a52, 0x96432f, 0xb96350, 0xc98a76, 0x8a5344, 0x5f5350, 0x74605a,
@@ -172,6 +172,11 @@ function bricks(
       };
       return one;
     },
+    // The opening in the wall, and the bricks set on edge around it.
+    // A touch narrower than the frame, which disappears behind it.
+    hole = frame.r - 0.1,
+    rim = 0.2,
+    round = hole + rim + JOINT,
     mortar = new THREE.MeshStandardMaterial({
       color: 0xe6d2b4,
       roughness: 1,
@@ -252,8 +257,8 @@ function bricks(
   });
   for (const side of [-1, 1]) {
     for (const [y1, z, r] of [
-      [top, face - 0.024, frame.r - 0.04],
-      [foot, face + step - 0.024, frame.r + 0.045],
+      [top, face - 0.024, round - 0.02],
+      [foot, face + step - 0.024, round - 0.02],
     ]) {
       const bed = new THREE.Mesh(cut(side, base, y1, r, reach, 0.24), mortar);
       bed.position.z = z - 0.24;
@@ -263,7 +268,7 @@ function bricks(
     for (let k = 0; k < rows; k++) {
       const low = k < footRows,
         out = low ? step : 0,
-        r = low ? frame.r + 0.012 : frame.r - 0.04,
+        r = round,
         y0 = base + k * row,
         y1 = y0 + HIGH,
         start = Math.max(edge(y0, r), edge(y1, r));
@@ -296,37 +301,73 @@ function bricks(
     // The sloping course on the foot, and the last one on top of the wall.
     const wide = 0.142;
     const slope = slab(
-      side * (edge(foot + 0.05, frame.r) + 0.03),
+      side * (edge(foot + 0.05, round) + 0.03),
       side * reach,
       foot,
       foot + 0.06,
       face + step,
-      0.29,
+      0.21,
     );
     slope.position.set(slope.position.x, foot + step / 2 - 0.04, face + step / 2 - 0.012);
     slope.rotation.x = Math.PI / 4;
-    for (let x = edge(foot + 0.05, frame.r) + 0.02; x < reach; x += wide + JOINT)
+    for (let x = edge(foot + 0.05, round) + 0.02; x < reach; x += wide + JOINT)
       if (!pier.at.some((at) => Math.abs(x + wide / 2 - at) < pier.half))
         lay(
           side * (x + wide / 2),
           foot + step / 2 - 0.022,
           face + step / 2,
-          [wide, 0.07, 0.31],
+          [wide, 0.07, 0.225],
           true,
           [Math.PI / 4, 0, 0],
           0.8,
         );
-    for (let x = edge(top, frame.r) + 0.012; x < reach; x += wide + JOINT)
-      lay(
-        side * (x + wide / 2),
-        top + HIGH / 2 - 0.004,
-        face - 0.09,
-        [wide, HIGH, 0.28],
-        true,
-        [0.05, 0, 0],
-        1.3,
-      );
+    for (let x = edge(top, round) + 0.02; x < reach; x += wide + JOINT)
+      for (const z of [face - 0.09, face - 0.38])
+        lay(
+          side * (x + wide / 2),
+          top + HIGH / 2 - 0.004,
+          z,
+          [wide, HIGH, 0.28],
+          true,
+          [0.05, 0, 0],
+          1.3,
+        );
 
+    // A course of bricks on edge lines the round opening, from the floor to the top of the wall. It
+    // is as deep as the wall is thick, so the door lies well behind it.
+    const low = Math.asin((0 - frame.y) / (hole + rim / 2)),
+      high = Math.asin((top + HIGH - 0.03 - frame.y) / (hole + rim / 2)),
+      many = Math.round(((high - low) * hole) / (HIGH + JOINT)),
+      bow = new THREE.Shape();
+    bow.absarc(0, 0, hole + rim - 0.01, low, high, false);
+    bow.absarc(0, 0, hole + 0.014, high, low, true);
+    const back = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(bow, { depth: 0.6, bevelEnabled: false, curveSegments: 48 }),
+      mortar,
+    );
+    back.position.set(0, frame.y, face + step + 0.016 - 0.6);
+    if (side < 0) back.rotation.set(0, Math.PI, 0);
+    if (side < 0) back.position.z += 0.6;
+    back.receiveShadow = true;
+    group.add(back);
+    for (let i = 0; i < many; i++) {
+      const a = low + ((i + 0.5) / many) * (high - low),
+        d = hole + rim / 2;
+      // Two bricks behind each other make up the depth.
+      for (const [z, deep] of [
+        [face + step + 0.04 - 0.15, 0.3],
+        [face + step + 0.04 - 0.46, 0.3],
+      ])
+        lay(
+          side * Math.cos(a) * d,
+          frame.y + Math.sin(a) * d,
+          z,
+          [rim, ((high - low) * hole) / many - JOINT * 0.8, deep],
+          true,
+          [0, 0, side * a],
+          0.6,
+        );
+    }
     for (const at of pier.at) {
       const post = (half: number, out: number, from: number, to: number) => {
         slab(
@@ -360,7 +401,7 @@ function bricks(
           x,
           foot + step / 2 - 0.022,
           face + pier.out + step / 2,
-          [w - JOINT, 0.07, 0.31],
+          [w - JOINT, 0.07, 0.225],
           true,
           [Math.PI / 4, 0, 0],
           0.8,
@@ -372,7 +413,7 @@ function bricks(
           side * at + end * (pier.half + step * 0.45),
           foot + step / 2 - 0.024,
           face + pier.out / 2 + 0.02,
-          [0.27, 0.07, 0.15],
+          [0.19, 0.07, 0.15],
           true,
           [0, 0, (-end * Math.PI) / 4],
           0.8,
@@ -401,7 +442,7 @@ function fireflies(count: number, front: number, glow: THREE.Texture) {
       new THREE.Vector3(
         (Math.random() - 0.5) * 13,
         0.25 + Math.random() ** 1.4 * 3,
-        front + 1 + Math.random() * 5.2,
+        front + 1.4 + Math.random() * 5.2,
       ),
     flies = Array.from({ length: count }, () => ({
       p: spot(),
@@ -533,7 +574,7 @@ export function yard(
       z = p.getZ(i),
       // Old water stains across the slabs, and dirt gathered at the foot of the wall.
       stain = 0.82 + 0.3 * noise(x * 0.45 + 60, z * 0.45 + 60, 97, 91),
-      dirt = 1 - 0.4 * Math.exp((front + 0.4 - z) * 3.5);
+      dirt = 1 - 0.45 * Math.min(1, Math.exp((front + 0.75 - z) * 3));
     // The door faces the middle of a slab.
     uv.setXY(i, x / SLAB + 0.5, (z - front - 0.2) / SLAB);
     color.fill(stain * dirt, i * 3, i * 3 + 3);
