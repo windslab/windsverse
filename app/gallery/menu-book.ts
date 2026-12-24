@@ -1,22 +1,29 @@
 import * as THREE from 'three';
 import { noise } from './building';
-import { SHEETS, type BookPage } from './menu-pages';
+import {
+  advance,
+  BOARD,
+  coverAt,
+  ease,
+  EDGE,
+  FOLDS,
+  FRAME,
+  GAP,
+  LAYER,
+  seamAt,
+  SHEETS,
+  sheetAt,
+  W,
+} from './menu-leaf';
+import type { BookPage } from './menu-pages';
 
 // The menu book on its stand: a grimoire, bound in dark leather with brass on its corners. Every sheet is a drawing cut out along its skyline, a little above the
 // next one, so that one looks over it at all the sheets behind, down to the yellow sky on the back
 // cover: they shift against each other as one moves. In centimetres, like the table beside it.
 
-const W = 14.85,
-  H = 21,
-  // From the fold to the sheets, from one sheet to the next, and the boards of the cover.
-  GAP = 0.12,
-  LAYER = 0.42,
-  BOARD = 0.3,
-  FRAME = 0.95,
-  // How far the leather reaches past the sheets, and how high above the back they are sewn in.
-  EDGE = 0.7,
-  SEAM = 0.9,
-  FOLDS = 36,
+const H = 21,
+  /** The height of the middle of the desk. */
+  DESK = 26.6,
   /** Of the drawings, as they were made. */
   ART = { w: 1414, h: 2000 },
   SKY = 0xedd395;
@@ -32,7 +39,7 @@ const PAPER = [
   { from: 505, dark: false },
 ];
 const FONT = "'Hanken Grotesk', system-ui, sans-serif";
-const { clamp, lerp, smootherstep } = THREE.MathUtils;
+const { clamp, lerp } = THREE.MathUtils;
 
 /** The headings, drawn beforehand one under the other: their typeface is not on every device. */
 const TITLES = ['Best Seller', 'Coffee', 'Non Coffee', 'Snack & Food'];
@@ -327,20 +334,25 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     };
   group.scale.setScalar(scale);
 
-  // The stand: a plastered post on a walnut foot, and a slanting desk that draws out sideways.
-  add(group, new THREE.Mesh(block(17, 1.2, 14, 2), wood));
-  add(group, new THREE.Mesh(block(14, 30, 11, 2.4), plaster), 0, 1.2);
-  add(group, new THREE.Mesh(block(7, 6.4, 3, 0.8), wood), 0, 31, -0.8);
-  const desk = add(group, new THREE.Group(), 0, 39.2, 0.6);
-  desk.rotation.x = -0.72;
+  // The stand, as wide as the open book and lower than the table behind it: a plastered body on a
+  // walnut foot, and a slanting desk with a ledge that the book rests on.
+  /** The grain of the wood runs along the board, as large as in the frames of the doors. */
+  const planed = (g: THREE.BufferGeometry) => {
+    const p = g.getAttribute('position'),
+      t = g.getAttribute('uv');
+    for (let k = 0; k < p.count; k++)
+      t.setXY(k, (p.getY(k) + p.getZ(k)) / 34, p.getX(k) / 62 + 0.13);
+    return new THREE.Mesh(g, wood);
+  };
+  add(group, planed(block(28, 1.2, 14, 2)));
+  add(group, new THREE.Mesh(block(25, 19, 11, 2.4), plaster), 0, 1.2);
+  add(group, planed(block(16, 5, 5, 0.8)), 0, 19.8, -0.4);
+  const desk = add(group, new THREE.Group(), 0, DESK, 0.4);
+  desk.rotation.x = -0.92;
   const board = (w: number, h: number, d: number) =>
-    new THREE.Mesh(block(w, d, h, 0.8, 0.15).rotateX(Math.PI / 2), wood);
-  add(desk, board(19, 23.4, 1), 0, 0, -1);
-  add(desk, board(19, 1, 3.2), 0, -11.2, -0.2);
-  const wings = [-1, 1].map((side) => {
-    const one = add(desk, board(14, 21.6, 0.6), 0, 0, -1.7);
-    return { one, side };
-  });
+    planed(block(w, d, h, 0.8, 0.15).rotateX(Math.PI / 2));
+  add(desk, board(35.4, 24.6, 1.1), 0, -0.4, -1.1);
+  add(desk, planed(block(35.4, 1, 3.4, 0.4, 0.12)), 0, -12.3, 0.9);
 
   const book = new THREE.Group();
   desk.add(book);
@@ -453,18 +465,18 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     corner.position.set(GAP + cx * W, (cy * H) / 2, BOARD + FRAME + 0.05);
     cover.add(corner);
   }
-  // Two clasps, which fold away from the book when it is opened.
+  // Two clasps, which are laid down on the inside of the cover once the book is open.
   const clasps = [-5.2, 5.2].map((y) => {
     const strap = new THREE.Group(),
       down = BOARD + LAYER * (SHEETS + 1);
-    add(strap, bound(0.22, 1.5, down + 0.6, 0.05), 0.1, 0, -(down + 0.6) + BOARD);
+    add(strap, bound(0.22, 1.5, down + 0.6, 0.05), 0.12, 0, -(down + 0.6) + 0.12);
     add(strap, new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.8, 1.1), brass), 0.16, 0, -down + 0.35);
     strap.position.set(GAP + wide, y, 0);
     cover.add(strap);
     const catcher = new THREE.Mesh(block(1.5, 0.14, 1.5, 0.6, 0.06).rotateX(Math.PI / 2), brass);
     add(cover, catcher, GAP + W - 0.62, y, BOARD + FRAME);
     add(cover, new THREE.Mesh(stud, brass), GAP + W - 0.62, y, BOARD + FRAME + 0.14);
-    add(strap, bound(0.22, 1.1, FRAME + 0.5, 0.05), 0.1, 0, BOARD);
+    add(cover, bound(0.22, 1.1, BOARD + FRAME, 0.05), GAP + wide + 0.12, y, 0);
     add(cover, bound(EDGE + 1, 1.1, 0.16, 0.1), GAP + wide - 0.72, y, BOARD + FRAME - 0.06);
     return strap;
   });
@@ -484,13 +496,7 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     add(spine, arch(1, 0.62), 0, y).scale.set(1.3, 1, thick / 2 + 0.16);
   book.add(spine);
   // Between the two pages one looks down onto the lining.
-  const fold = add(
-    book,
-    new THREE.Mesh(new THREE.PlaneGeometry(1.6, H), leather),
-    0,
-    0,
-    SEAM - 0.25,
-  );
+  const fold = add(book, new THREE.Mesh(new THREE.PlaneGeometry(1.6, H), leather));
 
   // The sheets.
   const sheets = Array.from({ length: SHEETS }, () => {
@@ -524,39 +530,18 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     titles: HTMLImageElement | null = null,
     pages: BookPage[] = [];
 
+  const xs: number[] = [],
+    zs: number[] = [];
   const lay = () => {
-    const e = turned.map((t) => smootherstep(t, 0, 1));
+    const open = ease(turned[0]),
+      { z, angle } = coverAt(turned[0]);
     // The cover lies face down once it is open: its frame at the bottom, the sheets on its back.
-    const closed = BOARD + LAYER * (SHEETS + 1);
-    cover.position.z = lerp(closed, BOARD + FRAME, e[0]) + Math.sin(e[0] * Math.PI) * 0.8;
-    cover.rotation.y = -Math.PI * e[0];
+    cover.position.z = z;
+    cover.rotation.y = -angle;
     sheets.forEach(({ geometry }, i) => {
-      const t = e[i + 1],
-        p = geometry.getAttribute('position'),
-        n = geometry.getAttribute('normal'),
-        base = lerp(BOARD + LAYER * (SHEETS - i), BOARD + FRAME + LAYER * (i + 1), t),
-        // All are sewn in at one height and rise from there to their own.
-        rise = base - SEAM,
-        lag = Math.sin(t * Math.PI) * 0.55,
-        xs: number[] = [],
-        zs: number[] = [];
-      let x = GAP * Math.cos(t * Math.PI),
-        z = 0;
-      for (let k = 0; k <= FOLDS; k++) {
-        const far = k / FOLDS,
-          angle = clamp(t * Math.PI + lag * (0.3 - far), 0, Math.PI);
-        if (k) {
-          x += (Math.cos(angle) * W) / FOLDS;
-          z += (Math.sin(angle) * W) / FOLDS;
-        }
-        xs.push(x);
-        zs.push(
-          SEAM +
-            (i + 1) * 0.012 * (t * 2 - 1) +
-            z +
-            rise * (1 - (1 - Math.min(1, far / 0.13)) ** 2),
-        );
-      }
+      const p = geometry.getAttribute('position'),
+        n = geometry.getAttribute('normal');
+      sheetAt(i, turned[i + 1], turned[0], xs, zs);
       for (let k = 0; k <= FOLDS; k++) {
         const a = Math.max(0, k - 1),
           b = Math.min(FOLDS, k + 1),
@@ -569,12 +554,13 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
       }
       p.needsUpdate = n.needsUpdate = true;
     });
-    spine.rotation.y = Math.PI - (Math.PI / 2) * e[0];
-    spine.position.set(0, 0, lerp(thick / 2, 0.5, e[0]));
-    fold.visible = e[0] > 0.02;
-    for (const one of clasps) one.rotation.y = -Math.PI * smootherstep(turned[0], 0, 0.6);
-    book.position.x = (-(W + GAP) / 2) * (1 - e[0]);
-    for (const { one, side } of wings) one.position.x = side * lerp(2, 8.6, e[0]);
+    spine.rotation.y = Math.PI - (Math.PI / 2) * open;
+    spine.position.set(0, 0, lerp(thick / 2, 0.62, open));
+    fold.visible = open > 0.02;
+    fold.position.z = seamAt(turned[0]) - 0.3;
+    for (const one of clasps)
+      one.rotation.y = (Math.PI / 2) * ease(clamp((turned[0] - 0.4) / 0.5, 0, 1));
+    book.position.x = (-(W + GAP) / 2) * (1 - open);
   };
 
   const print = (i: number) => {
@@ -627,7 +613,7 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     },
     /** 0 closed, 1 open. */
     get open() {
-      return smootherstep(turned[0], 0, 1);
+      return ease(turned[0]);
     },
     /** Fetches the drawings, once, when the guest comes near. */
     prepare() {
@@ -695,19 +681,13 @@ export function menuBook(scale: number, wood: THREE.Material, plaster: THREE.Mat
     move(dt: number, atOnce: boolean) {
       let moving = dirty;
       dirty = false;
-      turned.forEach((t, i) => {
-        const to = held === i ? clamp(pull, 0.02, 0.98) : leaf > i ? 1 : 0;
-        if (t === to) return;
-        // One after the other when several turn at once.
-        if (!atOnce && held !== i) {
-          if (to > t && i > 0 && turned[i - 1] < 0.22) return;
-          if (to < t && i < SHEETS && turned[i + 1] > 0.78) return;
-        }
-        const by = to - t,
-          far = held === i ? Math.abs(by) * (1 - Math.exp(-dt * 16)) : dt / 0.95;
-        turned[i] = atOnce || Math.abs(by) <= Math.max(far, 0.0005) ? to : t + Math.sign(by) * far;
-        moving = true;
-      });
+      if (atOnce)
+        turned.forEach((t, i) => {
+          const to = leaf > i ? 1 : 0;
+          if (t !== to) moving = true;
+          turned[i] = to;
+        });
+      else moving = advance(turned, leaf, held, pull, dt) || moving;
       if (moving) lay();
       return moving;
     },

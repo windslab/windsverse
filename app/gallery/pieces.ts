@@ -26,9 +26,9 @@ export const PIECES = [
   },
   {
     id: 'tahu',
-    name: 'Tahu Goreng',
-    line: 'Tahu goreng berisi bakso, dengan sambal tumis.',
-    find: /^tahu goreng$/i,
+    name: 'Tahu Bakso',
+    line: 'Tahu goreng isi bakso, dengan sambal tumis.',
+    find: /^tahu (bakso|goreng)$/i,
   },
 ] as const;
 

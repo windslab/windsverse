@@ -15,7 +15,7 @@ export const ROOMS: Room[] = [
     id: 'menu',
     name: 'Menu',
     line: 'Minuman, makanan, dan harganya',
-    text: 'Tiga minuman terlaris dan dua camilan. Semua menu ada di buku di sampingnya.',
+    text: 'Tiga minuman terlaris dan dua camilan. Semua menu ada di buku di depannya.',
     action: 'Lihat semua menu',
   },
   {

@@ -36,8 +36,8 @@ const HALF = 3.4,
   EXIT = -1,
   EYE = 1.62,
   DEPTH = 3.1,
-  // Where the menu book stands, to the right of the table.
-  STAND = 1.06,
+  // How far in front of the middle of the table the menu book stands.
+  STAND = 0.98,
   MENU = ROOMS.findIndex((room) => room.id === 'menu');
 
 export type GalleryEvents = {
@@ -471,13 +471,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     menu = rooms[MENU];
   table.group.position.z = -DEPTH;
   menu.g.add(shine(table.group, 0.55));
-  // Beside it the menu book on its stand.
+  // In front of it the menu book on its stand.
   const book = menuBook(
     SCALE,
     wood,
     new THREE.MeshStandardMaterial({ color: 0xcbc6bb, roughness: 0.8, dithering: true }),
   );
-  book.group.position.set(STAND, 0, -DEPTH + 0.2);
+  book.group.position.set(0, 0, -DEPTH + STAND);
   book.group.children[2].traverse((o) => o.layers.set(1));
   const grain = (wood as THREE.MeshStandardMaterial).envMapIntensity;
   menu.g.add(shine(book.group, 0.1));
@@ -485,11 +485,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   (wood as THREE.MeshStandardMaterial).envMapIntensity = grain;
   const bookHit = mesh(
     menu.g,
-    new THREE.BoxGeometry(0.62, 1.5, 0.6),
+    new THREE.BoxGeometry(1.04, 1.02, 0.62),
     new THREE.MeshBasicMaterial({ visible: false }),
-    STAND,
-    0.75,
-    -DEPTH + 0.2,
+    0,
+    0.51,
+    -DEPTH + STAND,
   );
   bookHit.layers.set(1);
   bookHit.userData.piece = BOOK;
@@ -519,7 +519,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   beamer.shadow.radius = 4;
   beamer.shadow.autoUpdate = false;
   beamer.position.set(1.05, 3.72, -DEPTH + 1.45);
-  beamer.target.position.set(0.3, table.top, -DEPTH);
+  beamer.target.position.set(0, table.top - 0.1, -DEPTH + 0.35);
   const black = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }),
     can = mesh(menu.g, new THREE.CylinderGeometry(0.07, 0.07, 0.24, 24), black),
     aimCan = () => {
@@ -715,10 +715,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (!portrait) want.shift.y = 0.05;
     } else if (inside === MENU) {
       if (piece === null) {
-        const far = portrait ? Math.min(3.4, 1.8 / (0.89 * camera.aspect)) : 2.45,
-          mid = portrait ? 0.24 : 0.42;
-        want.at.set(mid + Math.sin(around) * far, portrait ? 2.2 : 2.08, Math.cos(around) * far);
-        want.look.set(mid, table.top + (portrait ? 0.1 : 0.12), 0);
+        const far = portrait ? Math.min(3.4, 1.45 / (0.89 * camera.aspect)) : 2.85;
+        want.at.set(Math.sin(around) * far, portrait ? 2.5 : 2.3, Math.cos(around) * far);
+        want.look.set(0, table.top - (portrait ? 0.12 : 0.1), 0.2);
       } else if (piece === BOOK) {
         // Straight in front of the page; on a phone only the right-hand one fits.
         const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
@@ -750,7 +749,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       want.look.z -= DEPTH;
       menu.g.localToWorld(want.at);
       menu.g.localToWorld(want.look);
-      want.shift.set(portrait ? 0 : piece === null ? -0.2 : -0.215, portrait ? 0.19 : 0);
+      want.shift.set(
+        portrait ? 0 : piece === null ? -0.2 : -0.215,
+        portrait ? 0.19 : piece === null ? 0.05 : 0,
+      );
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
@@ -1062,10 +1064,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (Math.abs((inside ?? walk) - MENU) < 1.2) book.prepare();
       if (book.move(dt, still)) shadows = 2;
       // The lamp swings over to what is being looked at.
-      const to = inside !== MENU || piece === null ? 0.3 : piece === BOOK ? STAND : 0,
-        off = to - beamer.target.position.x;
-      if (Math.abs(off) > 0.002) {
-        beamer.target.position.x += off * ease(3);
+      const at = beamer.target.position,
+        to = -DEPTH + (inside !== MENU || piece === null ? 0.35 : piece === BOOK ? STAND : 0);
+      if (Math.abs(to - at.z) > 0.002) {
+        at.z += (to - at.z) * ease(3);
         aimCan();
         shadows = 2;
       }
@@ -1153,7 +1155,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       room.g.visible = near || !opened;
       if (!near) return;
       room.warmth += ((hovered === i || inside === i ? 1 : 0) - room.warmth) * ease(5);
-      room.floor.material.opacity = 0.4 + room.warmth * 0.2;
+      // The pool of light on the floor steps back behind the page one is reading.
+      room.floor.material.opacity =
+        0.4 + room.warmth * (inside === MENU && piece === BOOK ? -0.32 : 0.2);
       room.plaque.light.opacity = 0.8 + room.warmth * 0.15;
       const lamp = lamps[i % 3];
       if (Math.abs(i - here) < 1.5) {

@@ -1,3 +1,4 @@
+import { SHEETS } from './menu-leaf';
 import { PIECES } from './pieces';
 
 // What is printed in the menu book: the café's own menu, shared out over its six sheets.
@@ -8,8 +9,7 @@ type Item = { name: string; price: number | null; note?: string; out: boolean };
 type Group = { name: string; items: Item[] };
 export type BookPage = { title: string; groups: Group[] };
 
-/** The drawings the pages are printed on; the drinks without coffee share the middle ones. */
-export const SHEETS = 6;
+/** The drinks without coffee share the middle sheets. */
 const OTHERS = SHEETS - 3;
 
 const item = (p: Product): Item => ({

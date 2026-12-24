@@ -1461,7 +1461,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 80. Buku menu di ruang Menu
 
-- Di samping meja ada stand kayu dengan buku menu yang bisa dibuka, dibalik (tombol, geser, tekan halaman, panah keyboard) dan ditutup. Alamatnya `#menu/buku`.
+- Di depan meja, lebih rendah dari meja, ada stand kayu dengan buku menu yang bisa dibuka, dibalik (tombol, geser, tekan halaman, panah keyboard) dan ditutup. Alamatnya `#menu/buku`.
 - Gambar lembarannya milik kafe, disimpan di `public/gallery/book/` dan dimuat dengan `?v=1`. Naikkan angkanya di `menu-book.ts` bila gambarnya diganti.
 - Isi halaman diambil dari menu di website: lembar 1 best seller, lembar 2 kopi, lembar 3 sampai 5 non kopi, lembar 6 camilan (`menu-pages.ts`). Ukuran tulisan menyesuaikan jumlah menu.
 - Bentuknya grimoire: sampul kulit, punggung buku bertulang, sudut dan pengait kuningan. Judul halaman adalah gambar (`titles.webp`); judul baru di luar empat yang ada memakai huruf biasa.
+- Gerakan halaman dihitung di `menu-leaf.ts`; `tests/menu-leaf.test.ts` memastikan tidak ada halaman yang saling menembus.
