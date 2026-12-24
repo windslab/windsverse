@@ -408,6 +408,31 @@ html[data-staff] .member-design-preview .muted {
   color: #5f5747;
 }
 
+/* Buttons are larger here than in the classic look: cards make room for them. */
+html[data-staff] .workspace:not([data-tab='pos']) .product-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr));
+}
+html[data-staff] :is(.book-card, .product-card, .table-card, .category-item) .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html[data-staff] :is(.book-card, .product-card, .table-card) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[data-staff] .book-card {
+  padding: 18px;
+}
+/* Every book's buttons sit on one line across the row of cards. */
+html[data-staff] .book-card > .row:last-child {
+  margin-top: auto;
+  padding-top: 6px;
+}
+html[data-staff] .book-card > .row > .button {
+  flex: 1;
+  padding: 0 10px;
+}
+
 /* Till */
 html[data-staff] .workspace[data-tab='pos'] .page-search {
   max-width: none;
