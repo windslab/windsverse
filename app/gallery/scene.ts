@@ -261,7 +261,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   );
   const outside = yard(0.44, { y: GATE.y, r: GATE.frame }, radial, coarse);
   front.add(outside.group);
-  // The hall's floor never mirrors the yard, so it is spared from drawing all that grass again.
+  // The hall's floor never mirrors the yard, so it is spared from drawing it again.
   outside.group.traverse((o) => o.layers.set(1));
   camera.layers.enable(1);
   const ring = shine(roundFrame(GATE.open, GATE.frame, 0.64, wood), 0.25);
@@ -820,7 +820,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       swing.x = THREE.MathUtils.clamp(swing.x + swing.vx * dt, -0.075, 0.075);
       swing.z = THREE.MathUtils.clamp(swing.z + swing.vz * dt, -0.03, 0.03);
       hang.rotation.set(swing.z, 0, swing.x);
-      outside.clock.value = time;
       outside.fly(dt, time);
     }
     seenFrom.copy(drift);

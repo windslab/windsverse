@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise } from './building';
 
-// What lies outside the round door at night: an old brick wall, grass with stones in it, and a few
+// What lies outside the round door at night: an old brick wall, a floor of poured concrete, and a few
 // fireflies.
 
 const chance = (n: number) => {
@@ -119,7 +118,7 @@ function brick(seed: number, light: boolean) {
 function bricks(
   frame: { y: number; r: number },
   front: number,
-  soil: THREE.Texture,
+  rough: THREE.Texture,
   light: boolean,
 ) {
   const group = new THREE.Group(),
@@ -176,7 +175,7 @@ function bricks(
     mortar = new THREE.MeshStandardMaterial({
       color: 0xe6d2b4,
       roughness: 1,
-      normalMap: soil,
+      normalMap: rough,
       normalScale: new THREE.Vector2(0.7, 0.7),
     }),
     edge = (y: number, r: number) => Math.sqrt(Math.max(0, r * r - (y - frame.y) ** 2));
@@ -452,15 +451,11 @@ function fireflies(count: number, front: number, glow: THREE.Texture) {
   return { points, move };
 }
 
-/** How far a spot is from the trodden path to the door: 0 on it, 1 well beside it. */
-const beside = (x: number, z: number) =>
-  THREE.MathUtils.smoothstep(Math.abs(x - Math.sin(z * 0.55) * 0.35), 0.75, 2.1);
-const rise = (x: number, z: number) =>
-  0.03 +
-  beside(x, z) * (0.07 + 0.05 * Math.sin(x * 1.3 + z * 0.7) + 0.035 * Math.sin(x * 3.1 - z * 2.3)) +
-  0.008 * Math.sin(x * 9 + z * 5) * Math.sin(z * 8);
+// One poured slab is this many metres square; the picture of it repeats with every slab.
+const SLAB = 3.2;
 
-function earthMaps(size: number) {
+/** Poured concrete: cloudy, trowelled by hand, with a few pores, a hairline crack and cut joints. */
+function concreteMaps(size: number) {
   const make = () => {
       const c = document.createElement('canvas');
       c.width = c.height = size;
@@ -475,32 +470,33 @@ function earthMaps(size: number) {
     for (let x = 0; x < size; x++) {
       const u = x / size,
         v = y / size,
-        big = noise(u * 5, v * 5, 5, 31),
-        clod = noise(u * 22, v * 22, 22, 32),
-        grit = noise(u * 90, v * 90, 90, 33),
-        // Pebbles pressed into the soil.
-        stone = THREE.MathUtils.smoothstep(noise(u * 44, v * 44, 44, 34), 0.8, 0.9),
-        h = big * 0.4 + clod * 0.42 + grit * 0.18,
+        cloud = noise(u * 3, v * 3, 3, 81) * 0.6 + noise(u * 8, v * 8, 8, 82) * 0.4,
+        // Long sweeps of the trowel.
+        bend = noise(u * 4, v * 4, 4, 83),
+        sweep = noise(u * 6 + bend * 1.5, v * 40 + bend * 6, 40, 84, 6),
+        grit = noise(u * 150, v * 150, 150, 85),
+        pore = THREE.MathUtils.smoothstep(noise(u * 70, v * 70, 70, 86), 0.86, 0.95),
+        // A crack wanders where two slow waves meet.
+        path = Math.abs(v - 0.3 - 0.16 * noise(u * 5, 2, 5, 87) - 0.03 * noise(u * 31, 5, 31, 88)),
+        crack = path < 0.0016 && u > 0.12 && u < 0.62 ? 1 : 0,
+        // Distance to the joint between two slabs, in metres.
+        side = Math.min(u, 1 - u, v, 1 - v) * SLAB,
+        joint = 1 - THREE.MathUtils.smoothstep(side, 0.007, 0.016),
+        grime = Math.exp(-side * 9) * 0.12,
         i = y * size + x,
-        f = 0.35 + h * 0.85;
-      height[i] = h + stone * 0.5;
-      color.data.set(
-        [
-          (78 + stone * 62) * f + stone * 12,
-          (56 + stone * 70) * f + stone * 12,
-          (38 + stone * 74) * f + stone * 12,
-          255,
-        ],
-        i * 4,
-      );
+        f =
+          (0.66 + cloud * 0.3 + sweep * 0.09 + grit * 0.07 - grime - pore * 0.2 - crack * 0.3) *
+          (1 - joint * 0.72);
+      height[i] = cloud * 0.5 + sweep * 0.22 + grit * 0.12 - pore * 0.4 - crack * 0.5 - joint * 1.6;
+      color.data.set([f * 178, f * 174, f * 166, 255], i * 4);
     }
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const dx = height[y * size + ((x + 1) % size)] - height[y * size + ((x + size - 1) % size)],
         dy = height[((y + size - 1) % size) * size + x] - height[((y + 1) % size) * size + x],
-        s = 1 / Math.hypot(dx * 2.6, dy * 2.6, 1);
+        s = 1 / Math.hypot(dx * 1.6, dy * 1.6, 1);
       normal.data.set(
-        [128 - dx * 2.6 * s * 127, 128 - dy * 2.6 * s * 127, 128 + s * 127, 255],
+        [128 - dx * 1.6 * s * 127, 128 - dy * 1.6 * s * 127, 128 + s * 127, 255],
         (y * size + x) * 4,
       );
     }
@@ -516,26 +512,6 @@ function earthMaps(size: number) {
   return { map, normalMap };
 }
 
-/** One stone: a ball knocked out of shape. */
-function stone(seed: number, flat: number) {
-  const g = new THREE.IcosahedronGeometry(1, 3),
-    p = g.attributes.position,
-    v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const r =
-      1 +
-      0.16 * Math.sin(v.x * 2.3 + seed) * Math.cos(v.z * 2.9 - seed * 2) +
-      0.09 * Math.sin(v.y * 5.1 + v.x * 3.7 + seed * 3) +
-      0.03 * Math.sin(v.x * 13 + v.z * 11 + seed);
-    v.multiplyScalar(r);
-    // Worn flat on top, like stones people step on.
-    p.setXYZ(i, v.x, Math.min(v.y * flat, flat * 0.72 + v.y * flat * 0.1), v.z);
-  }
-  g.computeVertexNormals();
-  return toCreasedNormals(g, 0.9);
-}
-
 export function yard(
   front: number,
   frame: { y: number; r: number },
@@ -543,210 +519,37 @@ export function yard(
   light: boolean,
 ) {
   const group = new THREE.Group(),
-    clock = { value: 0 };
-  const wide = 44,
+    wide = 44,
     long = 18,
-    g = new THREE.PlaneGeometry(wide, long, light ? 110 : 180, light ? 46 : 80);
+    concrete = concreteMaps(light ? 512 : 1024),
+    g = new THREE.PlaneGeometry(wide, long, 88, 36);
   g.rotateX(-Math.PI / 2);
-  g.translate(0, 0, long / 2 + front);
+  g.translate(0, 0.03, long / 2 + front);
   const p = g.attributes.position,
     uv = g.attributes.uv,
     color = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       z = p.getZ(i),
-      green = beside(x, z) * (0.55 + 0.45 * Math.sin(x * 1.7 + z * 2.1));
-    p.setY(i, rise(x, z));
-    uv.setXY(i, x / 2.6, z / 2.6);
-    color.set([0.5 - green * 0.12, 0.9, 0.4 - green * 0.12], i * 3);
+      // Old water stains across the slabs, and dirt gathered at the foot of the wall.
+      stain = 0.82 + 0.3 * noise(x * 0.45 + 60, z * 0.45 + 60, 97, 91),
+      dirt = 1 - 0.4 * Math.exp((front + 0.25 - z) * 3.5);
+    // The door faces the middle of a slab.
+    uv.setXY(i, x / SLAB + 0.5, (z - front - 0.2) / SLAB);
+    color.fill(stain * dirt, i * 3, i * 3 + 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  g.computeVertexNormals();
-  const soil = earthMaps(light ? 256 : 512);
-  const earth = new THREE.Mesh(
+  const ground = new THREE.Mesh(
     g,
     new THREE.MeshStandardMaterial({
-      ...soil,
+      ...concrete,
       vertexColors: true,
-      roughness: 1,
+      roughness: 0.88,
       dithering: true,
     }),
   );
-  earth.receiveShadow = true;
-  group.add(earth);
-
-  const m = new THREE.Matrix4(),
-    turn = new THREE.Quaternion(),
-    tilt = new THREE.Euler(),
-    shade = new THREE.Color(),
-    rock = new THREE.MeshStandardMaterial({
-      color: 0x77736c,
-      roughness: 0.95,
-      normalMap: soil.normalMap,
-      normalScale: new THREE.Vector2(1.3, 1.3),
-    });
-  // Three shapes of stone, each used many times over, never at the same size or angle.
-  for (let kind = 0; kind < 3; kind++) {
-    const count = 13,
-      stones = new THREE.InstancedMesh(stone(kind * 1.9 + 1, 0.62), rock, count);
-    for (let i = 0; i < count; i++) {
-      const n = kind * 50 + i,
-        side = chance(n) < 0.5 ? -1 : 1,
-        large = i < 3,
-        x = side * (1.75 + chance(n + 7) ** 1.3 * (large ? 5 : 8)),
-        z = front + (large ? 0.35 : 0.2) + chance(n + 13) ** 1.5 * (large ? 2.4 : 8),
-        s = large ? 0.2 + chance(n + 17) * 0.2 : 0.035 + chance(n + 17) ** 2 * 0.12;
-      turn.setFromEuler(tilt.set(chance(n + 3) * 0.4, chance(n + 5) * 6, chance(n + 9) * 0.4));
-      m.compose(
-        new THREE.Vector3(x, rise(x, z) + s * 0.18, z),
-        turn,
-        new THREE.Vector3(s * (1 + chance(n + 21) * 0.5), s, s),
-      );
-      stones.setMatrixAt(i, m);
-      stones.setColorAt(i, shade.setScalar(0.62 + chance(n + 23) * 0.5));
-    }
-    stones.castShadow = stones.receiveShadow = true;
-    group.add(stones);
-  }
-  // Flat stones lead to the door.
-  const steps = new THREE.InstancedMesh(stone(4.4, 0.2), rock, 6),
-    flags: THREE.Vector2[] = [];
-  for (let i = 0; i < 6; i++) {
-    const z = front + 0.75 + i * 1.08,
-      x = Math.sin(z * 0.55) * 0.35 + (i % 2 ? 0.17 : -0.17);
-    flags.push(new THREE.Vector2(x, z));
-    turn.setFromEuler(tilt.set(0.02, chance(i + 60) * 6, -0.02));
-    m.compose(
-      new THREE.Vector3(x, 0.015, z),
-      turn,
-      new THREE.Vector3(0.5 + chance(i + 70) * 0.12, 0.4, 0.38 + chance(i + 80) * 0.08),
-    );
-    steps.setMatrixAt(i, m);
-    steps.setColorAt(i, shade.setScalar(0.8 + chance(i + 90) * 0.25));
-  }
-  steps.castShadow = steps.receiveShadow = true;
-  group.add(steps);
-
-  // Grass: tufts of long thin blades, each leaning, curling over and ending where it likes.
-  const tuft = (seed: number, blades: number, spread: number) => {
-    const at: number[] = [],
-      index: number[] = [],
-      normal: number[] = [],
-      joints = 3;
-    for (let b = 0; b < blades; b++) {
-      const n = seed + b * 5.3,
-        a = b * 2.4 + chance(n) * 1.4,
-        // Most blades are middling; a few shoot up.
-        tall = 0.42 + chance(n + 1) ** 1.7 * 0.62,
-        lean = 0.1 + chance(n + 2) * 0.3,
-        curl = chance(n + 3) ** 2 * 0.55,
-        w = 0.017 + chance(n + 4) * 0.016,
-        away = spread * Math.sqrt(chance(n + 5)),
-        from = chance(n + 6) * 6.28,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        k = at.length / 3;
-      for (let j = 0; j <= joints; j++) {
-        const v = j / joints,
-          off = lean * v + curl * v ** 2.6,
-          up = tall * (v - curl * 0.55 * v ** 3),
-          half = w * (1 - v ** 2.2) + 0.0012,
-          x = Math.cos(from) * away + c * off,
-          z = Math.sin(from) * away + s * off;
-        at.push(x - s * half, up, z + c * half, x + s * half, up, z - c * half);
-        for (let e = 0; e < 2; e++) normal.push(c * 0.35, 0.9, s * 0.35 + 0.25);
-        if (j) {
-          const q = k + j * 2;
-          index.push(q - 2, q - 1, q, q - 1, q + 1, q);
-        }
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-    g.setIndex(index);
-    return g;
-  };
-  const blade = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.85,
-    side: THREE.DoubleSide,
-  });
-  blade.onBeforeCompile = (shader) => {
-    shader.uniforms.clock = clock;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float clock; varying float vUp;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vUp = position.y;
-        vec2 spot = instanceMatrix[3].xz;
-        float gust = sin(clock * 1.05 - spot.x * .5) * .6 + sin(clock * 2.3 + spot.x * 1.7 + spot.y * 2.1) * .25 + .25;
-        transformed.x += gust * .16 * position.y * position.y;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vUp;')
-      // Dark between the blades, close to the ground.
-      .replace(
-        '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(.2, .22, .16), vec3(1.12, 1.08, .92), smoothstep(0., .6, vUp));',
-      );
-  };
-  // It grows everywhere: tall in drifts and at the foot of the wall, short where people walk.
-  const kinds = 3,
-    wanted = light ? 4200 : 8200,
-    lawn = Array.from(
-      { length: kinds },
-      () => [] as { at: THREE.Vector3; tall: number; n: number }[],
-    );
-  for (let i = 0; i < wanted; i++) {
-    const n = i * 1.37,
-      u = chance(n + 0.2) * 2 - 1,
-      x = Math.sign(u) * Math.abs(u) ** (light ? 1.9 : 1.45) * 10,
-      z = front + 0.18 + chance(n + 5.1) ** 1.35 * 8,
-      drift =
-        noise(x * 0.8 + 40, z * 0.8 + 40, 97, 71) * 0.65 +
-        noise(x * 2.6 + 90, z * 2.6, 97, 72) * 0.35,
-      wild = beside(x, z);
-    if (flags.some((f) => Math.hypot((x - f.x) / 1.25, z - f.y) < 0.33)) continue;
-    if (chance(n + 9) > 0.75 + drift * 0.4 + wild * 0.3) continue;
-    const near = Math.exp((front + 0.2 - z) * 1.5) * Math.min(1, wild * 1.5),
-      tall =
-        (0.085 + drift * 0.13 + chance(n + 31) ** 3 * 0.1) *
-        (0.62 + wild * 0.38) *
-        (1 + near * 0.5);
-    lawn[i % kinds].push({ at: new THREE.Vector3(x, rise(x, z) - 0.012, z), tall, n });
-  }
-  lawn.forEach((spots, kind) => {
-    const grass = new THREE.InstancedMesh(
-      tuft(kind * 71 + 3, light ? 8 : 10, 0.3 + kind * 0.1),
-      blade,
-      spots.length,
-    );
-    spots.forEach(({ at, tall, n }, i) => {
-      turn.setFromEuler(
-        tilt.set((chance(n + 43) - 0.5) * 0.2, chance(n + 41) * 6.28, (chance(n + 47) - 0.5) * 0.2),
-      );
-      m.compose(at, turn, new THREE.Vector3(0.16 + tall * 0.5, tall * 1.35, 0.16 + tall * 0.5));
-      grass.setMatrixAt(i, m);
-      // Fresh green, olive, and now and then a dry straw-coloured tuft.
-      const dry = chance(n + 51) > 0.955,
-        patch = noise(at.x * 0.6 + 20, at.z * 0.6 + 20, 97, 73);
-      grass.setColorAt(
-        i,
-        dry
-          ? shade.setHSL(0.13, 0.32, 0.42)
-          : shade.setHSL(
-              0.225 + patch * 0.06 + chance(n + 53) * 0.03,
-              0.42 + chance(n + 55) * 0.14,
-              0.33 + chance(n + 57) * 0.13 + patch * 0.06,
-            ),
-      );
-    });
-    grass.receiveShadow = true;
-    group.add(grass);
-  });
+  ground.receiveShadow = true;
   const flies = fireflies(light ? 6 : 9, front, glow);
-  group.add(flies.points, bricks(frame, front - 0.02, soil.normalMap, light));
-  return { group, clock, fly: flies.move };
+  group.add(ground, flies.points, bricks(frame, front - 0.02, concrete.normalMap, light));
+  return { group, fly: flies.move };
 }
