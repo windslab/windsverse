@@ -38,7 +38,7 @@ const HALF = 3.4,
   EYE = 1.62,
   DEPTH = 3.1,
   // The menu room: how far in the middle of the table stands, and how far in front of it the book.
-  TABLE = 4.4,
+  TABLE = 3.85,
   STAND = 1.9,
   LAMP = 1.9,
   // The logo carved into the front of the table.
@@ -913,7 +913,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     portrait = w / h < 0.85;
     // On a phone the words fit between the buttons at the top and the drinks.
     caption.scale.setScalar(portrait ? 0.9 : 1);
-    caption.position.y = portrait ? 2.24 : 2.58;
+    caption.position.y = portrait ? 2.13 : 2.58;
     if (piece === BOOK && was !== portrait) {
       side = 1;
       tell();
