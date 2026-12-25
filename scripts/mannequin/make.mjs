@@ -68,27 +68,35 @@ const lot = () => {
 };
 
 // ---- the body under it; +z is where she looks
-const SHOULDER = [0.146, 1.078, -0.004],
-  ELBOW = [0.256, 0.872, -0.008],
-  WRIST = [0.323, 0.7, 0.012],
+const SHOULDER = [0.158, 1.08, -0.004],
+  ELBOW = [0.29, 0.872, -0.008],
+  WRIST = [0.366, 0.7, 0.012],
+  // Round, as she is drawn; the shirt hangs over it like one that is a size too large.
   torso = curve([
-    [0.5, 0.218, 0.14, 0],
-    [0.62, 0.206, 0.132, 0],
-    [0.76, 0.182, 0.115, 0],
-    [0.9, 0.16, 0.101, 0],
-    [1.0, 0.146, 0.092, 0],
-    [1.07, 0.13, 0.078, -0.002],
-    [1.13, 0.092, 0.058, -0.004],
-    [1.17, 0.06, 0.05, -0.004],
+    [0.5, 0.205, 0.152, 0],
+    [0.62, 0.2, 0.152, 0],
+    [0.76, 0.188, 0.147, 0],
+    [0.9, 0.176, 0.138, 0],
+    [1.0, 0.162, 0.124, 0],
+    [1.07, 0.142, 0.1, -0.002],
+    [1.13, 0.1, 0.072, -0.004],
+    [1.17, 0.06, 0.052, -0.004],
   ]),
+  /** The shoulders: full from the neck outwards, then falling into the arm. */
+  yoke = (p, end, a, b) =>
+    join(
+      stick(p, [0.03, 1.122, -0.004], [0.1, 1.114, -0.004], a, a),
+      stick(p, [0.1, 1.114, -0.004], end, a, b),
+      0.012,
+    ),
   body = ([x, y, z]) => {
     const p = [Math.abs(x), y, z],
       [a, b, c] = torso(y);
     let d = Math.max(slab(p[0], z - c, a, b, 2.2), y - 1.175, 0.48 - y);
-    d = join(d, stick(p, [0.04, 1.126, -0.004], SHOULDER, 0.036, 0.04), 0.04);
-    d = join(d, stick(p, [0, 1.12, -0.004], [0, 1.26, 0], 0.05, 0.047), 0.035);
-    d = join(d, stick(p, SHOULDER, ELBOW, 0.04, 0.034), 0.02);
-    d = join(d, stick(p, ELBOW, WRIST, 0.034, 0.026), 0.01);
+    d = join(d, yoke(p, SHOULDER, 0.045, 0.044), 0.045);
+    d = join(d, stick(p, [0, 1.12, -0.004], [0, 1.26, 0], 0.052, 0.05), 0.03);
+    d = join(d, stick(p, SHOULDER, ELBOW, 0.042, 0.036), 0.02);
+    d = join(d, stick(p, ELBOW, WRIST, 0.036, 0.027), 0.01);
     return d;
   };
 
@@ -379,29 +387,29 @@ function hemmed(mesh, thick) {
 }
 
 // ---- the shirt: wide and straight, a round ribbed collar, sleeves set in at the shoulder
-const TIP = [0.152, 1.072, -0.003],
-  BEND = [0.264, 0.87, -0.008],
-  END = [0.331, 0.69, 0.014],
+const TIP = [0.164, 1.072, -0.003],
+  BEND = [0.3, 0.87, -0.008],
+  END = [0.375, 0.69, 0.014],
   shirtCut = curve([
-    [0.55, 0.243, 0.162, 0],
-    [0.7, 0.22, 0.146, 0],
-    [0.85, 0.194, 0.127, 0],
-    [0.96, 0.184, 0.117, 0],
-    [1.03, 0.176, 0.107, 0],
-    [1.08, 0.156, 0.093, -0.002],
-    [1.12, 0.124, 0.082, -0.004],
-    [1.15, 0.099, 0.078, -0.004],
-    [1.18, 0.078, 0.069, -0.004],
-    [1.26, 0.07, 0.064, -0.004],
+    [0.55, 0.236, 0.18, 0],
+    [0.7, 0.227, 0.177, 0],
+    [0.85, 0.213, 0.168, 0],
+    [0.96, 0.2, 0.155, 0],
+    [1.03, 0.184, 0.145, 0],
+    [1.08, 0.163, 0.126, 0],
+    [1.12, 0.132, 0.103, -0.002],
+    [1.15, 0.103, 0.083, -0.004],
+    [1.18, 0.077, 0.07, -0.004],
+    [1.26, 0.066, 0.061, -0.004],
   ]),
   sleeveSize = curve([
     [-0.2, 0.028],
-    [0, 0.042],
-    [0.3, 0.058],
-    [0.6, 0.062],
-    [1, 0.063],
-    [1.45, 0.062],
-    [1.74, 0.047],
+    [0, 0.046],
+    [0.3, 0.06],
+    [0.6, 0.066],
+    [1, 0.068],
+    [1.45, 0.066],
+    [1.74, 0.049],
     [1.8, 0.0365],
     [2.2, 0.0345],
   ]),
@@ -429,35 +437,66 @@ const TIP = [0.152, 1.072, -0.003],
     const [a, b, c] = shirtCut(p[1]);
     return join(
       Math.max(slab(p[0], p[2] - c, a, b, 2.35), 0.54 - p[1], p[1] - 1.26),
-      stick([Math.abs(p[0]), p[1], p[2]], [0.04, 1.12, -0.004], TIP, 0.048, 0.046),
+      yoke([Math.abs(p[0]), p[1], p[2]], TIP, 0.052, 0.05),
       0.04,
     );
   },
-  neckLine = (p) => p[1] + 0.42 * p[2] - 1.179,
+  neckLine = (p) => p[1] + 0.42 * p[2] - 1.199,
+  /** Where the cloth has too much width it stands out in folds: how far, in metres. */
+  folds = (p) => {
+    const [x, y, z] = p,
+      side = Math.sign(x) || 1,
+      q = [Math.abs(x), y, z],
+      arm = alongArm(q),
+      inSleeve = smooth(-0.012, 0.012, intoSleeve(p)),
+      round = Math.atan2(x / 0.21, z / 0.16),
+      // Flutes that begin under the chest and open towards the hem.
+      flute =
+        0.0105 *
+        smooth(1.0, 0.62, y + 0.05 * Math.sin(round * 3 + 1)) *
+        (0.62 + 0.38 * Math.sin(round * 2 + 0.9)) *
+        (Math.cos(round * 4 + 0.7 + 1.6 * Math.sin(y * 7 + round)) + 0.45 * Math.cos(round * 7 - 1.2 + y * 11)),
+      // Pulls that run from under the arm down across the front and the back.
+      [dx, dy] = [0.2 - q[0], 0.99 - y],
+      far = Math.hypot(dx, dy),
+      pull =
+        0.0135 *
+        smooth(0.03, 0.08, far) *
+        smooth(0.3, 0.12, far) *
+        Math.cos(Math.atan2(dy, dx) * 5 + (z > 0 ? 0.4 : 1.7) + side * 0.6),
+      // Sleeves too long for the arm lie in rings, closer together towards the cuff.
+      ring =
+        (0.004 + 0.007 * smooth(0.5, 1.4, arm.s)) *
+        smooth(0.3, 0.75, arm.s) *
+        smooth(1.72, 1.55, arm.s) *
+        Math.cos(Math.max(0, arm.s + 0.2 * Math.sin(arm.turn + side)) ** 1.4 * 8.2 + 0.8 * Math.sin(arm.turn * 2 + side * 1.3));
+    return mix(flute + pull, ring, inSleeve);
+  },
   shirtShape = (p) => {
     const q = [Math.abs(p[0]), p[1], p[2]];
     let d = join(bodyOf(q), sleeveOf(q), mix(0.008, 0.045, smooth(0.9, 1.03, p[1])));
     // The collar is a doubled band, standing a little proud of the cloth.
+    d -= folds(p);
     d -= 0.0022 * smooth(-0.0245, -0.022, neckLine(p));
     return d;
   },
   HEM = 0.6,
   CUFF = 1.985,
   armhole = curve([
-    [0.54, 0.27],
-    [0.7, 0.24],
-    [0.79, 0.215],
-    [0.84, 0.203],
-    [0.9, 0.194],
-    [0.94, 0.181],
-    [0.99, 0.169],
-    [1.05, 0.167],
-    [1.11, 0.176],
-    [1.2, 0.188],
+    [0.54, 0.32],
+    [0.7, 0.285],
+    [0.79, 0.258],
+    [0.84, 0.242],
+    [0.9, 0.222],
+    [0.94, 0.203],
+    [0.99, 0.185],
+    [1.05, 0.18],
+    [1.11, 0.188],
+    [1.2, 0.2],
   ]),
   intoSleeve = (p) => Math.abs(p[0]) - armhole(p[1])[0];
 console.time('shirt');
-const shirt = net(shirtShape, [-0.42, 0.53, -0.18], [0.42, 1.28, 0.18], 0.0082);
+const shirt = net(shirtShape, [-0.45, 0.53, -0.22], [0.45, 1.28, 0.22], 0.0086);
 let over = cutAlong(shirt, (p) => neckLine(p));
 trim(shirt, (i) => over[i]);
 over = cutAlong(shirt, (p) => HEM - p[1] - (intoSleeve(p) > 0 ? 1 : 0));
@@ -487,16 +526,16 @@ drape(shirt, {
     if (intoSleeve(p) > 0) {
       // Sleeves cut a little short, for the cloth gives by its own weight.
       const { s } = alongArm([Math.abs(p[0]), p[1], p[2]]),
-        far = -0.006 * smooth(0.3, 1.5, s);
+        far = -0.01 * smooth(0.3, 1.5, s);
       return [p[0] + right * far * 0.27, p[1] - far * 0.96, p[2] + far * 0.1];
     }
-    return [p[0] * 1.016, p[1] - 0.026 * smooth(1.12, 0.64, p[1]), p[2] * 1.016];
+    return [p[0] * 1.016, p[1] - 0.02 * smooth(1.12, 0.64, p[1]), p[2] * 1.016];
   }),
   held: cutShirt.map((p) => (neckLine(p) > COLLAR - 0.004 || sOf(p) > CUFFED - 0.01 ? 1 : 0)),
   solid: body,
-  steps: 260,
+  steps: 190,
   gap: 0.0045,
-  bend: 0.34,
+  bend: 0.5,
 });
 iron(shirt, 2);
 /** Her arms, held away while the cloth fell, come to hang at her sides, a little bent. */
@@ -511,8 +550,8 @@ const hang = (p, s) => {
       return r;
     };
   let q = [Math.abs(p[0]), p[1], p[2]];
-  q = turn(q, ELBOW, -0.16, 1, 2, smooth(0.6, 1.4, s));
-  q = turn(q, SHOULDER, -0.1, 0, 1, smooth(0.05, 0.9, s));
+  q = turn(q, ELBOW, -0.18, 1, 2, smooth(0.6, 1.4, s));
+  q = turn(q, SHOULDER, -0.15, 0, 1, smooth(0.05, 0.9, s));
   return [side * q[0], q[1], q[2]];
 };
 shirt.points = shirt.points.map((p, i) =>
@@ -531,7 +570,7 @@ const seams = [
   near = cutShirt.map((p) => Math.min(...seams.map((f) => Math.abs(f(p)))));
 /** Splits the knots between the parts and gives each its own place in the knit, in metres. */
 function pieces(mesh, normal) {
-  const out = { points: [], normals: [], uv: [], seam: [], faces: [] },
+  const out = { points: [], normals: [], uv: [], seam: [], high: [], faces: [] },
     known = new Map();
   mesh.faces.forEach((f, i) => {
     const part = mesh.part[i];
@@ -547,11 +586,12 @@ function pieces(mesh, normal) {
           const a = alongArm(q);
           uv = [a.turn * (part === 3 ? 0.037 : 0.062), a.s * 0.22];
         } else if (part === 2) uv = [Math.atan2(p[0], p[2] + 0.004) * 0.074, neckLine(p)];
-        else uv = [Math.atan2(q[0] / 0.187, p[2] / 0.12) * 0.155, p[1]];
+        else uv = [Math.atan2(q[0] / 0.21, p[2] / 0.16) * 0.186, p[1]];
         known.set(key, out.points.length);
         out.points.push(mesh.points[v]);
         out.normals.push(normal[v]);
         out.uv.push(uv);
+        out.high.push(mesh.high[v]);
         // Behind the hem there is no seam to see.
         out.seam.push(from === v ? near[v] : 0.025);
         return known.get(key);
@@ -569,19 +609,41 @@ shirt.from = shirt.points.map((_, i) => i);
   hemmed(shirt, 0.0034);
   for (let i = count; i < shirt.faces.length; i++) shirt.part.push(of.get(shirt.from[shirt.faces[i][0]]) ?? 0);
 }
+// How deep each knot lies in a fold: its height over the cloth smoothed far around it.
+{
+  const { points, faces } = shirt,
+    beside = points.map(() => new Set());
+  for (const f of faces) for (const a of f) for (const b of f) if (a !== b) beside[a].add(b);
+  let far = points;
+  for (let n = 0; n < 22; n++)
+    far = far.map((_, i) => {
+      const sum = [0, 0, 0];
+      for (const o of beside[i]) for (let a = 0; a < 3; a++) sum[a] += far[o][a];
+      return sum.map((v) => v / beside[i].size);
+    });
+  const way = normalsOf(shirt),
+    high = points.map((p, i) => (shirt.from[i] === i ? clamp(dot(sub(p, far[i]), way[i]) / 0.012 + 0.5) : 0.5));
+  shirt.high = high.map((h, i) => {
+    let [sum, n] = [h * 2, 2];
+    for (const o of beside[i]) [sum, n] = [sum + high[o], n + 1];
+    return sum / n;
+  });
+}
 const shirtMade = pieces(shirt, normalsOf(shirt));
 console.timeEnd('shirt');
 
 // ---- packed: counts, then knots and faces squeezed by meshopt
 await MeshoptEncoder.ready;
-// Bytes 0–5 the place in steps of 1/16000 m, 6 the distance to a seam in 1/10 mm, 8–10 the normal,
+// Bytes 0–5 the place in steps of 1/16000 m, 6 the distance to a seam in 1/10 mm, 7 how far out of a fold, 8–10 the normal,
 // 12–15 the place in the knit in steps of 1/16000 m.
 const count = shirtMade.points.length,
   v = Buffer.alloc(count * 16);
 if (count > 65535) throw Error('Too many knots');
+if (shirtMade.points.flat().some(Number.isNaN)) throw Error('A knot without a place');
 shirtMade.points.forEach((p, i) => {
   p.forEach((q, a) => v.writeInt16LE(Math.round(q * 16000), i * 16 + a * 2));
   v.writeUInt8(Math.round(clamp(shirtMade.seam[i] * 10000, 0, 255)), i * 16 + 6);
+  v.writeUInt8(Math.round(shirtMade.high[i] * 255), i * 16 + 7);
   shirtMade.normals[i].forEach((q, a) => v.writeInt8(Math.round(clamp(q, -1, 1) * 127), i * 16 + 8 + a));
   shirtMade.uv[i].forEach((q, a) => v.writeInt16LE(Math.round(q * 16000), i * 16 + 12 + a * 2));
 });

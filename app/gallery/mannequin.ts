@@ -30,6 +30,8 @@ async function unpack(data: ArrayBuffer) {
     small = new Int8Array(raw.buffer),
     place = new Float32Array(knots * 3),
     way = new Float32Array(knots * 3),
+    // 0 at the bottom of a fold, 1 on its back.
+    fold = new Float32Array(knots),
     // The place in the knit, and the distance to the nearest seam; all in metres.
     knit = new Float32Array(knots * 3);
   for (let i = 0; i < knots; i++) {
@@ -39,11 +41,13 @@ async function unpack(data: ArrayBuffer) {
     }
     knit[i * 3] = short[i * 8 + 6] / 16000;
     knit[i * 3 + 1] = short[i * 8 + 7] / 16000;
+    fold[i] = raw[i * 16 + 7] / 255;
     knit[i * 3 + 2] = raw[i * 16 + 6] / 10000;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(way, 3));
+  g.setAttribute('fold', new THREE.BufferAttribute(fold, 1));
   g.setAttribute('knit', new THREE.BufferAttribute(knit, 3));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
@@ -56,17 +60,17 @@ function cloth(color: number, yarn: string, knitted: boolean) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\n${knitted ? 'attribute vec3 knit; varying vec3 vKnit;' : ''} varying vec3 vCloth;`,
+        `#include <common>\n${knitted ? 'attribute vec3 knit; attribute float fold; varying vec3 vKnit; varying float vFold;' : ''} varying vec3 vCloth;`,
       )
       .replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>\n${knitted ? 'vKnit = knit;' : ''} vCloth = position;`,
+        `#include <begin_vertex>\n${knitted ? 'vKnit = knit; vFold = fold;' : ''} vCloth = position;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vCloth; ${knitted ? 'varying vec3 vKnit;' : ''}
+        varying vec3 vCloth; ${knitted ? 'varying vec3 vKnit; varying float vFold;' : ''}
         ${NOISE}
         float yarn(out float shade) { ${yarn} }`,
       )
@@ -100,7 +104,7 @@ const JERSEY = `
   float turn = vKnit.x / .0031, seen = 1. - smoothstep(.22, .6, fwidth(turn)), rib = cos(turn * 6.2832) * seen;
   float seam = vKnit.z, groove = 1. - smoothstep(.0004, .0019, seam);
   float worn = cloud(vCloth.xy * 34. + vCloth.z * 20.) - .5, fleck = cloud(vec2(vKnit.x * 900., vKnit.y * 160.)) - .5;
-  shade = 1. + .13 * rib - .42 * groove + .1 * worn + .16 * fleck;
+  shade = (1. + .13 * rib - .42 * groove + .1 * worn + .16 * fleck) * mix(.38, 1.5, smoothstep(.08, .92, vFold));
   return .00026 * rib - .0011 * groove;`;
 /** Black cotton twill. */
 const TWILL = `
@@ -115,7 +119,7 @@ export function mannequin(still: boolean) {
     // White and without a face, as shop mannequins are.
     white = new THREE.MeshStandardMaterial({
       color: 0xf6f8fc,
-      emissive: 0x1e2026,
+      emissive: 0x3c3832,
       roughness: 0.55,
     });
   let asked = false,
@@ -141,13 +145,13 @@ export function mannequin(still: boolean) {
       group.add(one);
       return one;
     };
-    put(sewn, cloth(0x66564a, JERSEY, true));
+    put(sewn, cloth(0x52443a, JERSEY, true));
     luna.updateMatrixWorld(true);
     const large = new THREE.Matrix4().makeScale(LARGE, LARGE, LARGE),
       // Her hands go where the wider sleeves end.
       hand = (side: number) =>
         new THREE.Matrix4()
-          .makeTranslation(side * 0.285, 0.69, 0.04)
+          .makeTranslation(side * 0.309, 0.69, 0.04)
           .multiply(new THREE.Matrix4().makeRotationZ(side * 0.14))
           .multiply(large)
           .multiply(new THREE.Matrix4().makeTranslation(-side * 0.162, -0.486, 0)),
@@ -201,9 +205,20 @@ export function mannequin(still: boolean) {
         put(g, twill);
         return;
       }
+      if (/body_neck/i.test(name)) {
+        // A fuller neck, that fills the collar, but no wider than before under the jaw.
+        const g = from.geometry.clone().applyMatrix4(place),
+          at = g.attributes.position;
+        for (let i = 0; i < at.count; i++) {
+          const wide = 1 + 0.3 * (1 - THREE.MathUtils.smoothstep(at.getY(i), 1.17, 1.25));
+          at.setXYZ(i, at.getX(i) * wide, at.getY(i), at.getZ(i) * wide);
+        }
+        put(g, white);
+        return;
+      }
       const one = put(
         from.geometry,
-        held || /head_(face|skull|ear)|body_neck/i.test(name) ? white : from.material,
+        held || /head_(face|skull|ear)/i.test(name) ? white : from.material,
       );
       one.matrixAutoUpdate = false;
       one.matrix.copy(place);
