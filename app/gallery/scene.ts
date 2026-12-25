@@ -17,6 +17,7 @@ import { menuTable, SCALE, studio } from './menu-table';
 import {
   FUJI,
   MURAL,
+  TABLET,
   BOOK,
   DISPLAY,
   HISTORY,
@@ -1347,6 +1348,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       touched = FUJI;
     if (inside === NOISE && !glide && piece === null && ray.intersectObject(gig.mural).length)
       touched = MURAL;
+    if (inside === NOISE && !glide && piece === null && ray.intersectObject(gig.tablet).length)
+      touched = TABLET;
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
@@ -1931,7 +1934,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     });
     // Ahead of the guest: down the hall, or towards the round door on the way out.
     hall.position.set(0, 3.7, pose.at.z - 1 + 3.8 * THREE.MathUtils.clamp(-walk, 0, 1));
-    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit) * (1 - 0.7 * playing);
+    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit) * (1 - playing);
+    hall.color.setHex(0xfff0dd);
+    if (playing > 0.5) {
+      // By now the hall is dark, and its light moves over to the bulb in the middle of the stage room.
+      booth.localToWorld(hall.position.copy(gig.lamps.pendant));
+      hall.color.setHex(0xffa85c);
+      hall.intensity = 2.2 * (playing - 0.5);
+    }
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)

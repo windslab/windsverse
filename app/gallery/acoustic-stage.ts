@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice } from './bookcase';
-import { bar, CLOTH, finished, Kit, WOOD_X, WOOD_Y, type Finish } from './cameras';
+import { bar, CLOTH, finished, Kit, ROUGH, WOOD_X, WOOD_Y, type Finish } from './cameras';
 import {
   acoustic,
   cajon,
@@ -13,9 +13,14 @@ import {
   MATT,
   pot,
   STEEL,
+  cajonPedal,
+  chimes,
+  crash,
+  tabletScreen,
 } from './instruments';
 import { carpet } from './photo-studio';
 import { foliage, pothos, spiderPlant } from './plants';
+import { edisonBulb } from './front-door';
 import { roomMirror } from './room-mirror';
 import { askew, laid, shaped, sheet, floorMarks, wob } from './wear';
 import { blanket, pillow, velvet } from './velvet';
@@ -791,7 +796,7 @@ export function acousticStage(
   );
 
   // ——— The plywood: the sloping sheets first, `x` along the wall and `y` up the slope.
-  const PLY = (i: number): Finish => [[0x563a22, 0x5e4026, 0x4e341e][i % 3], 0.34, 0, WOOD_X],
+  const PLY = (i: number): Finish => [[0x5c3d23, 0x654428, 0x523720][i % 3], 0.44, 0, ROUGH],
     nails = (kit: Kit, x: number, y: number, w: number, h: number) => {
       const n = Math.max(2, Math.round(h / 0.24));
       for (let i = 0; i <= n; i++)
@@ -986,34 +991,34 @@ export function acousticStage(
   );
   /** Halfway between the frame of the mirror and the corner on the left. */
   const BETWEEN = -(HALF + WIDE / 2) / 2;
-  // A small print, half behind the lamp.
-  put(
-    new THREE.PlaneGeometry(0.2, 0.27),
-    new THREE.MeshStandardMaterial({
-      roughness: 0.8,
-      map: paint(200, 270, (x) => {
-        x.fillStyle = '#8f5638';
-        x.fillRect(0, 0, 200, 270);
-        for (const [color, cx, cy, r] of [
-          ['#c46a44', 62, 92, 48],
-          ['#d9b48c', 128, 150, 66],
-          ['#4a2c22', 84, 214, 40],
-          ['#e6cfae', 142, 62, 26],
-        ] as [string, number, number, number][]) {
-          x.fillStyle = color;
-          x.beginPath();
-          x.ellipse(cx, cy, r, r * 1.25, 0.4, 0, 7);
-          x.fill();
-        }
-      }),
+  // A photograph of this very corner, taped up beside the telephone.
+  const photo = paint(coarse ? 256 : 512, coarse ? 205 : 410, (x) => {
+      x.fillStyle = '#d9d0bd';
+      x.fillRect(0, 0, 512, 410);
     }),
-    -1.98,
-    1.96,
+    shot = new Image();
+  shot.onload = () => {
+    const c = photo.image as HTMLCanvasElement,
+      x = c.getContext('2d')!,
+      edge = c.width * 0.035;
+    x.drawImage(shot, edge, edge, c.width - edge * 2, c.height - edge * 2);
+    // Faded a little by the years on the wall.
+    x.fillStyle = 'rgba(214,160,96,.1)';
+    x.fillRect(0, 0, c.width, c.height);
+    photo.needsUpdate = true;
+  };
+  shot.src = `/gallery/memoirs/${coarse ? '2-s' : '2'}.webp?v=1`;
+  marks.push(photo);
+  put(
+    new THREE.PlaneGeometry(0.3, 0.24),
+    new THREE.MeshStandardMaterial({ roughness: 0.55, map: photo }),
+    -1.93,
+    2.0,
     Z + 0.006,
-  ).rotation.set(-0.02, 0, 0.045);
+  ).rotation.set(-0.02, 0, 0.035);
   for (const [x, y, turn] of [
-    [-2.07, 2.09, 0.7],
-    [-1.89, 2.1, -0.6],
+    [-2.06, 2.105, 0.7],
+    [-1.79, 2.115, -0.6],
   ])
     k.parts.push(
       new Kit(8, 0)
@@ -1274,15 +1279,25 @@ export function acousticStage(
       ).translate(x, y, Z),
     );
   socket(LAMP.x + 0.28, TOP + 0.16, 0.03);
-  const BOX = { x: -1.24, z: Z + 1.12, turn: 0.3 };
-  placed(cajon(fine), BOX.x, TOP + 0.014, BOX.z, BOX.turn);
+  const BOX = { x: -1.24, z: Z + 1.04, turn: 0.3, w: 0.36 };
+  placed(cajon(fine, BOX.w), BOX.x, TOP + 0.014, BOX.z, BOX.turn);
+  // Its pedal, a cymbal on the left and bar chimes on the right of whoever looks at the stage.
+  placed(
+    cajonPedal(fine),
+    BOX.x + Math.sin(BOX.turn) * 0.147,
+    TOP + 0.014,
+    BOX.z + Math.cos(BOX.turn) * 0.147,
+    BOX.turn,
+  );
+  placed(crash(fine), -1.71, TOP + 0.012, Z + 1.0, 0.4);
+  placed(chimes(fine), -0.8, TOP + 0.014, Z + 0.92, -0.22);
   // Where the hands hit it the varnish has gone.
-  const slapped = sheet(0.29, 0.45, coarse ? 6 : 10, (x, w, h) => {
+  const slapped = sheet(BOX.w - 0.01, 0.45, coarse ? 6 : 10, (x, w, h) => {
     for (const [px, py, r, a] of [
       [5, 5, 7, 0.4],
-      [24, 5, 7.5, 0.42],
-      [14.5, 9, 8, 0.26],
-      [15, 20, 9, 0.12],
+      [30, 5, 7.5, 0.42],
+      [17.5, 9, 8, 0.26],
+      [18, 20, 9, 0.12],
     ]) {
       const g = x.createRadialGradient(px, py, 0, px, py, r);
       g.addColorStop(0, `rgba(232,190,130,${a})`);
@@ -1302,24 +1317,84 @@ export function acousticStage(
     // A round sticker, half scraped off.
     x.fillStyle = 'rgba(225,215,190,.85)';
     x.beginPath();
-    x.arc(22, 37, 3, 0.4, 5.6);
-    x.lineTo(21, 36.6);
+    x.arc(28, 37, 3, 0.4, 5.6);
+    x.lineTo(27, 36.6);
     x.fill();
     x.fillStyle = 'rgba(30,52,38,.9)';
     x.beginPath();
-    x.arc(22, 37, 2.2, 0.7, 5.3);
-    x.lineTo(21.4, 36.7);
+    x.arc(28, 37, 2.2, 0.7, 5.3);
+    x.lineTo(27.4, 36.7);
     x.fill();
   });
   marks.push(slapped);
-  const palm = put(new THREE.PlaneGeometry(0.29, 0.45), laid(slapped));
+  const palm = put(new THREE.PlaneGeometry(BOX.w - 0.01, 0.45), laid(slapped));
   palm.geometry.translate(0, 0.252, 0.1462).rotateY(BOX.turn);
   palm.position.set(BOX.x, TOP + 0.014, BOX.z);
   // The piano, with its back to the wall on the right.
-  k.parts.push(
-    digitalPiano(fine)
-      .rotateY(-Math.PI / 2 + 0.16)
-      .translate(HALF - 0.29, TOP + 0.012, Z + 1.27),
+  const byWall = (g: THREE.BufferGeometry) =>
+    g.rotateY(-Math.PI / 2 + 0.16).translate(HALF - 0.29, TOP + 0.012, Z + 1.27);
+  k.parts.push(byWall(digitalPiano(fine)));
+  // What the tablet on it shows: a player, with a cover of the solar system.
+  const player = paint(512, 368, (x) => {
+    x.fillStyle = '#12100e';
+    x.fillRect(0, 0, 512, 368);
+    x.fillStyle = '#2c5a38';
+    x.fillRect(32, 62, 196, 196);
+    x.strokeStyle = '#e9dcc2';
+    x.lineWidth = 3;
+    for (const r of [30, 54, 80]) {
+      x.beginPath();
+      x.arc(130, 160, r, 0, 7);
+      x.stroke();
+    }
+    x.fillStyle = '#f2b35e';
+    for (const [px, py, r] of [
+      [130, 160, 14],
+      [160, 160, 6],
+      [92, 122, 8],
+      [186, 217, 10],
+    ]) {
+      x.beginPath();
+      x.arc(px, py, r, 0, 7);
+      x.fill();
+    }
+    x.fillStyle = '#f1e8d8';
+    x.font = '600 38px system-ui, sans-serif';
+    x.fillText('Noisegasm', 256, 118);
+    x.fillStyle = '#a99c88';
+    x.font = '400 24px system-ui, sans-serif';
+    x.fillText('Winds Space', 256, 154);
+    // Back, play, next.
+    x.fillStyle = '#f1e8d8';
+    x.beginPath();
+    x.arc(358, 222, 33, 0, 7);
+    x.fill();
+    for (const s of [-1, 1]) {
+      x.beginPath();
+      x.moveTo(358 + s * 62, 208);
+      x.lineTo(358 + s * 84, 222);
+      x.lineTo(358 + s * 62, 236);
+      x.fill();
+      x.fillRect(358 + s * 86 - 2, 208, 4, 28);
+    }
+    x.fillStyle = '#12100e';
+    x.beginPath();
+    x.moveTo(349, 206);
+    x.lineTo(374, 222);
+    x.lineTo(349, 238);
+    x.fill();
+    x.fillStyle = '#4a4238';
+    x.fillRect(32, 306, 448, 6);
+    x.fillStyle = '#f2b35e';
+    x.fillRect(32, 306, 168, 6);
+    x.beginPath();
+    x.arc(200, 309, 9, 0, 7);
+    x.fill();
+  });
+  marks.push(player);
+  const tablet = put(
+    byWall(tabletScreen()),
+    new THREE.MeshBasicMaterial({ map: player, color: 0xc4bdb2 }),
   );
 
   pot(
@@ -1812,8 +1887,8 @@ export function acousticStage(
       [0.72, 1.66, 2.5],
       [0.08, 1.78, -0.5],
       [-0.56, 1.34, 1.1],
-      [-0.86, 1.76, 3.6],
-      [-1.72, 1.42, 0.3],
+      [-0.72, 1.76, 3.4],
+      [-1.72, 1.6, 0.3],
     ],
     flex: number[][] = [
       [1.36, TOP + 0.05, Z + 0.1],
@@ -1881,6 +1956,29 @@ export function acousticStage(
   });
   cord(k, INK, [...flex, [-1.95, TOP + 0.02, Z + 1.2], [-1.98, TOP + 0.02, Z + 0.95]], 0.0045);
   put(mergeGeometries(floorGlow)!, lit(0xff8636, 0.4)).renderOrder = 2;
+
+  // ——— One old bulb in the middle of the room, the little sister of the one by the front door.
+  const drop = 0.72,
+    pendant = edisonBulb(drop / 0.62, soft),
+    HANG_AT = new THREE.Vector3(0, HIGH - drop, Z + 2.15);
+  pendant.group.scale.setScalar(0.62);
+  pendant.group.position.copy(HANG_AT);
+  // Seven watts: its glow stays small.
+  pendant.halos[0].material.opacity = 0.62;
+  pendant.halos[1].material.opacity = 0.07;
+  group.add(pendant.group);
+  pot(
+    k,
+    MATT,
+    [
+      [0, -0.03],
+      [0.035, -0.026],
+      [0.045, 0],
+    ],
+    HANG_AT.x,
+    HIGH - 0.004,
+    HANG_AT.z,
+  );
 
   // ——— Two plants hang from the plywood in nets of cord.
   const green = foliage(time, coarse);
@@ -1977,6 +2075,8 @@ export function acousticStage(
   under(2.5, 1.15, BENCH.x, TOP + 0.016, BENCH.z);
   under(0.62, 1.7, 1.83, TOP + 0.0162, Z + 1.27);
   under(0.6, 0.6, BOX.x, TOP + 0.0165, BOX.z);
+  under(0.44, 0.44, -1.71, TOP + 0.0164, Z + 1.0);
+  under(0.42, 0.42, -0.8, TOP + 0.0167, Z + 0.92);
   under(0.95, 0.95, T.x, TOP + 0.0168, T.z);
   under(0.5, 0.5, LAMP.x, TOP + 0.016, LAMP.z);
   put(
@@ -2009,10 +2109,13 @@ export function acousticStage(
     middle,
     /** The drawing on the wall. */
     mural: press,
+    /** The screen on the piano. */
+    tablet,
     lamps: {
       /** Inside the shade, over the bulbs on the floor, and the light that falls out of the shade. */
       shade: new THREE.Vector3(LAMP.x + 0.42, LAMP.y - 0.02, LAMP.z + 0.42),
       bulbs: new THREE.Vector3(0.1, TOP + 0.46, Z + 2.08),
+      pendant: HANG_AT.clone().setY(HANG_AT.y - 0.05),
       key: new THREE.Vector3(LAMP.x + 0.07, LAMP.y - 0.18, LAMP.z + 0.03),
       aim: new THREE.Vector3(0.7, TOP + 0.25, Z + 1.35),
     },

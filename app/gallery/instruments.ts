@@ -1176,22 +1176,218 @@ export function drumKit(round: number, shell: Finish) {
   return k.make();
 }
 
-export function cajon(round: number) {
+export function cajon(round: number, w = 0.3) {
   const k = new Kit(round, 1),
     BIRCH: Finish = [0x9a6838, 0.42, 0, WOOD_Y],
     DARK: Finish = [0x4a2212, 0.3, 0, WOOD_Y];
-  k.box([0x6d3a1d, 0.36, 0, WOOD_Y], 0.3, 0.46, 0.28, 0, 0.022, 0, 0.012);
-  k.box(BIRCH, 0.292, 0.452, 0.006, 0, 0.026, 0.142, 0.002);
-  k.box(DARK, 0.292, 0.012, 0.007, 0, 0.36, 0.1425, 0);
+  k.box([0x6d3a1d, 0.36, 0, WOOD_Y], w, 0.46, 0.28, 0, 0.022, 0, 0.012);
+  k.box(BIRCH, w - 0.008, 0.452, 0.006, 0, 0.026, 0.142, 0.002);
+  k.box(DARK, w - 0.008, 0.012, 0.007, 0, 0.36, 0.1425, 0);
   k.add(new THREE.CircleGeometry(0.058, 36).rotateY(Math.PI), [0x060403, 1, 0], 0, 0.27, -0.1412);
   k.add(new THREE.TorusGeometry(0.06, 0.004, 8, 36), DARK, 0, 0.27, -0.1405);
-  for (const x of [-0.134, 0.134])
+  for (const x of [0.016 - w / 2, w / 2 - 0.016])
     for (const y of [0.04, 0.15, 0.255, 0.465])
       k.add(new THREE.SphereGeometry(0.0042, 8, 6).scale(1, 1, 0.4), GOLD, x, y, 0.1455);
-  for (const x of [-0.12, 0.12])
+  for (const x of [0.03 - w / 2, w / 2 - 0.03])
     for (const z of [-0.11, 0.11])
       k.add(new THREE.CylinderGeometry(0.016, 0.013, 0.024, 14), MATT, x, 0.012, z);
-  k.add(cushion(0.28, 0.02, 0.26, 0.009, 0.004), [0x22201d, 0.7, 0, LEATHER], 0, 0.49, 0);
+  k.add(cushion(w - 0.02, 0.02, 0.26, 0.009, 0.004), [0x22201d, 0.7, 0, LEATHER], 0, 0.49, 0);
+  return k.make();
+}
+
+/** Three legs, a collar and a tube: the foot of a stand of `high` metres. */
+function stand(k: Kit, high: number, reach: number) {
+  bar(k, CHROME, [0, 0.05, 0], [0, high * 0.6, 0], 0.0095);
+  bar(k, CHROME, [0, high * 0.6, 0], [0, high, 0], 0.0065);
+  for (const [y, r] of [
+    [0.3, 0.016],
+    [0.12, 0.014],
+    [high * 0.6, 0.015],
+  ])
+    k.add(new THREE.CylinderGeometry(r, r, 0.034, 18), STEEL, 0, y, 0);
+  // Wing nuts.
+  for (const y of [0.3, high * 0.6]) k.box(STEEL, 0.034, 0.014, 0.005, 0.026, y - 0.007, 0, 0.002);
+  for (let i = 0; i < 3; i++) {
+    const a = 0.5 + (i * Math.PI * 2) / 3,
+      [c, s] = [Math.cos(a), Math.sin(a)];
+    for (const side of [-0.006, 0.006]) {
+      const [dx, dz] = [-s * side, c * side];
+      bar(
+        k,
+        CHROME,
+        [c * 0.014 + dx, 0.3, s * 0.014 + dz],
+        [c * reach + dx, 0.014, s * reach + dz],
+        0.0035,
+      );
+    }
+    bar(
+      k,
+      CHROME,
+      [c * 0.012, 0.12, s * 0.012],
+      [c * reach * 0.62, 0.122, s * reach * 0.62],
+      0.0035,
+    );
+    k.add(
+      new THREE.SphereGeometry(0.014, 12, 10).scale(1, 0.9, 1),
+      MATT,
+      c * reach,
+      0.0125,
+      s * reach,
+    );
+  }
+}
+
+/** A thin crash cymbal of hammered bronze on its stand, hanging a little crooked. */
+export function crash(round: number) {
+  const k = new Kit(round, 1),
+    BRONZE: Finish = [0xb8863a, 0.36, 0.55],
+    high = 0.98,
+    plate = new Kit(round, 1),
+    R = 0.205;
+  stand(k, high, 0.2);
+  const line: number[][] = [[0.006, 0.034]];
+  for (let i = 1; i <= 6; i++) {
+    const a = (i / 6) * (Math.PI / 2);
+    line.push([0.006 + Math.sin(a) * 0.036, 0.014 + Math.cos(a) * 0.02]);
+  }
+  // The grooves of the lathe.
+  for (let i = 1; i <= 46; i++) {
+    const t = i / 46;
+    line.push([0.042 + t * (R - 0.042), 0.013 - 0.021 * t ** 1.5 + (i % 2 ? 0.0004 : -0.0004)]);
+  }
+  line.push([R, -0.0092], [0.042, 0.011], [0.006, 0.031]);
+  pot(plate, BRONZE, line);
+  const bronze = plate.make(),
+    at = bronze.attributes.position;
+  // Hammered: no two parts of the rim are at the same height.
+  for (let i = 0; i < at.count; i++) {
+    const [x, z] = [at.getX(i), at.getZ(i)],
+      r = Math.hypot(x, z) / R;
+    at.setY(
+      i,
+      at.getY(i) +
+        r * r * 0.0022 * Math.sin(Math.atan2(z, x) * 5) +
+        0.0005 * Math.sin(x * 190) * Math.sin(z * 170),
+    );
+  }
+  bronze.computeVertexNormals();
+  k.parts.push(
+    bronze
+      .rotateZ(-0.2)
+      .rotateX(0.2)
+      .translate(0, high - 0.03, 0),
+  );
+  // Felts and the nut on top.
+  for (const y of [-0.036, 0.012])
+    k.add(
+      new THREE.CylinderGeometry(0.017, 0.017, 0.013, 20),
+      [0x7c2323, 0.95, 0, CLOTH],
+      0,
+      high + y,
+      0,
+    );
+  k.add(new THREE.CylinderGeometry(0.008, 0.008, 0.016, 12), CHROME, 0, high + 0.028, 0);
+  k.box(CHROME, 0.036, 0.016, 0.004, 0, high + 0.03, 0, 0.002);
+  return k.make();
+}
+
+/** Bar chimes: a stick of wood with brass and steel tubes from long to short, on a stand. */
+export function chimes(round: number) {
+  const k = new Kit(round, 1),
+    high = 0.77,
+    n = 27,
+    long = 0.46;
+  stand(k, high, 0.19);
+  const rack = new Kit(Math.max(10, round >> 1), 1);
+  rack.box([0x5a2c14, 0.35, 0, WOOD_X], long + 0.04, 0.03, 0.024, 0, 0, 0, 0.007);
+  for (const s of [-1, 1])
+    rack.add(new THREE.SphereGeometry(0.012, 12, 10), GOLD, s * (long / 2 + 0.02), 0.015, 0);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1),
+      x = (t - 0.5) * (long - 0.02),
+      tall = 0.3 - t * 0.2,
+      // They never hang quite still, nor quite straight.
+      lean = 0.03 * Math.sin(i * 2.4) + 0.02 * Math.sin(i * 0.7),
+      off = 0.05 * Math.sin(i * 1.7),
+      metal: Finish = i % 9 === 4 ? CHROME : [0xc29a4c, 0.24, 0.6];
+    rack.parts.push(
+      new Kit(8, 1)
+        .add(new THREE.CylinderGeometry(0.0046, 0.0046, tall, 10), metal, 0, -tall / 2 - 0.02, 0)
+        .add(new THREE.CylinderGeometry(0.0009, 0.0009, 0.024, 5), INK, 0, -0.01, 0)
+        .make()
+        .rotateZ(lean)
+        .rotateX(off)
+        .translate(x, 0, 0),
+    );
+  }
+  k.parts.push(rack.make().rotateZ(0.035).translate(0, high, 0.012));
+  k.add(new THREE.CylinderGeometry(0.013, 0.013, 0.03, 16), STEEL, 0, high - 0.012, 0);
+  return k.make();
+}
+
+/**
+ * A pedal for a cajon whose front is at z = 0: the beater in front of it, and to the right the board for
+ * the foot, joined by a cable.
+ */
+export function cajonPedal(round: number) {
+  const k = new Kit(round, 1),
+    FELT: Finish = [0xc9bda6, 0.95, 0, CLOTH],
+    ALLOY: Finish = [0x8e8f92, 0.4, 0.5];
+  // The frame of the beater, its foot under the cajon.
+  k.box(MATT, 0.13, 0.006, 0.17, 0.02, 0, 0.07, 0.002);
+  for (const s of [-1, 1]) k.box(ALLOY, 0.01, 0.12, 0.022, 0.02 + s * 0.052, 0.004, 0.115, 0.003);
+  bar(k, CHROME, [-0.046, 0.112, 0.115], [0.086, 0.112, 0.115], 0.005);
+  k.add(
+    new THREE.CylinderGeometry(0.019, 0.019, 0.012, 24).rotateZ(Math.PI / 2),
+    ALLOY,
+    0.052,
+    0.112,
+    0.115,
+  );
+  bar(k, CHROME, [0.02, 0.095, 0.12], [0.02, 0.232, 0.052], 0.0032);
+  k.add(
+    new THREE.CylinderGeometry(0.024, 0.026, 0.036, 24).rotateX(Math.PI / 2 - 0.35),
+    FELT,
+    0.02,
+    0.232,
+    0.04,
+  );
+  // A spring.
+  cord(
+    k,
+    CHROME,
+    Array.from({ length: 49 }, (_, i) => [
+      -0.047 + Math.cos(i * 0.9) * 0.006,
+      0.02 + (i / 48) * 0.085,
+      0.13 + Math.sin(i * 0.9) * 0.006,
+    ]),
+    0.0011,
+  );
+  // The board for the foot.
+  const foot = new Kit(round, 1);
+  foot.box(MATT, 0.1, 0.007, 0.29, 0, 0, 0, 0.002);
+  const board = new Kit(round, 1);
+  board.box(ALLOY, 0.084, 0.009, 0.24, 0, 0, 0, 0.004);
+  for (let i = 0; i < 8; i++)
+    board.box(MATT, 0.066, 0.003, 0.008, 0, 0.0085, -0.09 + i * 0.025, 0.001);
+  board.box(MATT, 0.05, 0.018, 0.008, 0, 0.008, -0.114, 0.003);
+  foot.parts.push(board.make().rotateX(0.27).translate(0, 0.05, 0.002));
+  for (const s of [-1, 1]) foot.box(ALLOY, 0.007, 0.1, 0.018, s * 0.047, 0.004, -0.115, 0.002);
+  bar(foot, CHROME, [-0.05, 0.1, -0.115], [0.05, 0.1, -0.115], 0.004);
+  foot.box(ALLOY, 0.07, 0.022, 0.02, 0, 0.004, 0.118, 0.003);
+  k.parts.push(foot.make().rotateY(0.3).translate(0.25, 0, 0.24));
+  cord(
+    k,
+    INK,
+    [
+      [0.072, 0.112, 0.115],
+      [0.12, 0.13, 0.1],
+      [0.17, 0.09, 0.06],
+      [0.215, 0.07, 0.07],
+      [0.232, 0.1, 0.13],
+    ],
+    0.0042,
+  );
   return k.make();
 }
 
@@ -1499,6 +1695,14 @@ export function djTable(round: number) {
  * A digital piano on its own stand, with a sheet of music, headphones and a bench half pushed under it.
  * The player sits at +z; it is .33 deep about z = 0 and 1.34 wide.
  */
+const TABLET = { w: 0.248, h: 0.178, x: -0.165 };
+/** The glass of the tablet on the piano, in the piano's own frame. */
+export const tabletScreen = () =>
+  new THREE.PlaneGeometry(TABLET.w, TABLET.h)
+    .translate(TABLET.x, 0.015 + TABLET.h / 2, 0.0179)
+    .rotateX(-0.3)
+    .translate(0.02, 0.63 + 0.12, -0.115);
+
 export function digitalPiano(round: number) {
   const k = new Kit(round, 1),
     BODY: Finish = [0x17161a, 0.42, 0.05],
@@ -1561,9 +1765,20 @@ export function digitalPiano(round: number) {
   const rest = new Kit(round, 1);
   rest.box(BODY, 0.62, 0.21, 0.007, 0, 0, 0, 0.003);
   rest.box(BODY, 0.62, 0.008, 0.026, 0, 0, 0.014, 0.003);
+  // A tablet stands on it for the backing tracks, in a case with worn corners.
+  rest.box(
+    [0x26262a, 0.55, 0.1],
+    TABLET.w + 0.014,
+    TABLET.h + 0.014,
+    0.011,
+    TABLET.x,
+    0.008,
+    0.012,
+    0.005,
+  );
   for (const [x, turn] of [
-    [-0.1, 0.035],
-    [0.118, -0.06],
+    [0.09, 0.03],
+    [0.2, -0.055],
   ]) {
     const page = new Kit(round, 0);
     page.box([0xd8d0bd, 0.95, 0], 0.205, 0.287, 0.0012, 0, 0, 0, 0);
@@ -1592,7 +1807,7 @@ export function digitalPiano(round: number) {
       page
         .make()
         .rotateZ(turn)
-        .translate(x, 0.01, 0.0055 + (x > 0 ? 0.0015 : 0)),
+        .translate(x, 0.01, 0.0055 + (x > 0.1 ? 0.0015 : 0)),
     );
   }
   k.parts.push(

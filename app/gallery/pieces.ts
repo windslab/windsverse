@@ -49,6 +49,8 @@ export const HISTORY = 101;
 export const FUJI = 102;
 /** Beside the acoustic stage: the solar system drawn on the wall. */
 export const MURAL = 103;
+/** The tablet on the piano: not a piece to look at, it opens the music. */
+export const TABLET = 104;
 export const SHELF = 110;
 export const isShelf = (i: number | null): i is number => i !== null && i >= SHELF;
 

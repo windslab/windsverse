@@ -31,6 +31,7 @@ import { Finder, ShelfList } from './finder';
 import {
   FUJI,
   MURAL,
+  TABLET,
   BOOK,
   BOOK_ID,
   PIECES,
@@ -240,7 +241,7 @@ export default function Gallery() {
             // The hall's buttons wait until the guest has walked through the door.
             onArrived: () => setArriving(false),
             onStop: setStop,
-            onPiece: look,
+            onPiece: (i) => (i === TABLET ? setFeature('radio') : look(i)),
             onLeaf: setLeaf,
             onTune: setChannel,
           },

@@ -16,7 +16,9 @@ export const LEATHER = 1,
   WOOD_X = 3,
   WOOD_Y = 4,
   WOOD_Z = 5,
-  CLOTH = 6;
+  CLOTH = 6,
+  /** Sawn plywood under old varnish, its grain along x: pores, ridges, dull and shiny patches. */
+  ROUGH = 7;
 const CHROME: Finish = [0xc9c7c1, 0.27, 0.85],
   SATIN: Finish = [0xb3b1aa, 0.42, 0.75],
   BLACK: Finish = [0x17181a, 0.42, 0.2],
@@ -206,7 +208,17 @@ export function finished() {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        if (vFinish.z > 2.5) {
+        float ridge = 0., near = 0.;
+        if (vFinish.z > 6.5) {
+          near = 1. - smoothstep(.0012, .007, length(fwidth(vOwn)));
+          vec3 g = vOwn;
+          // The rings, cut flat, wander across the sheet.
+          g.yz += pebble(vec3(g.x * 1.1, g.yz * 2.6)) * .16 + pebble(vec3(g.x * 5., g.yz * 9.)) * .012;
+          float rings = pebble(vec3(g.x * .7, g.yz * 24.)), fibre = pebble(vec3(g.x * 5., g.yz * 150.)),
+            pore = smoothstep(.2, .34, pebble(vec3(g.x * 17., g.yz * 420.)));
+          ridge = fibre * (.35 + .65 * near) + pore * near * .6 + rings * .5;
+          diffuseColor.rgb *= (1. + rings * .75 + fibre * .62) * (1. - pore * .55 * near) * (1. + pebble(vOwn * 3.) * .3);
+        } else if (vFinish.z > 2.5) {
           float clear = 1. - smoothstep(.0008, .005, length(fwidth(vOwn)));
           if (vFinish.z < 5.5) {
             vec3 g = vFinish.z < 3.5 ? vOwn : vFinish.z < 4.5 ? vOwn.yzx : vOwn.zxy;
@@ -215,12 +227,20 @@ export function finished() {
           } else diffuseColor.rgb *= 1. + pebble(vOwn * 620.) * .5 * clear + pebble(vOwn * 9.) * .1;
         }`,
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+      .replace(
+        '#include <roughnessmap_fragment>',
+        'float roughnessFactor = clamp(vFinish.x + ridge * .5, .06, 1.);',
+      )
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         float grained = step(.5, vFinish.z) * step(vFinish.z, 1.5) * (1. - smoothstep(.0004, .0016, length(fwidth(vOwn))));
+        if (vFinish.z > 6.5) {
+          vec3 q = vec3(vOwn.x * 7., vOwn.yz * 210.), w = vec3(vOwn.x * 2., vOwn.yz * 38.);
+          normal = normalize(normal + vec3(pebble(q) * .3, pebble(q + 9.), pebble(q + 17.)) * .5 * near
+            + vec3(0., pebble(w), pebble(w + 5.)) * .22);
+        }
         if (grained > .01) {
           vec3 q = vOwn * 2700.;
           normal = normalize(normal + vec3(pebble(q), pebble(q + 9.), pebble(q + 17.)) * .42 * grained);
