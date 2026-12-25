@@ -1508,7 +1508,7 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - "Putar musik" mendekat ke iPad dan langsung memutar lagu; layar iPad menampilkan judul dan status lagu. Klik iPad lagi = jeda/putar.
 - Cello bervernis doff dan menghadap serong kiri, simbal setinggi 72 cm, stand mikrofon berdiri di lantai, di meja ada Winds Chocolate dan catatan daftar lagu (judulnya karangan sendiri).
 - Dinding lorong tidak lagi meredup saat memilih Noisegasm; lampu baru meredup di ambang pintu, saat dinding lorong sudah tidak terlihat (`dusk` di `scene.ts`). Bayangan di belakang teks ruangan juga baru muncul setelah lewat pintu (`data-entering`), berlaku untuk semua ruangan.
-- Tulisan miring "anemosentris" di dinding lorong seberang Noisegasm hanya terlihat di pantulan cermin (`word` di `scene.ts`).
-- Pintu kaca dua daun di Noisegasm (`glass-door.ts`): membuka saat tamu masuk, menutup setelah keluar.
+- Tulisan "anemosentris" dan keterangannya (bahasa Inggris) ada di dinding lorong seberang Noisegasm, ditulis terbalik: hanya terbaca lewat cermin (`word` di `scene.ts`).
+- Pintu kaca tebal tanpa bingkai, dua daun, di Noisegasm (`glass-door.ts`): membuka saat tamu masuk, menutup setelah keluar.
 - Cermin ruangan dipakai bersama Story of Winds (`room-mirror.ts`). Versi taman terbuka (pohon, tanaman, batu) ada di commit `ff9397e`.
 - Desain lama (studio musik dan rekaman) disimpan di `music-studio.ts`, tidak dipakai. Versi lengkapnya ada di commit `0563755`, tag lokal `noisegasm-studio`.

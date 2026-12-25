@@ -1,6 +1,7 @@
-// Two leaves of glass in a slim black frame, for the doorway of the acoustic stage. They open into
-// the room and rest against its sides.
+// Two leaves of thick glass without a frame, for the doorway of the acoustic stage: only their
+// polished edges, the clamps they hang from and the handles show. They open into the room.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RADIUS } from './building';
 
 /** `w` and `h`: the doorway; its wooden frame takes `lap` of it on every side. */
@@ -9,11 +10,11 @@ export function glassDoor(w: number, h: number, coarse: boolean, lap = 0.05) {
     wide = w / 2 - lap - 0.006,
     high = h - lap - 0.008,
     r = RADIUS - lap,
-    rail = 0.036,
-    deep = 0.036,
-    foot = 0.016,
+    // As thick as toughened glass that has to carry itself.
+    deep = 0.02,
+    foot = 0.012,
     leaves: THREE.Group[] = [],
-    metal = new THREE.MeshStandardMaterial({ color: 0x191a19, roughness: 0.46, metalness: 0.55 }),
+    metal = new THREE.MeshStandardMaterial({ color: 0x2a2a29, roughness: 0.36, metalness: 0.7 }),
     brass = new THREE.MeshStandardMaterial({ color: 0xa9864c, roughness: 0.34, metalness: 0.85 }),
     // A leaf from its hinge at x = 0 to the middle of the doorway; round where the frame is.
     outline = (off: number) => {
@@ -34,7 +35,7 @@ export function glassDoor(w: number, h: number, coarse: boolean, lap = 0.05) {
   c.height = c.width * 2;
   const x = c.getContext('2d')!;
   x.scale(c.width / 256, c.width / 256);
-  x.fillStyle = 'rgba(226,236,230,.055)';
+  x.fillStyle = 'rgba(206,228,217,.085)';
   x.fillRect(0, 0, 256, 512);
   for (const [at, size, light] of [
     [120, 70, 0.085],
@@ -62,23 +63,32 @@ export function glassDoor(w: number, h: number, coarse: boolean, lap = 0.05) {
     side: THREE.DoubleSide,
   });
 
-  const frame = outline(0);
-  frame.holes.push(new THREE.Path(outline(rail).getPoints(20)));
-  const bars = new THREE.ExtrudeGeometry(frame, {
-      depth: deep - 0.008,
+  // One looks along the glass there, and its green shows.
+  const edge = new THREE.MeshStandardMaterial({
+    color: 0xa9d3c0,
+    emissive: 0x1f4335,
+    emissiveIntensity: 0.55,
+    roughness: 0.18,
+    transparent: true,
+    opacity: 0.82,
+    side: THREE.DoubleSide,
+  });
+  map.repeat.set(1 / wide, 1 / high);
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  const bevel = 0.0025,
+    slab = new THREE.ExtrudeGeometry(outline(0), {
+      depth: deep - bevel * 2,
       bevelEnabled: true,
-      bevelThickness: 0.004,
-      bevelSize: 0.004,
-      bevelOffset: -0.004,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelOffset: -bevel,
       bevelSegments: 2,
-      curveSegments: 20,
-    }).translate(0, 0, -deep / 2 + 0.004),
-    pane = new THREE.ShapeGeometry(outline(rail - 0.006), 20),
-    uv = pane.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / wide, uv.getY(i) / high);
+      curveSegments: 28,
+    }).translate(0, 0, -deep / 2 + bevel);
   const pull = new THREE.CylinderGeometry(0.0105, 0.0105, 0.62, 20),
     post = new THREE.CylinderGeometry(0.006, 0.006, 0.05, 12).rotateX(Math.PI / 2),
-    pin = new THREE.CylinderGeometry(0.011, 0.011, 0.11, 14);
+    clamp = new RoundedBoxGeometry(0.075, 0.115, deep + 0.022, 3, 0.005),
+    bolt = new THREE.CylinderGeometry(0.011, 0.011, deep + 0.03, 20).rotateX(Math.PI / 2);
 
   for (const side of [-1, 1]) {
     const leaf = new THREE.Group(),
@@ -86,19 +96,27 @@ export function glassDoor(w: number, h: number, coarse: boolean, lap = 0.05) {
     leaf.position.x = side * wide;
     // The right leaf is the left one turned to face the other way.
     if (side > 0) made.rotation.y = Math.PI;
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, px = 0, py = 0, pz = 0) => {
+    const add = (
+      g: THREE.BufferGeometry,
+      m: THREE.Material | THREE.Material[],
+      px = 0,
+      py = 0,
+      pz = 0,
+    ) => {
       const one = new THREE.Mesh(g, m);
       one.position.set(px, py, pz);
       made.add(one);
       return one;
     };
-    add(bars, metal).castShadow = true;
-    add(pane, glass).renderOrder = 6;
+    add(slab, [glass, edge]).renderOrder = 6;
     for (const face of [-1, 1]) {
-      add(pull, brass, wide - 0.095, 1.06, face * 0.052);
-      for (const y of [0.82, 1.3]) add(post, brass, wide - 0.095, y, face * 0.028);
+      add(pull, brass, wide - 0.095, 1.06, face * 0.055);
+      for (const y of [0.82, 1.3]) add(post, brass, wide - 0.095, y, face * 0.031);
     }
-    for (const y of [0.28, high - r - 0.12]) add(pin, metal, 0.004, y, -deep * 0.62);
+    for (const y of [0.3, high - r - 0.16]) {
+      add(clamp, metal, 0.03, y).castShadow = true;
+      add(bolt, brass, 0.043, y);
+    }
     leaf.add(made);
     leaves.push(leaf);
     group.add(leaf);

@@ -903,19 +903,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   const word = mesh(
     booth,
-    new THREE.PlaneGeometry(3.3, 0.825),
+    new THREE.PlaneGeometry(3.3, 1.65),
     new THREE.MeshStandardMaterial({
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.94,
       roughness: 0.9,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
     0,
-    2.12,
+    1.7,
     HALF * 2 - 0.012,
   );
-  // Facing the room it would read from right to left there.
   word.visible = false;
   for (const { room, set } of glazed)
     for (const one of set.mirrors) {
@@ -940,16 +939,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           old = 0;
           seen.copy(args[2].matrixWorld);
           reflecting = true;
-          word.visible = room === NOISE && !!word.userData.ready;
           reversed(args[2], () => above.apply(one, args));
-          word.visible = false;
           reflecting = false;
         }
         uniforms.second.value = 0;
       };
     }
-  // A word on the wall of the hall across from the stage, which only its mirror shows: written the
-  // wrong way round, so that the glass sets it right.
+  // Written on the wall of the hall across from the stage, the wrong way round: only the mirror of
+  // the stage room sets it right.
   void new FontFace('Crimson Slanted', 'url(/gallery/fonts/CrimsonPro-Italic.ttf?v=1)', {
     style: 'italic',
   })
@@ -959,17 +956,21 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       const c = document.createElement('canvas'),
         x = c.getContext('2d')!;
       c.width = coarse ? 1024 : 2048;
-      c.height = c.width / 4;
+      c.height = c.width / 2;
       x.font = `italic ${c.width * 0.176}px 'Crimson Slanted'`;
       x.textAlign = 'center';
       x.fillStyle = '#1b1a18';
-      x.fillText('anemosentris', c.width / 2, c.height * 0.64);
+      x.fillText('anemosentris', c.width / 2, c.height * 0.345);
+      x.font = `italic ${c.width * 0.072}px 'Crimson Slanted'`;
+      ['a collective of acoustic bands', 'making music in the realm', 'of space and time'].forEach(
+        (line, i) => x.fillText(line, c.width / 2, c.height * (0.525 + i * 0.155)),
+      );
       const map = new THREE.CanvasTexture(c);
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;
       word.material.map = map;
       word.material.needsUpdate = true;
-      word.userData.ready = true;
+      word.visible = true;
     })
     .catch(() => {});
   const matte = mesh(
