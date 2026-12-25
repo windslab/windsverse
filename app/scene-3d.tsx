@@ -256,7 +256,10 @@ export default function CafeScene({
   onTelescopeReady,
   onTelescopeClick,
   onBookshelfClick,
+  onExploreExit,
 }: {
+  /** The player left Windstopia: a page that only opened the game can close the scene. */
+  onExploreExit?: () => void;
   activity?: CafeActivity;
   libraryRequest?: number;
   tvRequest?: number;
@@ -3683,7 +3686,10 @@ export default function CafeScene({
         {exploring && exploreApi && (
           <ExploreMode
             api={exploreApi}
-            onExit={() => toggleExplore(false)}
+            onExit={() => {
+              toggleExplore(false);
+              onExploreExit?.();
+            }}
             sound={soundEnabled}
             onToggleSound={() => void toggleSound()}
           />

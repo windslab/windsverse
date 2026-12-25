@@ -1,16 +1,38 @@
 'use client';
-// Story of Winds: a pocket digicam for guests. Live LCD with on-screen info, zoom rocker,
-// D-pad to change film, MENU, playback, self-timer, focus beeps before the shutter, and REC for
-// short videos. Each shot is developed on the phone with the chosen film and kept for 30 days.
+// Story of Winds: a Fujifilm-style camera for guests, seen from the back. The screen shows the live
+// picture through the chosen film simulation, with a histogram and exposure compensation; there is
+// playback, a self-timer, zoom, three picture shapes and REC for short videos. Each shot is developed on the phone with the chosen film and kept for 30 days.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, LoaderCircle, Trash2, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  LoaderCircle,
+  Play,
+  SwitchCamera,
+  Timer,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { FILMS, develop, presetFilm, type Film, type PresetData } from '@/lib/film';
+import { filmView, type Framing } from './film-view';
 import styles from './vintage-camera.module.css';
 
 type Photo = { id: string; film: string; createdAt: string; expiresAt: string; memoirs?: boolean };
 type Roll = { left: number; roll: number; resetAt: string };
 type Mode = 'shoot' | 'menu' | 'play';
+
+/** The shapes a picture can have, by width over height. */
+const FORMATS = [
+  { name: '2:3', aspect: 2 / 3 },
+  { name: '3:2', aspect: 3 / 2 },
+  { name: '1:1', aspect: 1 },
+];
+const STOPS = [-3, -2, -1, 0, 1, 2, 3];
+const SPEEDS = [15, 30, 60, 125, 250, 500, 1000, 2000];
+const stops = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(1);
 
 const CONSENT_KEY = 'sow-consent-v3',
   DEVICE_KEY = 'sow-device',
@@ -164,6 +186,12 @@ export default function VintageCamera({
     [flash, setFlash] = useState(false),
     [timer, setTimer] = useState(false),
     [zoom, setZoom] = useState(1),
+    [exposure, setExposure] = useState(0),
+    [format, setFormat] = useState(0),
+    [named, setNamed] = useState(0),
+    [speed, setSpeed] = useState(125),
+    // Without WebGL 2 the video itself is shown, tinted roughly.
+    [plain, setPlain] = useState(false),
     [phase, setPhase] = useState<'live' | 'focus' | 'countdown' | 'saving' | 'review'>('live'),
     [count, setCount] = useState(0),
     [blink, setBlink] = useState(false),
@@ -173,24 +201,83 @@ export default function VintageCamera({
     [photos, setPhotos] = useState<Photo[]>([]),
     [playIndex, setPlayIndex] = useState(0),
     [review, setReview] = useState(''),
-    [clock, setClock] = useState(() => new Date()),
     [recording, setRecording] = useState(false),
     [recSeconds, setRecSeconds] = useState(0),
     [clip, setClip] = useState<{ url: string; blob: Blob } | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null),
-    recFrame = useRef(0);
+  const recorder = useRef<MediaRecorder | null>(null);
   const aim = useRef<{ id: number; x: number; y: number } | null>(null);
+  const view = useRef<HTMLCanvasElement>(null),
+    histogram = useRef<HTMLCanvasElement>(null),
+    drawn = useRef<ReturnType<typeof filmView>>(null);
   const video = useRef<HTMLVideoElement>(null),
     stream = useRef<MediaStream | null>(null),
     urls = useRef(new Map<string, string>());
   const sounds = useCameraSounds();
   const film = films[filmIndex] ?? films[0];
+  const running = mode !== 'play',
+    aspect = FORMATS[format].aspect,
+    framing = useRef<Framing>({ aspect, zoom, mirror: false, exposure });
+  framing.current = { aspect, zoom, mirror: facing === 'user' && !scene, exposure };
+  useEffect(() => {
+    if (open) setFormat(innerWidth > innerHeight ? 1 : 0);
+  }, [open]);
+
+  // The live picture, and what the camera reads from it: the histogram and a shutter speed.
+  useEffect(() => {
+    if (!open || !consented || !running || !view.current) return;
+    const canvas = view.current,
+      small = document.createElement('canvas'),
+      read = small.getContext('2d', { willReadFrequently: true })!;
+    small.width = 48;
+    small.height = 32;
+    drawn.current = filmView(canvas);
+    setPlain(!drawn.current);
+    let frame = 0,
+      count = 0;
+    const loop = () => {
+      frame = requestAnimationFrame(loop);
+      if (!video.current || !drawn.current?.draw(video.current, framing.current)) return;
+      if (count++ % 20) return;
+      read.drawImage(canvas, 0, 0, 48, 32);
+      const { data } = read.getImageData(0, 0, 48, 32),
+        bins = new Array(32).fill(0);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        sum += y;
+        bins[Math.min(31, y >> 3)]++;
+      }
+      const pen = histogram.current?.getContext('2d');
+      if (pen) {
+        const top = Math.max(...bins.slice(1, 31), 1);
+        pen.clearRect(0, 0, 64, 32);
+        pen.fillStyle = 'rgba(255,255,255,.88)';
+        bins.forEach((n, i) => {
+          const h = Math.min(32, (n / top) * 30);
+          pen.fillRect(i * 2, 32 - h, 2, h);
+        });
+      }
+      setSpeed(SPEEDS[Math.min(7, Math.floor((sum / 1536 / 256) * 8))]);
+    };
+    loop();
+    return () => {
+      cancelAnimationFrame(frame);
+      drawn.current = null;
+    };
+  }, [open, consented, running]);
+  useEffect(() => {
+    drawn.current?.load(film);
+  }, [film, open, consented, running]);
+  // Its name comes up for a moment when the film changes.
+  useEffect(() => {
+    if (!named) return;
+    const t = setTimeout(() => setNamed(0), 2200);
+    return () => clearTimeout(t);
+  }, [named]);
 
   useEffect(() => {
     if (!open) return;
     setConsented(store.get(CONSENT_KEY) === '1');
-    const t = setInterval(() => setClock(new Date()), 30_000);
-    return () => clearInterval(t);
   }, [open]);
 
   // Films: built-ins the admin left visible, then admin presets (LUTs load when chosen).
@@ -249,7 +336,7 @@ export default function VintageCamera({
 
   // The camera runs only while shooting, and follows the chosen lens.
   useEffect(() => {
-    if (!open || !consented || mode !== 'shoot') return;
+    if (!open || !consented || !running) return;
     let cancelled = false;
     setCameraError('');
     if (scene) {
@@ -300,7 +387,7 @@ export default function VintageCamera({
       stream.current?.getTracks().forEach((t) => t.stop());
       stream.current = null;
     };
-  }, [open, consented, mode, facing, scene, mount]);
+  }, [open, consented, running, facing, scene, mount]);
 
   useEffect(() => {
     if (open) return;
@@ -343,7 +430,7 @@ export default function VintageCamera({
     setBlink(true);
     setTimeout(() => setBlink(false), flash ? 260 : 110);
     setPhase('saving');
-    await save(() => develop(v, film, { mirror: facing === 'user' && !scene, zoom }));
+    await save(() => develop(v, film, framing.current));
     setPhase('live');
   };
 
@@ -432,47 +519,17 @@ export default function VintageCamera({
         minute: '2-digit',
       })
     : '';
-  const time = clock.toLocaleString('id-ID', {
-    timeZone: 'Asia/Makassar',
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
   const busy = phase !== 'live' || recording;
 
-  // Video: the live picture drawn through the chosen film (the same look as its photos), with
-  // the zoom, recorded until stopped (a minute at most). Kept on the device, not on the roll.
+  // Video: the live picture as the screen shows it, recorded until stopped (a minute at most). Kept on the device, not on the roll.
   const toggleVideo = () => {
     if (recording) return recorder.current?.stop();
     const v = video.current;
     if (!v?.videoWidth || typeof MediaRecorder === 'undefined')
       return setMessage('Browser ini belum bisa merekam video.');
-    const scaleDown = Math.min(1, 1280 / v.videoWidth),
-      canvas = document.createElement('canvas');
-    canvas.width = Math.round(v.videoWidth * scaleDown);
-    canvas.height = Math.round(v.videoHeight * scaleDown);
-    const ctx = canvas.getContext('2d');
-    if (!ctx || !canvas.captureStream) return setMessage('Browser ini belum bisa merekam video.');
-    const look = film.preview,
-      mirror = facing === 'user' && !scene;
-    const draw = () => {
-      const w = canvas.width,
-        h = canvas.height,
-        sw = v.videoWidth / zoom,
-        sh = v.videoHeight / zoom;
-      ctx.save();
-      ctx.filter = look;
-      if (mirror) {
-        ctx.translate(w, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, w, h);
-      ctx.restore();
-      recFrame.current = requestAnimationFrame(draw);
-    };
-    draw();
+    const canvas = view.current;
+    if (!drawn.current || !canvas?.captureStream)
+      return setMessage('Browser ini belum bisa merekam video.');
     const tracks = [...canvas.captureStream(30).getVideoTracks()];
     const sound = scene?.audio?.();
     if (sound) tracks.push(...sound.getAudioTracks());
@@ -481,7 +538,6 @@ export default function VintageCamera({
       r = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type } : undefined);
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     r.onstop = () => {
-      cancelAnimationFrame(recFrame.current);
       tracks.forEach((t) => t.kind === 'video' && t.stop());
       setRecording(false);
       const blob = new Blob(chunks, { type: r.mimeType || 'video/webm' });
@@ -519,13 +575,16 @@ export default function VintageCamera({
     sounds.click();
     setMode('shoot');
   };
-  const pickFilm = (step: number) => {
+  const choose = (i: number) => {
     sounds.click();
-    setFilmIndex((i) => {
-      const next = (i + step + films.length) % films.length;
-      store.set(FILM_KEY, films[next].id);
-      return next;
-    });
+    setFilmIndex(i);
+    setNamed(Date.now());
+    store.set(FILM_KEY, films[i].id);
+  };
+  const pickFilm = (step: number) => choose((filmIndex + step + films.length) % films.length);
+  const compensate = (step: number) => {
+    sounds.click();
+    setExposure((v) => Math.min(3, Math.max(-3, +(v + step / 3).toFixed(2))));
   };
   const ok = () => {
     if (mode === 'play') {
@@ -565,11 +624,13 @@ export default function VintageCamera({
     ? 'Memuat roll…'
     : mode === 'play'
       ? photos.length
-        ? `◀ ▶ lihat foto · OK ${scene?.player ? 'simpan & masuk Memoirs' : 'unduh'} · 🗑 hapus`
+        ? scene?.player
+          ? 'Simpan: foto masuk ke ponselmu dan ke Memoirs.'
+          : ''
         : 'Belum ada foto.'
       : !roll.left
         ? `Jatah hari ini habis. Jatah baru: ${resetLabel} WITA.`
-        : '◀ ▶ ganti film · ⚡ kilat · ⏲ timer · W/T zoom';
+        : '';
 
   // Keyboard on a computer: space = shutter, arrows = D-pad, Enter = OK, Esc = back.
   const keys = useRef({ dpad, ok, back, shoot });
@@ -611,16 +672,16 @@ export default function VintageCamera({
       >
         <DialogTitle className="sr-only">Story of Winds</DialogTitle>
         <DialogDescription className="sr-only">
-          Kamera digital Winds Space dengan film vintage. Jepretan terbatas per hari.
+          Kamera digital Winds Space dengan film simulation. Jepretan terbatas per hari.
         </DialogDescription>
         <button className={styles.close} onClick={() => onOpenChange(false)} aria-label="Tutup">
           <X size={18} />
         </button>
         {!consented ? (
           <section className={styles.consent}>
-            <span className={styles.kicker}>DIGICAM · WINDS SPACE</span>
+            <span className={styles.kicker}>FUJIFILM · WINDS SPACE</span>
             <h2>Story of Winds</h2>
-            <p>Kamera saku kecil untukmu. Sebelum mulai memotret:</p>
+            <p>Kamera ini boleh kamu pakai. Sebelum mulai memotret:</p>
             <ol>
               <li>
                 Ada <strong>jatah jepretan harian</strong> per perangkat. Jatah baru tersedia setiap
@@ -657,50 +718,58 @@ export default function VintageCamera({
             </button>
           </section>
         ) : (
-          <section className={styles.camera}>
-            <div className={styles.topEdge}>
-              <span
+          <section className={styles.camera} data-mode={mode}>
+            <div className={styles.plate}>
+              <span className={styles.brand}>
+                FUJIFILM
+                <small>Story of Winds</small>
+              </span>
+              <i
                 className={styles.led}
                 data-on={phase === 'countdown' || recording || undefined}
+                aria-hidden
               />
-              <span className={styles.model}>
-                WINDS <b>SW-35</b>
-              </span>
-              <button
-                className={styles.rec}
-                aria-label={recording ? 'Berhenti merekam video' : 'Rekam video'}
-                aria-pressed={recording}
-                disabled={mode !== 'shoot' || (phase !== 'live' && !recording) || !!cameraError}
-                onClick={toggleVideo}
-              >
-                {recording
-                  ? `${String(Math.floor(recSeconds / 60)).padStart(2, '0')}:${String(recSeconds % 60).padStart(2, '0')}`
-                  : 'REC'}
-              </button>
-              <button
-                className={styles.shutter}
-                aria-label="Jepret"
-                disabled={mode !== 'shoot' || busy || !roll?.left || !!cameraError}
-                onClick={() => void shoot()}
-              />
+              <div className={styles.dial} role="group" aria-label="Kompensasi cahaya">
+                <button aria-label="Lebih gelap" disabled={!running} onClick={() => compensate(-1)}>
+                  −
+                </button>
+                <b
+                  style={{ ['--turn' as string]: `${exposure * -24}deg` }}
+                  aria-live="polite"
+                  aria-label={'Cahaya ' + stops(exposure)}
+                >
+                  <span>{exposure ? stops(exposure) : '0'}</span>
+                </b>
+                <button aria-label="Lebih terang" disabled={!running} onClick={() => compensate(1)}>
+                  +
+                </button>
+              </div>
             </div>
 
             <div className={styles.lcdBezel}>
               <div
                 className={styles.lcd}
-                style={scene ? { touchAction: 'none', cursor: 'grab' } : undefined}
+                data-aim={!!scene || undefined}
+                style={{ ['--aspect' as string]: aspect }}
                 onWheel={(e) => mode === 'shoot' && stepZoom(e.deltaY < 0 ? 1 : -1)}
                 onPointerDown={(e) => {
-                  if (!scene || mode !== 'shoot') return;
+                  if (!running) return;
                   aim.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
                 }}
                 onPointerMove={(e) => {
                   const a = aim.current;
-                  if (!scene || !a || a.id !== e.pointerId) return;
+                  if (!scene || mode !== 'shoot' || !a || a.id !== e.pointerId) return;
                   scene.look(e.clientX - a.x, e.clientY - a.y);
                   aim.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
                 }}
-                onPointerUp={() => (aim.current = null)}
+                onPointerUp={(e) => {
+                  // A swipe across the screen changes the film.
+                  const a = aim.current,
+                    by = a ? e.clientX - a.x : 0;
+                  aim.current = null;
+                  if (!scene && a && mode === 'shoot' && !busy && Math.abs(by) > 45)
+                    pickFilm(by < 0 ? 1 : -1);
+                }}
                 onPointerCancel={() => (aim.current = null)}
               >
                 {mode === 'play' ? (
@@ -721,31 +790,31 @@ export default function VintageCamera({
                         transform: `scale(${zoom})${facing === 'user' && !scene ? ' scaleX(-1)' : ''}`,
                       }}
                     />
+                    <canvas ref={view} className={styles.view} hidden={plain} />
                     {review && <img className={styles.review} src={review} alt="Foto terbaru" />}
-                    {recording && <b className={styles.recBadge}>● REC</b>}
-                    {clip && (
-                      <div className={styles.clip}>
-                        <video src={clip.url} controls playsInline />
-                        <div className={styles.clipActions}>
-                          <button onClick={saveClip}>simpan video</button>
-                          <button onClick={() => setClip(null)}>buang</button>
-                        </div>
-                      </div>
-                    )}
-                    <div className={styles.osd} aria-hidden>
+                    <div
+                      className={styles.osd}
+                      data-quiet={phase === 'review' || undefined}
+                      aria-hidden
+                    >
                       <span className={styles.osdTop}>
-                        <span>
-                          <i className={styles.battery} /> P
-                        </span>
-                        <span>{film.name.toUpperCase()}</span>
-                        <span>[{roll ? String(roll.left).padStart(2, '0') : '--'}]</span>
-                      </span>
-                      <span className={styles.osdSide}>
-                        <span>{flash ? '⚡ ON' : '⚡ OFF'}</span>
-                        {timer && <span>⏲ 3s</span>}
+                        <span>{recording ? <b className={styles.recBadge}>● REC</b> : 'S.AF'}</span>
+                        <span>{FORMATS[format].name}</span>
+                        <span className={styles.code}>{film.code ?? 'WS'}</span>
+                        {timer && <span>⏲3</span>}
+                        {flash && <span>⚡</span>}
                         {zoom > 1 && <span>{zoom.toFixed(1)}×</span>}
+                        <span className={styles.left}>{roll ? roll.left : '--'}</span>
+                        <i className={styles.battery} />
                       </span>
-                      {phase !== 'review' && (
+                      <span className={styles.scale}>
+                        {[...STOPS].reverse().map((v) => (
+                          <i key={v}>{v > 0 ? '+' + v : v || 0}</i>
+                        ))}
+                        <b style={{ top: `${(1 - (exposure + 3) / 6) * 100}%` }} />
+                      </span>
+                      <canvas ref={histogram} width={64} height={32} className={styles.histogram} />
+                      {phase !== 'review' && mode === 'shoot' && (
                         <i
                           className={styles.focus}
                           data-state={phase === 'focus' || phase === 'saving' ? 'lock' : undefined}
@@ -754,33 +823,52 @@ export default function VintageCamera({
                       {phase === 'countdown' && <b className={styles.countdown}>{count}</b>}
                       {phase === 'saving' && (
                         <span className={styles.osdCenter}>
-                          <LoaderCircle size={16} className="spin" /> MENYIMPAN
+                          <LoaderCircle size={16} className="spin" /> Menyimpan
                         </span>
                       )}
-                      {phase === 'review' && <span className={styles.osdCenter}>REVIEW</span>}
                       <span className={styles.osdBottom}>
-                        {film.date ? <span className={styles.dateOn}>DATE</span> : <span />}
-                        <span>{time}</span>
+                        <b>P</b>
+                        <span>{speed}</span>
+                        <span>F2.0</span>
+                        <span>{stops(exposure)}</span>
+                        <span className={styles.iso}>
+                          <small>ISO</small> {speed < 60 ? 1600 : speed < 250 ? 400 : 200}
+                        </span>
                       </span>
                     </div>
+                    {!!named && mode === 'shoot' && phase === 'live' && (
+                      <p className={styles.named} key={named} role="status">
+                        <small>Film simulation</small>
+                        <strong>{film.name}</strong>
+                        {film.note}
+                      </p>
+                    )}
                     {mode === 'menu' && (
                       <div className={styles.menu} role="listbox" aria-label="Pilih film">
-                        <strong>FILM</strong>
+                        <strong>Film simulation</strong>
                         {films.map((f, i) => (
                           <button
                             key={f.id}
                             role="option"
                             aria-selected={i === filmIndex}
                             onClick={() => {
-                              setFilmIndex(i);
-                              store.set(FILM_KEY, f.id);
+                              choose(i);
                               setMode('shoot');
                             }}
                           >
-                            <i style={{ background: f.color }} />
+                            <i>{f.code ?? 'WS'}</i>
                             {f.name}
                           </button>
                         ))}
+                      </div>
+                    )}
+                    {clip && (
+                      <div className={styles.clip}>
+                        <video src={clip.url} controls playsInline />
+                        <div className={styles.clipActions}>
+                          <button onClick={saveClip}>Simpan video</button>
+                          <button onClick={() => setClip(null)}>Buang</button>
+                        </div>
                       </div>
                     )}
                     {cameraError && <p className={styles.lcdError}>{cameraError}</p>}
@@ -791,100 +879,161 @@ export default function VintageCamera({
             </div>
 
             <div className={styles.controls}>
-              <div className={styles.leftColumn}>
-                <div className={styles.rocker} aria-label="Zoom">
-                  <button aria-label="Perkecil" onClick={() => stepZoom(-1)}>
-                    W
+              {mode === 'play' ? (
+                <div className={styles.main}>
+                  <button
+                    className={styles.key}
+                    aria-label="Foto sebelumnya"
+                    disabled={!playIndex}
+                    onClick={() => dpad('left')}
+                  >
+                    <ChevronLeft size={20} />
                   </button>
-                  <button aria-label="Perbesar" onClick={() => stepZoom(1)}>
-                    T
+                  <button
+                    className={styles.key}
+                    aria-label="Hapus foto"
+                    disabled={!photos.length}
+                    onClick={() => dpad('down')}
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                  <button
+                    className={styles.wide}
+                    aria-label={
+                      scene?.player ? 'Simpan foto dan masukkan ke Memoirs' : 'Simpan foto'
+                    }
+                    disabled={!photos.length}
+                    onClick={ok}
+                  >
+                    <Download size={17} /> Simpan
+                  </button>
+                  <button
+                    className={styles.key}
+                    aria-label="Foto berikutnya"
+                    disabled={playIndex >= photos.length - 1}
+                    onClick={() => dpad('right')}
+                  >
+                    <ChevronRight size={20} />
                   </button>
                 </div>
-                <div className={styles.smallButtons}>
-                  <button
-                    aria-pressed={mode === 'menu'}
-                    onClick={() => {
-                      if (busy) return;
-                      sounds.click();
-                      setMode((m) => (m === 'menu' ? 'shoot' : 'menu'));
-                    }}
-                  >
-                    MENU
-                  </button>
-                  <button
-                    aria-pressed={mode === 'play'}
-                    aria-label="Lihat foto"
-                    onClick={togglePlay}
-                  >
-                    ▶
-                  </button>
-                  <button
-                    aria-label="Ganti kamera depan atau belakang"
-                    onClick={() => {
-                      sounds.click();
-                      setFacing((f) => (f === 'user' ? 'environment' : 'user'));
-                    }}
-                  >
-                    ⟲
-                  </button>
-                </div>
+              ) : (
+                <>
+                  <div className={styles.film}>
+                    <button
+                      aria-label="Film sebelumnya"
+                      disabled={busy}
+                      onClick={() => pickFilm(-1)}
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+                    <button
+                      className={styles.filmName}
+                      aria-expanded={mode === 'menu'}
+                      aria-label={'Film ' + film.name + ', lihat semua'}
+                      disabled={busy}
+                      onClick={() => {
+                        sounds.click();
+                        setMode((m) => (m === 'menu' ? 'shoot' : 'menu'));
+                      }}
+                    >
+                      <i style={{ background: film.color }} />
+                      {film.name}
+                    </button>
+                    <button
+                      aria-label="Film berikutnya"
+                      disabled={busy}
+                      onClick={() => pickFilm(1)}
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                  </div>
+                  <div className={styles.keys}>
+                    <button
+                      className={styles.key}
+                      aria-label="Lampu kilat"
+                      aria-pressed={flash}
+                      disabled={busy}
+                      onClick={() => dpad('up')}
+                    >
+                      <Zap size={17} />
+                    </button>
+                    <button
+                      className={styles.key}
+                      aria-label="Timer 3 detik"
+                      aria-pressed={timer}
+                      disabled={busy}
+                      onClick={() => dpad('down')}
+                    >
+                      <Timer size={18} />
+                    </button>
+                    <button
+                      className={styles.key}
+                      aria-label={'Bentuk foto ' + FORMATS[format].name}
+                      disabled={busy}
+                      onClick={() => {
+                        sounds.click();
+                        setFormat((i) => (i + 1) % FORMATS.length);
+                      }}
+                    >
+                      {FORMATS[format].name}
+                    </button>
+                    <button
+                      className={styles.key}
+                      aria-label={'Zoom ' + zoom.toFixed(1) + ' kali'}
+                      onClick={() => (zoom >= 3 ? setZoom(1) : stepZoom(1))}
+                    >
+                      {zoom.toFixed(1)}×
+                    </button>
+                    <button
+                      className={styles.key + ' ' + styles.rec}
+                      aria-label={recording ? 'Berhenti merekam video' : 'Rekam video'}
+                      aria-pressed={recording}
+                      disabled={
+                        mode !== 'shoot' || (phase !== 'live' && !recording) || !!cameraError
+                      }
+                      onClick={toggleVideo}
+                    >
+                      {recording
+                        ? `${Math.floor(recSeconds / 60)}:${String(recSeconds % 60).padStart(2, '0')}`
+                        : 'REC'}
+                    </button>
+                  </div>
+                </>
+              )}
+              <div className={styles.main}>
+                <button
+                  className={styles.key + ' ' + styles.big}
+                  aria-pressed={mode === 'play'}
+                  aria-label={mode === 'play' ? 'Kembali memotret' : 'Lihat foto'}
+                  disabled={busy}
+                  onClick={togglePlay}
+                >
+                  <Play size={19} />
+                </button>
+                <button
+                  className={styles.shutter}
+                  aria-label={mode === 'shoot' ? 'Jepret' : 'Kembali memotret'}
+                  disabled={mode === 'shoot' && (busy || !roll?.left || !!cameraError)}
+                  onClick={() => (mode === 'shoot' ? void shoot() : back())}
+                />
+                <button
+                  className={styles.key + ' ' + styles.big}
+                  aria-label="Ganti kamera depan atau belakang"
+                  disabled={busy || mode === 'play'}
+                  onClick={() => {
+                    sounds.click();
+                    setFacing((f) => (f === 'user' ? 'environment' : 'user'));
+                  }}
+                >
+                  <SwitchCamera size={19} />
+                </button>
               </div>
-              <div className={styles.dpad}>
-                <button
-                  className={styles.up}
-                  onClick={() => dpad('up')}
-                  aria-label="Lampu kilat"
-                  disabled={mode === 'play'}
-                >
-                  ⚡
-                </button>
-                <button
-                  className={styles.left}
-                  onClick={() => dpad('left')}
-                  aria-label={mode === 'play' ? 'Foto sebelumnya' : 'Film sebelumnya'}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <button
-                  className={styles.ok}
-                  aria-label={
-                    mode === 'play'
-                      ? scene?.player
-                        ? 'Simpan foto dan masukkan ke Memoirs'
-                        : 'Unduh foto'
-                      : 'Jepret'
-                  }
-                  onClick={ok}
-                >
-                  {mode === 'play' ? <Download size={15} /> : 'OK'}
-                </button>
-                <button
-                  className={styles.right}
-                  onClick={() => dpad('right')}
-                  aria-label={mode === 'play' ? 'Foto berikutnya' : 'Film berikutnya'}
-                >
-                  <ChevronRight size={16} />
-                </button>
-                <button
-                  className={styles.down}
-                  onClick={() => dpad('down')}
-                  aria-label={mode === 'play' ? 'Hapus foto' : 'Timer 3 detik'}
-                >
-                  {mode === 'play' ? <Trash2 size={13} /> : '⏲'}
-                </button>
-              </div>
+              {(message || hint) && (
+                <p role={message ? 'alert' : undefined} className={styles.hint}>
+                  {message || hint}
+                </p>
+              )}
             </div>
-
-            <p className={styles.hint}>{hint}</p>
-            <p className={styles.filmNote}>
-              <i style={{ background: film.color }} /> {film.name}
-              {film.note ? ' — ' + film.note : ''}
-            </p>
-            {message && (
-              <p role="alert" className={styles.message}>
-                {message}
-              </p>
-            )}
           </section>
         )}
       </DialogContent>
@@ -918,15 +1067,14 @@ function Playback({
   if (!photo)
     return (
       <div className={styles.playEmpty}>
-        <span>▶ PLAY</span>
-        <p>Belum ada foto. Tekan ▶ lagi untuk kembali memotret.</p>
+        <p>Belum ada foto.</p>
       </div>
     );
   return (
     <div className={styles.play}>
       {url ? <img src={url} alt={'Foto ' + (index + 1)} /> : <LoaderCircle className="spin" />}
       <span className={styles.osdTop}>
-        <span>▶ PLAY</span>
+        <span>▶</span>
         <span>
           {index + 1}/{total}
         </span>

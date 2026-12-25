@@ -1,0 +1,848 @@
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('/hanken-grotesk.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+.gallery {
+  --paper: #f3f0e8;
+  --ink: #1b1d1a;
+  --leaf: #2c5a38;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0c0b;
+  color: var(--paper);
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  touch-action: none;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.canvas[data-ready] {
+  opacity: 1;
+}
+/* Keeps the words readable over whatever the camera is looking at. */
+.gallery::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 54%;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    #0b0c0bf2 10%,
+    #0b0c0ba6 38%,
+    #0b0c0b59 58%,
+    #0b0c0b21 76%,
+    #0b0c0b0a 89%,
+    transparent
+  );
+}
+/* The hall's shade and the room's fade into each other, and only once the guest is through the door. */
+.gallery::before,
+.gallery::after {
+  z-index: 0;
+  transition: opacity 0.9s ease;
+}
+.gallery[data-stage='room']:not([data-entering])::before {
+  opacity: 1;
+  transition-duration: 1.7s;
+}
+.gallery[data-stage='room']:not([data-entering])::after {
+  opacity: 0;
+  transition-duration: 1.7s;
+}
+.gallery[data-entering] :is(.room, .reading) {
+  animation-play-state: paused;
+  pointer-events: none;
+}
+.gallery[data-stage='door']::after {
+  height: 130px;
+  background: linear-gradient(to top, #0b0c0be6 8%, #0b0c0b73 45%, #0b0c0b1f 76%, transparent);
+}
+/* In a room the words stand on the left, the piece on the right. */
+.gallery::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Over the canvas, which comes after it. */
+  z-index: 1;
+  opacity: 0;
+  background:
+    linear-gradient(
+      to right,
+      #0b0c0bf5 18%,
+      #0b0c0b94 42%,
+      #0b0c0b3d 58%,
+      #0b0c0b0f 70%,
+      transparent 80%
+    ),
+    linear-gradient(to top, #0b0c0be6 3%, #0b0c0b66 16%, #0b0c0b1a 27%, transparent 36%);
+}
+.top::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 170px;
+  background: linear-gradient(#0b0c0bb3, #0b0c0b57 38%, #0b0c0b17 72%, transparent);
+}
+.gallery > section,
+.gallery > nav,
+.gallery > header {
+  z-index: 1;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.gallery :is(button, a):focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 3px;
+}
+
+.top {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: max(14px, env(safe-area-inset-top)) clamp(16px, 3vw, 36px) 0;
+  pointer-events: none;
+}
+.top a {
+  pointer-events: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d6d2c6;
+}
+.brand span b {
+  display: block;
+  font-weight: 600;
+  color: var(--paper);
+}
+.brand :global(.brand-mark) {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 20px;
+}
+.staff {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: #d6d2c6;
+}
+.staff:hover {
+  color: #fff;
+}
+
+.primary {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.25s;
+}
+.primary:hover {
+  background: #fff;
+}
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+.quiet:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.round {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border: 1px solid #f3f0e866;
+  border-radius: 50%;
+  background: #0b0c0b80;
+  color: var(--paper);
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+.round:hover:not(:disabled) {
+  border-color: var(--paper);
+}
+.round:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.door,
+.hall {
+  position: absolute;
+  inset: auto 0 calc(76px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.door button,
+.hall button {
+  pointer-events: auto;
+}
+.hall {
+  transition: opacity 0.9s;
+}
+.hall[data-arriving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.hall[data-arriving] button {
+  pointer-events: none;
+}
+.knock {
+  padding: 12px 24px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.knock:not(:focus-visible) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.caption h2 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 46px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+.caption p {
+  margin: 6px 0 18px;
+  color: #dcd8cc;
+}
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.names {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+.names button {
+  min-height: 44px;
+  padding: 0 13px;
+  border: 0;
+  background: none;
+  color: #b9b5a9;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.25s;
+}
+.names button:hover,
+.names button[aria-current] {
+  color: #fff;
+}
+.names button[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
+}
+
+.room {
+  position: absolute;
+  left: clamp(24px, 7vw, 120px);
+  top: 50%;
+  width: min(400px, 38vw);
+  transform: translateY(-50%);
+  animation: arrive 0.7s 0.55s both cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+.room h2 {
+  margin: 0 0 12px;
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  outline: none;
+}
+.room p {
+  margin: 0;
+  font-size: 17px;
+  color: #e4e0d5;
+  text-wrap: pretty;
+}
+.room .live {
+  margin-top: 12px;
+  font-weight: 600;
+  color: var(--paper);
+}
+.best {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+}
+.best li {
+  border-top: 1px solid #f3f0e82e;
+}
+.best button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.best button:hover span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.room .price {
+  margin-top: 14px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--paper);
+}
+.best button span:last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 24px;
+}
+
+/* While reading, the light stays on both pages. */
+.gallery[data-stage='room'][data-reading]::before {
+  inset: auto 0 0;
+  height: 140px;
+  background: linear-gradient(to top, #0b0c0bf5 40%, #0b0c0bc4 74%, transparent);
+}
+/* The words on the banner end where the buttons begin. */
+.gallery[data-stage='room'][data-reading='story']::before {
+  height: 210px;
+  background: linear-gradient(to top, #0b0c0b 60%, #0b0c0bc4 80%, transparent);
+}
+/* Under the menu book: nothing but the page and the way on. */
+.reading {
+  position: absolute;
+  inset: auto 0 64px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 0 16px;
+  animation: arrive 0.6s 0.5s both cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reading h2 {
+  margin: 0;
+  min-width: 190px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  outline: none;
+}
+.reading h2 span {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #dcd8cc;
+}
+
+/* The screen in the library, and the books of one genre. */
+.desk {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 190px);
+}
+.finder {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid #f3f0e880;
+  border-radius: 4px;
+  background: #0b0c0bcc;
+}
+.search:focus-within {
+  border-color: var(--paper);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+.search input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+}
+.search input::placeholder {
+  color: #c9c4b6;
+}
+.room .count {
+  margin-top: 14px;
+  font-size: 15px;
+}
+.books {
+  list-style: none;
+  min-height: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #f3f0e866 transparent;
+}
+.books li {
+  border-top: 1px solid #f3f0e82e;
+}
+.books button {
+  display: block;
+  width: 100%;
+  padding: 9px 8px 9px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.books strong {
+  display: block;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.books span {
+  font-size: 14px;
+  color: #dcd8cc;
+}
+.books button:is(:hover, [aria-pressed='true']) strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px max(10px, env(safe-area-inset-bottom));
+}
+.bar :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: #dcd8cc;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bar :is(button, a):hover {
+  color: #fff;
+}
+
+/* On a phone the music pill moves up, clear of the rooms' buttons. */
+@media (max-width: 1000px) {
+  .gallery :global(.noisegasm-mini) {
+    top: 72px;
+    bottom: auto;
+  }
+  .gallery :global(.noisegasm-mini[data-stuck]) {
+    top: auto;
+    bottom: 44%;
+  }
+}
+.sheet {
+  width: min(860px, calc(100vw - 24px));
+  max-width: none;
+  max-height: 86dvh;
+  overflow-y: auto;
+  padding: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: #f7f5ef;
+  color: #1b1d1a;
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+}
+.narrow {
+  width: min(520px, calc(100vw - 24px));
+}
+.sheet :global(.track-card) {
+  padding: 0;
+  border: 0;
+  background: none;
+  min-height: 0;
+}
+.sheet :global(.track-icon) {
+  display: none;
+}
+.sheet :global(.location-section) {
+  padding: 0;
+  border: 0;
+}
+.sheet :global(:is(.track-content, .location-copy) h2) {
+  font-family: inherit;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.sheet :global(.landing-kicker) {
+  display: none;
+}
+.sheet :global(.track-content > p),
+.sheet :global(.location-address),
+.sheet :global(.location-hours) {
+  font-size: 15px;
+  color: #55574f;
+}
+.sheet :global(.track-content input) {
+  font-size: 16px !important;
+  min-height: 48px;
+}
+.sheet :global(.track-content .button) {
+  min-height: 48px;
+  font-size: 15px;
+  background: #2c5a38;
+  border-color: #2c5a38;
+}
+.sheet :global(.track-result :is(strong, small)),
+.sheet :global(.track-error) {
+  font-size: 14px !important;
+}
+.sheetTitle {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 24px;
+}
+.list button {
+  width: 100%;
+  height: 100%;
+  min-height: 76px;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.list strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+}
+.list span {
+  font-size: 14px;
+  opacity: 0.75;
+}
+.list button:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.classic {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: #55574f;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.plain {
+  position: absolute;
+  inset: 84px 0 70px;
+  overflow-y: auto;
+  padding: 0 clamp(20px, 6vw, 90px);
+}
+
+.cafe {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #0b0c0b;
+}
+.cafe :global(.cafe-scene-shell),
+.cafe :global(.cafe-scene) {
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+.cafeLoading {
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  margin: 0;
+}
+.exit {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Wide screens already read the room's name on the wall and in the row of names. */
+@media (min-width: 1001px) {
+  .caption h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .caption p {
+    margin-bottom: 14px;
+    font-size: 18px;
+  }
+}
+@media (max-width: 1000px) {
+  .names {
+    display: none;
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 85/100) {
+  .reading {
+    flex-wrap: wrap;
+  }
+  .gallery[data-stage='room'][data-reading]::before {
+    height: 250px;
+    background: linear-gradient(to top, #0b0c0bf5 42%, #0b0c0bbf 72%, transparent);
+  }
+  .reading .quiet {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .room {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    width: auto;
+    padding: 0 22px 12px;
+    transform: none;
+  }
+  .desk {
+    max-height: 50dvh;
+  }
+  .desk h2 {
+    font-size: 26px;
+    margin-bottom: 8px;
+  }
+  .room p {
+    font-size: 16px;
+  }
+  /* On a phone the table is the list; the names stay as small buttons under it. */
+  .best {
+    display: flex;
+    gap: 8px;
+    margin: 12px -22px 0;
+    padding: 0 22px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .best li {
+    flex: none;
+    border: 0;
+  }
+  .best button {
+    padding: 0 14px;
+    border: 1px solid #f3f0e84d;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+  .best button span:last-child:not(:first-child) {
+    display: none;
+  }
+  .actions {
+    margin-top: 16px;
+  }
+  .gallery[data-stage='room']::before {
+    inset: auto 0 0;
+    height: 62%;
+    background: linear-gradient(to top, #0b0c0b 38%, #0b0c0bc4 64%, #0b0c0b47 84%, transparent);
+  }
+  .gallery[data-stage='room'][data-desk]::before {
+    height: 68%;
+    background: linear-gradient(to top, #0b0c0b 62%, #0b0c0be0 80%, #0b0c0b66 92%, transparent);
+  }
+  .gallery[data-stage='room'][data-reading='story']::before {
+    height: 290px;
+    background: linear-gradient(to top, #0b0c0b 66%, #0b0c0bc4 80%, transparent);
+  }
+  .bar {
+    gap: 0;
+    padding-inline: 4px;
+  }
+  .bar :is(button, a) {
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 12px;
+  }
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list button {
+    min-height: 0;
+    padding: 11px 0;
+  }
+  .sheet {
+    padding: 22px 18px;
+  }
+}
+/* A phone on its side: little height, so the hall's buttons sit in one row. */
+@media (max-height: 520px) and (min-aspect-ratio: 85/100) {
+  .hall {
+    bottom: 58px;
+  }
+  .caption p {
+    display: none;
+  }
+  .caption h2 {
+    font-size: 24px;
+    margin-bottom: 8px;
+  }
+  .names {
+    display: none;
+  }
+  .room {
+    left: 20px;
+    top: 72px;
+    bottom: 54px;
+    width: 46vw;
+    overflow-y: auto;
+    transform: none;
+  }
+  .room h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  .actions {
+    margin-top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading,
+  .room {
+    animation: none;
+  }
+  .gallery::before,
+  .gallery::after {
+    transition: none;
+  }
+  .canvas {
+    transition: none;
+  }
+}

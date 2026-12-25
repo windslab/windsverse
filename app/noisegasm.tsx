@@ -5,7 +5,7 @@
 // iPhone) or a YouTube playlist (the official iframe player, kept visible in the mini player as
 // YouTube requires). Browsers block sound until the visitor interacts, so if autoplay is refused
 // the music starts on the first tap, click or key press anywhere on the page.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import dynamic from 'next/dynamic';
 import {
   ChevronLeft,
@@ -103,12 +103,20 @@ const session = {
   },
 };
 
+export type MusicState = { has: boolean; playing: boolean; title: string; artist: string };
+/** For a page that shows the player in its own way. Call these from a click. */
+export type MusicRemote = { play: () => void; toggle: () => void; step: (dir: 1 | -1) => void };
+
 export default function Noisegasm({
   open,
   onOpenChange,
+  remote,
+  onState,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  remote?: Ref<MusicRemote>;
+  onState?: (state: MusicState) => void;
 }) {
   const [config, setConfig] = useState<Config | null>(null),
     [tracks, setTracks] = useState<Track[]>([]),
@@ -340,7 +348,29 @@ export default function Noisegasm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per loaded config
   }, [config, hasMusic]);
 
-  if (!config || !hasMusic) return null;
+  useImperativeHandle(remote, () => ({
+    play: () => {
+      if (!playing && hasMusic) toggle();
+    },
+    toggle: () => {
+      if (hasMusic) toggle();
+    },
+    step,
+  }));
+  useEffect(() => {
+    if (config) onState?.({ has: hasMusic, playing, ...nowPlaying });
+  }, [config, hasMusic, playing, nowPlaying, onState]);
+
+  if (!config) return null;
+  if (!hasMusic)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogTitle>Noisegasm</DialogTitle>
+          <DialogDescription>Belum ada musik yang dipasang. Coba lagi nanti, ya.</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    );
   const title = nowPlaying.title || (youtube ? 'YouTube' : 'Noisegasm');
 
   return (

@@ -571,14 +571,15 @@ export const CHAPTERS: Chapter[] = [
     id: 'kafe-3d',
     group: 'pelanggan',
     title: 'Kafe 3D',
-    lead: 'Kafe versi 3D di halaman utama, yang mengikuti kesibukan dan waktu kafe.',
+    lead: 'Kafe versi 3D di halaman depan, yang mengikuti kesibukan dan waktu kafe.',
     blocks: [
       {
         ul: [
-          'Seret untuk memutar, dan cubit untuk memperbesar.',
+          'Halaman depan berupa galeri: tekan **Buka pintu**, lalu geser atau pakai panah untuk pindah ruangan. Setiap ruangan membuka satu fitur.',
+          'Kafe 3D terbuka dari ruangan **Memoirs**. Seret untuk memutar, dan cubit untuk memperbesar.',
           '**Aktifkan suara** menyalakan suasana kafe.',
           'Tombol **Live** mengganti tampilan siang dan malam.',
-          'Di bawahnya ada tombol ke semua fitur lain.',
+          '**Semua ruangan** di bawah layar menampilkan daftar semua fitur.',
         ],
       },
     ],
@@ -592,7 +593,7 @@ export const CHAPTERS: Chapter[] = [
       {
         ul: [
           '**Menu:** daftar menu dan harga per kategori. Hanya untuk dilihat; pemesanan tetap di kasir.',
-          '**Lacak:** ketik nama pemesan atau nomor pada struk. Pencarian nama berlaku untuk pesanan lunas hari ini.',
+          '**Lacak pesanan** di bawah halaman depan: ketik nama pemesan atau nomor pada struk. Pencarian nama berlaku untuk pesanan lunas hari ini.',
           '**Ulasan:** tab Ulasan di halaman menu dan tombol di halaman depan membawa pelanggan ke Google Maps untuk menulis ulasan. Ajak pelanggan yang senang untuk memberi ulasan.',
         ],
       },

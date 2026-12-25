@@ -1429,3 +1429,86 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Kartu member 3D di menu Member dimuat saat dibuka, sehingga halaman staf tidak lagi memuat pustaka 3D.
 - Tampilan lama tetap ada dan menjadi awal untuk semua orang. Tombol palet di kanan atas berpindah
   antara Lama, Lite, dan Advanced. Logika kasir satu untuk semua tampilan; hanya bentuknya berbeda.
+
+## 79. Halaman depan baru: galeri dengan pintu dan ruangan (24 Des 2026)
+
+- `/` kini galeri 3D: pintu kayu bundar yang menggelinding, lorong, dan delapan ruangan (Menu, Library, Memoirs, Story of
+  Winds, Noisegasm, Windstopia, Kartu Member, Windstronout). Tiap ruangan membuka fiturnya.
+- Kode di `app/gallery/`: `rooms.ts` (nama dan teks), `building.ts` (dinding plester,
+  plakat), `wood.ts` (kusen, plafon, lis kayu), `front-door.ts` (pintu bundar
+  utuh berukir simbol WV, bohlam Edison), `yard.ts` (halaman luar: dinding bata tua setengah tinggi pintu dengan
+  kaki dan tiang menonjol, lantai semen cor, sedikit kunang-kunang), `scene.ts` (cahaya, kamera), `gallery.tsx` (tombol dan isi). Semua benda dibuat dari bentuk
+  sederhana, tanpa file model. Kafe 3D dan fitur lain baru dimuat saat dibuka.
+- Plakat ruangan: pelat aluminium hitam doff berlubang huruf dengan lampu di atasnya; nama di dinding adalah
+  bayangannya, digambar sekali ke tekstur di `signMaker`. Logo pintu: `public/windsverse-logo.webp`.
+- Ruang Menu sudah berisi (`menu-table.ts`, nama dan teks di `pieces.ts`): meja putih berbevel tipis yang sisi belakangnya
+  melengkung dan menyatu dengan tiga anak tangga melingkar, bergaris kayu tipis; di atasnya Iced
+  Coffee Aren, Winds Chocolate, Green Apple Americano, bakso goreng, dan tahu goreng
+  isi bakso (piring putih persegi dengan cup sambal tumis). Cup 14 oz dibuat dalam skala
+  sentimeter dengan sablon 5,5 x 5,5 cm (`public/gallery/cup-print.webp?v=1`; naikkan angkanya bila gambar diganti).
+  Geser untuk mengitari meja, tekan sajian untuk melihat dari dekat (`/#menu/aren`), geser lagi untuk memutarnya.
+  Harga dan status diambil dari menu kafe berdasarkan nama produk; tanpa produk yang cocok, harga tidak tampil.
+- Ruangan lain sengaja dikosongkan; isinya menyusul satu per satu. Benda pajangan lama ada di riwayat git
+  (`app/gallery/objects.ts`, commit d2d7497).
+- Sebelum ruangan pertama ada perhentian -1: pintu bundar dari dalam, dengan tombol Keluar ke halaman depan.
+- Halaman luar sengaja tanpa teks petunjuk; pengunjung menemukan sendiri bahwa pintunya bisa ditekan.
+  Tombol "Buka pintu" tetap ada untuk keyboard dan pembaca layar.
+- Tombol dan teks adalah HTML biasa di atas gambar 3D. Tanpa WebGL, daftar ruangan yang tampil.
+- Alamat mengikuti ruangan (`/#library`), sehingga tombol Kembali di HP keluar selangkah demi
+  selangkah dan ruangan bisa dibagikan sebagai link. Kunjungan ulang dalam tab yang sama melewati pintu.
+- Halaman depan lama tetap ada di `/klasik`. Lacak pesanan dipisah ke `app/track-order.tsx` dan
+  dipakai keduanya.
+
+## 80. Buku menu di ruang Menu
+
+- Di depan meja, lebih rendah dari meja, ada stand kayu dengan buku menu yang bisa dibuka, dibalik (tombol, geser, tekan halaman, panah keyboard) dan ditutup. Alamatnya `#menu/buku`.
+- Gambar lembarannya milik kafe, disimpan di `public/gallery/book/` dan dimuat dengan `?v=1`. Naikkan angkanya di `menu-book.ts` bila gambarnya diganti.
+- Isi halaman diambil dari menu di website: lembar 1 best seller, lembar 2 kopi, lembar 3 sampai 5 non kopi, lembar 6 camilan (`menu-pages.ts`). Ukuran tulisan menyesuaikan jumlah menu.
+- Bentuknya grimoire: sampul kulit, punggung buku bertulang, sudut dan pengait kuningan.
+- Gerakan halaman dihitung di `menu-leaf.ts`; `tests/menu-leaf.test.ts` memastikan tidak ada halaman yang saling menembus.
+- Kedua sisi lembar buku dipakai: satu jenis menu per halaman, urut sesuai kategori kafe. Di HP satu halaman tampil sekaligus.
+- Font buku: Gloock (judul), Young Serif (menu), Crimson Pro miring (keterangan); lisensi OFL ikut disimpan di `public/gallery/fonts/`. Gambar ukirannya digambar di `menu-art.ts`.
+- Buku diam di sisi kanan stand. Logo Winds Space dipahat di badan etalase (`engrave.ts`), kalimat tentang Winds Space ada di dinding belakang.
+- Papan di atas pintu Menu berbentuk logo, jadi bayangannya juga logo. Sablon americano putih.
+- Masuk ruangan: kamera bergerak halus lewat pintu lalu memperlihatkan seluruh ruangan. Etalase (`#menu/etalase`) dan buku baru didekati setelah ditekan.
+- Lembar terakhir buku bisa dibalik: di dalam sampul belakang ada rasi Scorpio (rasi kelahiran Winds Space), digambar di `menu-art.ts` dan baru muncul saat lembar itu dibalik. Tulisan "Chapter 2" dihapus dari gambar `page-6.webp`.
+- Papan pintu Menu: logo dilubangi di dalam kotak. Stand buku lebih pendek dan ramping, tulisan dinding dua baris dengan Crimson Pro.
+- Ruang Library: pintunya rak buku yang berputar di poros tengah (`bookcase.ts`), di baliknya menara bata merah (bata yang sama dengan dinding luar, `yard.ts`). Sofa, buku gantung dan jendela atap bundar segaris di tengah. Di bawah mezzanine ada bangku panjang dan lampu gantung (`library.ts`). Jumlah buku di rak diatur `BOOKS` (1000); pajangan di sela buku ada di `curios.ts`, kaca patri di `stained-glass.ts`, sofa, lampu dan karpet di `reading-chair.ts`.
+- Library, monitor di tiang tengah (`#library/cari`, `finder.tsx`): mencari judul, penulis atau genre dari koleksi website (`/api/public?books=1`). Buku baru masuk sendiri. Rak ditentukan dari teks kategori buku (`shelves.ts`, 12 rak genre); menekan buku membawa kamera ke raknya dan buku itu maju sedikit. Tiap rak punya alamat (`#library/rak-romansa`) dan bisa disusuri dengan geser.
+- Library, kain hitam berisi sejarah Winds Space (`#library/sejarah`); teksnya di `story.ts`, hanya dari fakta yang sudah pernah disebut pemilik.
+- Library, tepi mezzanine turun 42 cm dengan pagar sendiri untuk duduk; jendela kaca patri menjorok ke belakang dengan bantal dan tangga vertikal; satu tiang pagar bubut per anak tangga; buku digantung benang pancing.
+- Library, kain sejarah (`banner.ts`): kain abu-abu gelap bertekstur, bingkai emas vintage, ilustrasi monoline (teman sekolah, membangun kafe, pulau, langit) dan renda di ujung bawah. Langit-langit bermural 12 rasi zodiak emas (`zodiac.ts`); tulisan timbul "Winds Library" dari kayu bercat putih di atas rak mezzanine (`lettering.ts`, huruf Gloock).
+- Gambar pertama menunggu semua efek siap (`compileAsync`), supaya halaman tidak membeku pada kunjungan pertama. Lampu ruangan tidak boleh ikut disembunyikan bersama ruangannya: jumlah lampu harus tetap, kalau tidak semua efek dibuat ulang.
+- Perjalanan kamera antar ruangan diperlambat dan dibuat halus; geser jari di lorong tetap langsung mengikuti.
+
+## 81. Ruang Memoirs
+
+- Ruangan kotak dengan dinding penuh TV tabung (`televisions.ts`, `memoirs.ts`), di tengahnya ketapang kencana (`tree.ts`) di petak tanah berpagar bata. Pengunjung mengelilingi pohon dengan geser.
+- Menekan TV membawa kamera ke depannya (`#memoirs/tv-1`, `tv-0` = album dari awal); panah mengganti saluran. Lukisan beralamat `#memoirs/lukisan-1`.
+- Isinya diatur admin di Story of Winds → Isi ruangan Memoirs (`memoirs-admin.tsx`, `/api/memoirs`): foto, video (MP4/WebM, 30 MB), lukisan. Disimpan di R2 `memoir/<id>` tanpa batas waktu; foto digambar ulang di perangkat sehingga data lokasinya hilang. Foto kamera tamu yang dipilih untuk Memoirs ikut tampil.
+- Selama unggahan kurang dari 20, foto bawaan di `public/gallery/memoirs/` ikut diputar (`album.ts`). Naikkan `?v=` bila gambarnya diganti.
+- Enam tempat di dinding untuk lukisan; sebelum ada lukisan, tempat itu diisi TV. Lukisan ke-7 dan seterusnya tampil di TV.
+- Lampu ruangan ini meminjam lampu library supaya jumlah lampu tidak bertambah.
+- Lantai Memoirs sama dengan lorong (pantulan lantai lorong, ditambah lapisan cahaya bulan). Langit-langitnya kubah kaca berangka besi dengan langit malam, bintang berkelip dan bulan (`dome.ts`, `public/gallery/moon.webp`). Daun di arah bulan sengaja dikosongkan.
+- Batang, akar, bekas potongan dan pangkal dahan ketapang adalah satu permukaan tanpa sambungan, dihitung saat halaman dibuka (`organic.ts`); kulit kayunya mengikuti posisi, bukan gambar yang dililitkan, jadi tidak ada garis sambung.
+
+## 82. Ruang Story of Winds (studio foto)
+
+- Studio foto (`photo-studio.ts`): rak koleksi kamera dari kamera lipat sampai mirrorless (`cameras.ts`), bingkai vintage berisi foto Winds Space, dinding dan meja marmer putih (`public/gallery/marble.jpg`, naikkan `?v=` bila diganti), karpet Persia, langit-langit cermin, dinding belakang cermin penuh, latar foto panjang, lampu studio, dan kamera kayu tua.
+- Kamera Fujifilm di meja tengah bisa didekati (`#camera/fujifilm`), diputar dengan geser, dan dipakai (`#camera/buka`).
+- Tampilan kamera (`vintage-camera.tsx`) dibuat seperti kamera digital Fujifilm. Komponen ini dipakai bersama oleh ruangan, halaman `/klasik` dan Windstopia.
+- 12 film simulation ada di `lib/film-sims.ts`: racikan sendiri yang mendekati tone Fujifilm, bukan berkas resmi. Lima film Winds yang lama tetap ada sesudahnya. Pratinjau (`film-view.ts`) dan hasil foto memakai tabel warna yang sama.
+- Bingkai memakai foto bawaan Memoirs; foto yang diunggah pemilik ke Memoirs otomatis menempati bingkai lebih dulu (12 foto).
+- Kedua cermin hanya digambar saat pengunjung berada di dekat ruangan ini. Pantulan cermin di dalam cermin memakai satu potret sekeliling ruangan, bukan digambar ulang. Lampunya meminjam lampu library, sama seperti Memoirs.
+
+## 83. Ruang Noisegasm: panggung akustik kafe
+
+- Isi ruang Noisegasm sekarang replika panggung live acoustic Winds Space sebagai ruangan indoor kotak (`app/gallery/acoustic-stage.ts`): bangku dua laci selebar cermin, cermin berbingkai kayu, cermin kedua selebar itu di tripleks miring yang menyambung ke langit-langit tripleks datar, mural Solar System, speaker, telepon lama, lampu lantai, cajon, gitar, meja bundar dengan mikrofon, piano digital, dan mural logo Winds Space. Semuanya di atas panggung beton setinggi 26 cm yang berakhir 50 cm di depan meja; karpet merah tua hanya di panggung, sisanya lantai lorong. Bekas pakai di panggung dan karpet dibuat di `wear.ts`; dinding, cermin, dan plafon bersih. Cahayanya hanya dari lampu lantai, enam bohlam kabel di panggung, dan satu bohlam gantung hangat di tengah ruangan (memakai lampu lorong yang dipindah). Cajon punya pedal, cymbal di kiri, dan bar chimes di kanan. Cello bersandar di mural di sudut kanan, dan stand mic di meja setinggi mulut penyanyi yang duduk. iPad di piano bisa ditekan untuk membuka musik (`TABLET`). Foto di samping telepon memakai `memoirs/2.webp`. Gitar tergantung di dekat telepon, tulisan dinding berbahasa Jepang, mural digambar goyah seperti tangan (`unsteady`), sofa dibungkus selimut beludru (`velvet.ts`), dan ada dua tanaman gantung (`plants.ts`).
+- Alamat: `#radio` dan `#radio/<benda>`: mural, ipad, meja, gitar, cajon, cymbal, chimes, piano, cello, mic (daftarnya `STAGE` di `pieces.ts`, titik kameranya `spots` di `acoustic-stage.ts`). Klik benda = kamera mendekat.
+- "Putar musik" mendekat ke iPad dan langsung memutar lagu; layar iPad menampilkan judul dan status lagu. Klik iPad lagi = jeda/putar.
+- Cello bervernis doff dan menghadap serong kiri, simbal setinggi 72 cm, stand mikrofon berdiri di lantai, di meja ada Winds Chocolate dan catatan daftar lagu (judulnya karangan sendiri).
+- Dinding lorong tidak lagi meredup saat memilih Noisegasm; lampu baru meredup di ambang pintu, saat dinding lorong sudah tidak terlihat (`dusk` di `scene.ts`). Bayangan di belakang teks ruangan juga baru muncul setelah lewat pintu (`data-entering`), berlaku untuk semua ruangan.
+- Tulisan "anemosentris" dan keterangannya (bahasa Inggris) ada di dinding lorong seberang Noisegasm, ditulis terbalik: hanya terbaca lewat cermin (`word` di `scene.ts`).
+- Pintu kaca tebal tanpa bingkai, dua daun, di Noisegasm (`glass-door.ts`): membuka saat tamu masuk, menutup setelah keluar.
+- Cermin ruangan dipakai bersama Story of Winds (`room-mirror.ts`). Versi taman terbuka (pohon, tanaman, batu) ada di commit `ff9397e`.
+- Desain lama (studio musik dan rekaman) disimpan di `music-studio.ts`, tidak dipakai. Versi lengkapnya ada di commit `0563755`, tag lokal `noisegasm-studio`.

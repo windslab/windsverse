@@ -14,6 +14,7 @@ import {
   type Lut,
   type PresetData,
 } from '@/lib/film';
+import MemoirsAdmin from './memoirs-admin';
 import CurveEditor, { cleanCurves } from './curve-editor';
 
 type Preset = PresetData & { enabled: boolean };
@@ -213,6 +214,8 @@ export default function CameraAdmin() {
         <h1>Story of Winds</h1>
         <p className="muted">Kamera tamu, preset film, dan foto pilihan untuk Memoirs.</p>
       </div>
+
+      <MemoirsAdmin />
 
       <section className="panel camera-admin-section">
         <h2>Pengaturan kamera</h2>
