@@ -901,6 +901,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     wanted--;
   };
+  const word = mesh(
+    booth,
+    new THREE.PlaneGeometry(3.3, 0.825),
+    new THREE.MeshStandardMaterial({
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.9,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    0,
+    2.12,
+    HALF * 2 - 0.012,
+  );
+  // Facing the room it would read from right to left there.
+  word.visible = false;
   for (const { room, set } of glazed)
     for (const one of set.mirrors) {
       const above = one.onBeforeRender,
@@ -924,12 +940,38 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           old = 0;
           seen.copy(args[2].matrixWorld);
           reflecting = true;
+          word.visible = room === NOISE && !!word.userData.ready;
           reversed(args[2], () => above.apply(one, args));
+          word.visible = false;
           reflecting = false;
         }
         uniforms.second.value = 0;
       };
     }
+  // A word on the wall of the hall across from the stage, which only its mirror shows: written the
+  // wrong way round, so that the glass sets it right.
+  void new FontFace('Crimson Slanted', 'url(/gallery/fonts/CrimsonPro-Italic.ttf?v=1)', {
+    style: 'italic',
+  })
+    .load()
+    .then((face) => {
+      document.fonts.add(face);
+      const c = document.createElement('canvas'),
+        x = c.getContext('2d')!;
+      c.width = coarse ? 1024 : 2048;
+      c.height = c.width / 4;
+      x.font = `italic ${c.width * 0.176}px 'Crimson Slanted'`;
+      x.textAlign = 'center';
+      x.fillStyle = '#1b1a18';
+      x.fillText('anemosentris', c.width / 2, c.height * 0.64);
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      word.material.map = map;
+      word.material.needsUpdate = true;
+      word.userData.ready = true;
+    })
+    .catch(() => {});
   const matte = mesh(
     scene,
     new THREE.PlaneGeometry(70, END + 40),
