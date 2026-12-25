@@ -5,16 +5,18 @@ export const HALF = 3.3,
   FRONT = -0.36,
   LONG = 7.2,
   BACK = FRONT - LONG,
-  HIGH = 4.1;
-/** The sofa: a metre in front of the wall at the back. */
-export const SOFA = { high: 0.85, z: BACK + 1 };
-/** The aquarium between them, one metre higher than the sofa. */
-export const TANK = { deep: 0.8, foot: 0.2, water: 1.73, top: SOFA.high + 1 };
-/** The table in front of the sofa. */
-export const TABLE = { z: SOFA.z + 1.85, w: 1.75, d: 0.84, h: 0.7 };
-/** The bar along the left wall, and the case with gifts along the right one: where their middles are. */
-export const BAR = { z: -3.15, long: 3.3, out: 1.72, high: 1.06 };
-export const CASE = { z: -3.3, long: 3.4, high: 2.5, deep: 0.44 };
+  HIGH = 3.15;
+/** The sofa along the left wall: where its middle is. */
+export const SOFA = { z: -4.2 };
+/** The low table in front of it, how far the button lies from its middle, and the rug under both. */
+export const TABLE = { x: -0.25, z: -4.15, w: 1.25, d: 0.72, h: 0.34 };
+export const BUTTON = 0.2;
+export const RUG = { x: -0.35, z: -4.1, w: 3.5, d: 3.6 };
+export const CHAIR = { x: 1.3, z: -5.05, turn: -1.05 };
+/** The table with gifts along the right wall: where its middle is. */
+export const GOODS = { z: -2.75, long: 2.3, high: 0.8, deep: 0.56 };
+/** The picture the projector throws on the left wall, over the sofa. */
+export const WALL = { y: 1.86, z: -4.2 };
 
 // Drawn by lot once, and looked up from then on: these pictures ask for it millions of times.
 const lots = new Float32Array(65536).map((_, i) => {

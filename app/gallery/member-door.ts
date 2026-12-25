@@ -1,39 +1,30 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RADIUS } from './building';
-import { MAROON } from './member-lounge';
 import { rough } from './member-plan';
 
-// The door of the Member Room: two leaves of teak, carved the old way and painted red from top to foot.
+// The door of the Member Room: two leaves of teak, carved the old way.
 
-/** The grain of `wood` under maroon paint that has worn thin on every edge. */
-export function redTeak(wood: THREE.MeshStandardMaterial, relief?: THREE.Texture) {
-  const red = wood.clone();
-  red.onBeforeCompile = (shader) => {
-    shader.uniforms.paint = { value: new THREE.Color(MAROON).multiplyScalar(1.35) };
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 paint;')
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        float grey = dot(diffuseColor.rgb, vec3(.4, .4, .2));
-        diffuseColor.rgb = paint * (.42 + grey * 4.6);
-        ${relief ? 'diffuseColor.rgb *= texture2D(normalMap, vNormalMapUv).a * 1.4;' : ''}`,
-      );
+/** The wood of the hall, with a carving pressed into it whose hollows are darker. */
+function carvedTeak(wood: THREE.MeshStandardMaterial, relief: THREE.Texture) {
+  const teak = wood.clone();
+  teak.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      diffuseColor.rgb *= texture2D(normalMap, vNormalMapUv).a * 1.4;`,
+    );
   };
-  red.roughness = 0.42;
-  if (relief) {
-    red.normalMap = relief;
-    red.normalScale.set(1, 1);
-  }
-  red.customProgramCacheKey = () => (relief ? 'carved' : 'painted');
-  return red;
+  teak.normalMap = relief;
+  teak.normalScale.set(1, 1);
+  teak.customProgramCacheKey = () => 'carved';
+  return teak;
 }
 
 /** Height of the carving at a place on a leaf: `x` from its hinge, `y` from the floor. */
 type Panel = { x0: number; x1: number; y0: number; y1: number; arch: number; kind: number };
 
-export function redDoor(
+export function teakDoor(
   w: number,
   h: number,
   wood: THREE.MeshStandardMaterial,
@@ -45,7 +36,7 @@ export function redDoor(
     high = h - lap - 0.006,
     r = RADIUS - lap,
     deep = 0.055,
-    red = redTeak(wood),
+    plain = wood.clone(),
     brass = new THREE.MeshStandardMaterial({ color: 0xa27b3a, roughness: 0.32, metalness: 0.9 }),
     s = THREE.MathUtils.smoothstep;
   const rim = 0.13,
@@ -216,7 +207,7 @@ export function redDoor(
   cut.generateMipmaps = true;
   cut.anisotropy = 8;
   cut.needsUpdate = true;
-  const carved = redTeak(wood, cut);
+  const carved = carvedTeak(wood, cut);
   const face = new THREE.BufferGeometry();
   face.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   face.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -320,7 +311,7 @@ export function redDoor(
       });
     leaf.position.x = side * wide;
     parts.forEach((g, i) => {
-      const m = new THREE.Mesh(g, [carved, brass, red][i]);
+      const m = new THREE.Mesh(g, [carved, brass, plain][i]);
       m.castShadow = m.receiveShadow = true;
       leaf.add(m);
     });
@@ -329,9 +320,9 @@ export function redDoor(
   });
   return {
     group,
-    red,
+    plain,
     shiny: [
-      [red, 0.3],
+      [plain, 0.3],
       [carved, 0.3],
       [brass, 0.9],
     ] as [THREE.MeshStandardMaterial, number][],

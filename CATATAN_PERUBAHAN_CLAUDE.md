@@ -1535,10 +1535,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 86. Member Room (25 Des 2026)
 
-- Ruangan "Kartu Member" sekarang bernama Member Room. Pintunya dua daun kayu jati merah berukir (`app/gallery/member-door.ts`).
-- Isinya disusun di `member-room.ts`, ukurannya di `member-plan.ts`: sofa merah maroon dan meja marmer (`member-lounge.ts`), dinding karst dengan air terjun kecil, bata, dan akuarium (`member-wall.ts`), meja bar dan raknya (`member-bar.ts`), lemari hadiah (`member-gifts.ts`), lantai pualam.
-- Figurin di rak bar adalah karakter buatan sendiri, bukan karakter Ghibli (hak cipta).
-- Hadiah di lemari masih mock-up polos: tumbler, stiker, pembatas buku, pin, kaos. Desainnya menunggu ilustrasi dari pemilik.
-- Daftar member lewat kertas di meja bar (`ink-paper.ts`, `join.tsx`): tulisan muncul sebagai tinta, diserap kertas, lalu kertasnya berubah menjadi kartu member. Memakai `member.signup` yang sama dengan halaman member.
+- Ruangan "Kartu Member" sekarang bernama Member Room. Pintunya dua daun kayu berukir, warna kayunya sama dengan pintu lain (`app/gallery/member-door.ts`).
+- Gayanya apartemen di malam hari dengan lampu redup hangat, dinding polos tanpa jendela. Disusun di `member-room.ts`, ukurannya di `member-plan.ts`: sofa dan kursi bergelembung, meja kayu, karpet bulu (`member-lounge.ts`); TV, gantungan baju, rak buku, meja belajar, dua lampu jamur, poster (`member-loft.ts`).
+- Hadiah di atas meja display dan manekin Luna yang memakai kaos (`member-gifts.ts`). Semuanya masih mock-up polos: tumbler, stiker, pembatas buku, pin, kaos. Desainnya menunggu ilustrasi dari pemilik.
+- Daftar member: tekan tombol di atas meja, lalu proyektor menyorot dinding di atas sofa (`projection.ts`, `join.tsx`). Kartu member digambar dengan cahaya di akhirnya. Memakai `member.signup` yang sama dengan halaman member.
 - Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>` (tumbler, stiker, pembatas-buku, pin, kaos).
-- Pantulan lantai di ruangan ini diperbarui lebih jarang supaya ringan.
+- Versi sebelumnya (karst, akuarium, bar, kertas tinta) ditolak karena terlalu ramai; masih ada di commit 9053a46.

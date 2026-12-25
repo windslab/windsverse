@@ -28,12 +28,12 @@ import type { GalleryApi } from './scene';
 import { SHEETS } from './menu-leaf';
 import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
-import JoinPaper from './join';
+import JoinScreen from './join';
 import {
   GIFT,
   giftAt,
   GIFTS,
-  PAPER,
+  SIGNUP,
   FUJI,
   LUNA,
   onStage,
@@ -405,7 +405,7 @@ export default function Gallery() {
   }, [ready, music]);
 
   const clubbing = inside !== null && ROOMS[inside].id === 'member',
-    joining = clubbing && piece === PAPER,
+    joining = clubbing && piece === SIGNUP,
     gift = clubbing ? giftAt(piece) : undefined;
   // Whether this device already holds a card: then the room offers that first.
   const [holder, setHolder] = useState(false);
@@ -768,7 +768,7 @@ export default function Gallery() {
       )}
 
       {joining && !failed && (
-        <JoinPaper key="join" api={api} ready={ready} onBack={() => look(null)} />
+        <JoinScreen key="join" api={api} ready={ready} onBack={() => look(null)} />
       )}
 
       {room && !reading && !(joining && !failed) && !recalling && !(among && piece !== null) && (
@@ -868,7 +868,7 @@ export default function Gallery() {
                     </button>
                   </li>
                   <li>
-                    <button type="button" onClick={() => (holder ? look(PAPER) : start('member'))}>
+                    <button type="button" onClick={() => (holder ? look(SIGNUP) : start('member'))}>
                       <span>{holder ? 'Daftarkan member baru' : 'Sudah punya kartu'}</span>
                     </button>
                   </li>
@@ -1005,7 +1005,7 @@ export default function Gallery() {
                         : room.id === 'memoirs'
                           ? look(ALBUM)
                           : clubbing && !holder
-                            ? look(PAPER)
+                            ? look(SIGNUP)
                             : sounding
                               ? press()
                               : start(room.id)

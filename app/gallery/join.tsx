@@ -1,13 +1,12 @@
 'use client';
-// Signing up on the enchanted paper at the bar of the Member Room. The paper asks, one question at
-// a time; what the guest types appears on it as ink and is drunk by it. After the last yes the
-// paper turns into their member card. The questions and fields here are ordinary HTML, so it
+// Signing up in the light of the projector in the Member Room. The wall asks, one question at a time;
+// what the guest types appears on it. After the last yes their member card is drawn there. The questions and fields here are ordinary HTML, so it
 // works just as well with a keyboard or a screen reader.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { drawFront, loadImage, TEXTURE_HEIGHT, TEXTURE_WIDTH } from '../member/card-art';
 import { cardFace, TOKEN_KEY, type PublicCard } from '../member/member-card';
-import type { Line } from './ink-paper';
+import type { Line } from './projection';
 import type { GalleryApi } from './scene';
 import styles from './gallery.module.css';
 
@@ -25,7 +24,7 @@ const longDate = (iso: string) => {
       });
 };
 
-export default function JoinPaper({
+export default function JoinScreen({
   api,
   ready,
   onBack,
@@ -50,7 +49,7 @@ export default function JoinPaper({
     alive = useRef(true),
     first = name.trim().split(/\s+/)[0] || '';
 
-  // What the paper says, and what the guest has written on it so far.
+  // What the wall says, and what the guest has answered so far.
   useEffect(() => {
     if (!ready || step === 'card') return;
     const own = (key: string, text: string, y: number, size = 0.08): Line => ({
@@ -65,7 +64,7 @@ export default function JoinPaper({
     const lines: Line[] =
       step === 'name'
         ? [
-            own('hello', 'Halo. Aku kertas Winds Space.', 0.17),
+            own('hello', 'Halo, selamat datang di Winds Space.', 0.17),
             own('name?', 'Siapa namamu?', 0.29, 0.1),
             ...answer('name', name, 0.52, 0.14),
           ]
@@ -102,7 +101,7 @@ export default function JoinPaper({
       gallery?.typing(false);
     };
   }, [api, ready]);
-  // On a phone the keyboard lies over the page: the words move up with it, and so does the paper.
+  // On a phone the keyboard lies over the page: the words move up with it, and so does the picture.
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
@@ -128,7 +127,7 @@ export default function JoinPaper({
     setError('');
     setStep('sending');
     try {
-      const drunk = wait(1900),
+      const seen = wait(1200),
         response = await fetch('/api/public', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -154,7 +153,7 @@ export default function JoinPaper({
           .then((r) => (r.ok ? (r.json() as Promise<PublicCard>) : null))
           .catch(() => null),
         art = card && (await loadImage(card.design.front));
-      await drunk;
+      await seen;
       if (!alive.current) return;
       setStep('card');
       if (!card || !api.current) return setShown(true);
@@ -236,7 +235,7 @@ export default function JoinPaper({
       </h2>
       {step === 'sending' || (step === 'card' && !shown) ? (
         <p role="status">
-          {step === 'card' ? 'Kertasnya berubah…' : 'Kertasnya sedang mengingat…'}
+          {step === 'card' ? 'Kartumu sedang digambar…' : 'Sebentar, datamu sedang disimpan…'}
         </p>
       ) : step === 'card' ? (
         <>

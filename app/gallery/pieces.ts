@@ -49,8 +49,8 @@ export const HISTORY = 101;
 export const FUJI = 102;
 /** On the floating island: Luna, in front of her café. */
 export const LUNA = 103;
-/** In the Member Room: the sheet of paper on the bar, and the case with gifts and what lies in it. */
-export const PAPER = 104;
+/** In the Member Room: the picture on the wall that signs one up, and the table with gifts. */
+export const SIGNUP = 104;
 export const GIFTS = [
   {
     id: 'hadiah',
@@ -132,7 +132,7 @@ export const pieceId = (i: number) =>
                 ? 'fujifilm'
                 : i === LUNA
                   ? 'luna'
-                  : i === PAPER
+                  : i === SIGNUP
                     ? 'daftar'
                     : giftAt(i)
                       ? giftAt(i)!.id
@@ -156,7 +156,7 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
             : room === 'windstopia'
               ? [LUNA]
               : room === 'member'
-                ? [PAPER, ...GIFTS.map((_, i) => GIFT + i)]
+                ? [SIGNUP, ...GIFTS.map((_, i) => GIFT + i)]
                 : room === 'radio'
                   ? STAGE.map((_, i) => ON_STAGE + i)
                   : [],
