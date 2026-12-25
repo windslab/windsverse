@@ -30,7 +30,7 @@ import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
 import {
   FUJI,
-  MURAL,
+  onStage,
   TABLET,
   BOOK,
   BOOK_ID,
@@ -58,6 +58,7 @@ const CafeScene = dynamic(() => import('../scene-3d'), {
   ssr: false,
   loading: () => <p className={styles.cafeLoading}>Memuat…</p>,
 });
+import type { MusicRemote, MusicState } from '../noisegasm';
 const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
 const TelescopeView = dynamic(() => import('../telescope'), { ssr: false });
 const VintageCamera = dynamic(() => import('../vintage-camera'), { ssr: false });
@@ -85,7 +86,9 @@ export default function Gallery() {
     [piece, setPiece] = useState<number | null>(null),
     [sheet, setSheet] = useState<Sheet>(null),
     [feature, setFeature] = useState<RoomId | null>(null),
-    [cafe, setCafe] = useState(CLOSED);
+    [cafe, setCafe] = useState(CLOSED),
+    [music, setMusic] = useState<MusicState | null>(null);
+  const remote = useRef<MusicRemote>(null);
   const [books, setBooks] = useState<PublicBook[]>([]),
     [loaded, setLoaded] = useState(false),
     [unread, setUnread] = useState(false),
@@ -201,8 +204,14 @@ export default function Gallery() {
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, [show, shut, step]);
-  const events = useRef({ enter, open, goOut, wentOut });
-  events.current = { enter, open, goOut, wentOut };
+  /** The tablet on the piano: one steps up to it and the music starts; pressed again it pauses. */
+  const press = () => {
+    if (now.current.piece === TABLET) return remote.current?.toggle();
+    look(TABLET);
+    remote.current?.play();
+  };
+  const events = useRef({ enter, open, goOut, wentOut, press });
+  events.current = { enter, open, goOut, wentOut, press };
 
   useEffect(() => {
     let alive = true;
@@ -241,7 +250,7 @@ export default function Gallery() {
             // The hall's buttons wait until the guest has walked through the door.
             onArrived: () => setArriving(false),
             onStop: setStop,
-            onPiece: (i) => (i === TABLET ? setFeature('radio') : look(i)),
+            onPiece: (i) => (i === TABLET ? events.current.press() : look(i)),
             onLeaf: setLeaf,
             onTune: setChannel,
           },
@@ -363,6 +372,15 @@ export default function Gallery() {
     [album, channel, look],
   );
 
+  useEffect(() => {
+    if (!ready || !music) return;
+    api.current?.play({
+      title: music.title || 'Noisegasm',
+      artist: music.has ? music.artist : 'Belum ada musik',
+      playing: music.playing,
+    });
+  }, [ready, music]);
+
   const busy = !!sheet || !!feature || cafe.open;
   useEffect(() => {
     if (busy || !opened || leaving) return;
@@ -428,7 +446,8 @@ export default function Gallery() {
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const posing = inside !== null && ROOMS[inside].id === 'camera' && piece === FUJI;
   const sounding = inside !== null && ROOMS[inside].id === 'radio',
-    drawing = sounding && piece === MURAL;
+    prop = sounding ? onStage(piece) : undefined,
+    tablet = sounding && piece === TABLET;
   const searching = among && piece === MONITOR,
     story = among && piece === HISTORY,
     section = among && isShelf(piece) ? piece - SHELF : null,
@@ -694,8 +713,7 @@ export default function Gallery() {
           className={styles.room}
           aria-labelledby="room-name"
           key={
-            room.id +
-            (shown ? shown.id : near ? DISPLAY_ID : posing ? 'fuji' : drawing ? 'mural' : '')
+            room.id + (shown ? shown.id : near ? DISPLAY_ID : posing ? 'fuji' : (prop?.id ?? ''))
           }
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
@@ -705,9 +723,9 @@ export default function Gallery() {
                 ? 'Best Seller'
                 : posing
                   ? 'Fujifilm'
-                  : drawing
-                    ? 'Solar System'
-                    : room.name}
+                  : tablet
+                    ? music?.title || 'Noisegasm'
+                    : (prop?.name ?? room.name)}
           </h2>
           <p>
             {shown
@@ -716,9 +734,11 @@ export default function Gallery() {
                 ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
                 : posing
                   ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
-                  : drawing
-                    ? 'Mural yang digambar tangan dengan spidol di dinding kafe.'
-                    : room.text}
+                  : tablet
+                    ? !music?.has
+                      ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
+                      : music.artist || prop!.line
+                    : (prop?.line ?? room.text)}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -741,15 +761,6 @@ export default function Gallery() {
               <li>
                 <button type="button" onClick={() => look(HISTORY)}>
                   <span>Sejarah Winds Space</span>
-                </button>
-              </li>
-            </ul>
-          )}
-          {sounding && !failed && piece === null && (
-            <ul className={styles.best}>
-              <li>
-                <button type="button" onClick={() => look(MURAL)}>
-                  <span>Mural Solar System</span>
                 </button>
               </li>
             </ul>
@@ -817,6 +828,39 @@ export default function Gallery() {
                   Kembali ke meja
                 </button>
               </>
+            ) : tablet ? (
+              <>
+                {music?.has && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.round}
+                      aria-label="Lagu sebelumnya"
+                      onClick={() => remote.current?.step(-1)}
+                    >
+                      <ArrowLeft size={20} />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.primary}
+                      onClick={() => remote.current?.toggle()}
+                    >
+                      {music.playing ? 'Jeda' : 'Putar'}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.round}
+                      aria-label="Lagu berikutnya"
+                      onClick={() => remote.current?.step(1)}
+                    >
+                      <ArrowRight size={20} />
+                    </button>
+                  </>
+                )}
+                <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                  Kembali ke ruangan
+                </button>
+              </>
             ) : (
               <>
                 {room.id === 'menu' ? (
@@ -828,7 +872,13 @@ export default function Gallery() {
                     type="button"
                     className={styles.primary}
                     onClick={() =>
-                      room.id === 'memoirs' && !failed ? look(ALBUM) : start(room.id)
+                      failed
+                        ? start(room.id)
+                        : room.id === 'memoirs'
+                          ? look(ALBUM)
+                          : sounding
+                            ? press()
+                            : start(room.id)
                     }
                   >
                     {room.action}
@@ -837,12 +887,12 @@ export default function Gallery() {
                 <button
                   type="button"
                   className={styles.quiet}
-                  onClick={() => (posing || drawing ? look(null) : leave())}
+                  onClick={() => (posing || prop ? look(null) : leave())}
                 >
                   <ArrowLeft size={18} />{' '}
                   {failed
                     ? 'Semua ruangan'
-                    : posing || drawing
+                    : posing || prop
                       ? 'Kembali ke ruangan'
                       : 'Kembali ke lorong'}
                 </button>
@@ -921,6 +971,8 @@ export default function Gallery() {
       {/* The café's music starts behind the door and plays on through every room. */}
       {opened && (
         <Noisegasm
+          remote={remote}
+          onState={setMusic}
           open={feature === 'radio'}
           onOpenChange={(on: boolean) => (on ? setFeature('radio') : close())}
         />

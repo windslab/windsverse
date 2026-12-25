@@ -19,6 +19,8 @@ import {
   tabletScreen,
   bow,
   violin,
+  celloBelly,
+  celloEdge,
 } from './instruments';
 import { carpet } from './photo-studio';
 import { foliage, pothos, spiderPlant } from './plants';
@@ -1470,82 +1472,169 @@ export function acousticStage(
   const byWall = (g: THREE.BufferGeometry) =>
     g.rotateY(-Math.PI / 2 + 0.16).translate(HALF - 0.29, TOP + 0.012, Z + 1.27);
   k.parts.push(byWall(digitalPiano(fine)));
-  // In the corner behind it a cello leans against the mural, its bow beside it.
+  // In the corner behind it a cello leans against the mural, half turned to the left, its bow beside it.
+  const CELLO = { x: 1.74, y: TOP + 0.285, z: Z + 0.29, turn: -0.62 },
+    leaning = (g: THREE.BufferGeometry) =>
+      g.rotateX(-0.12).rotateY(CELLO.turn).translate(CELLO.x, CELLO.y, CELLO.z);
   k.parts.push(
-    violin(fine, 2.12)
-      .rotateX(-0.12)
-      .rotateZ(0.05)
-      .translate(1.78, TOP + 0.29, Z + 0.185),
+    leaning(violin(fine, 2.12)),
     bow(fine, 0.72)
       .rotateX(-0.06)
       .rotateZ(-0.05)
-      .translate(2.03, TOP + 0.03, Z + 0.07),
+      .translate(2.05, TOP + 0.03, Z + 0.07),
   );
-  // What the tablet on it shows: a player, with a cover of the solar system.
-  const player = paint(512, 368, (x) => {
-    x.fillStyle = '#12100e';
-    x.fillRect(0, 0, 512, 368);
-    x.fillStyle = '#2c5a38';
-    x.fillRect(32, 62, 196, 196);
-    x.strokeStyle = '#e9dcc2';
-    x.lineWidth = 3;
-    for (const r of [30, 54, 80]) {
+  // What years of playing did to its belly: gold where the varnish is thin, dark edges, rosin.
+  const varnish = sheet(0.22, 0.355, coarse ? 18 : 40, (x, w, h) => {
+    const roll = dice(41),
+      trace = (inset: number) => {
+        x.beginPath();
+        for (const [px, py] of celloEdge(inset)) x.lineTo(px * 100 + w / 2, h - py * 100);
+        x.closePath();
+      };
+    trace(0.001);
+    x.save();
+    x.clip();
+    const gold = x.createRadialGradient(w / 2, h * 0.52, 1, w / 2, h * 0.52, 16);
+    gold.addColorStop(0, 'rgba(196,124,56,.42)');
+    gold.addColorStop(0.45, 'rgba(170,96,38,.2)');
+    gold.addColorStop(1, 'rgba(30,10,2,.42)');
+    x.fillStyle = gold;
+    x.fillRect(0, 0, w, h);
+    // The grain of spruce, close in the middle and wider outwards.
+    for (let i = -44; i <= 44; i++) {
+      const px = w / 2 + Math.sign(i) * (Math.abs(i) / 44) ** 1.25 * 11;
+      x.strokeStyle = `rgba(44,16,4,${0.12 + roll() * 0.2})`;
+      x.lineWidth = 0.02 + roll() * 0.035;
       x.beginPath();
-      x.arc(130, 160, r, 0, 7);
+      for (let q = 0; q <= 12; q++) x.lineTo(px + 0.05 * wob(i, q * 0.7), (q / 12) * h);
       x.stroke();
     }
-    x.fillStyle = '#f2b35e';
-    for (const [px, py, r] of [
-      [130, 160, 14],
-      [160, 160, 6],
-      [92, 122, 8],
-      [186, 217, 10],
-    ]) {
-      x.beginPath();
-      x.arc(px, py, r, 0, 7);
-      x.fill();
-    }
-    x.fillStyle = '#f1e8d8';
-    x.font = '600 38px system-ui, sans-serif';
-    x.fillText('Noisegasm', 256, 118);
-    x.fillStyle = '#a99c88';
-    x.font = '400 24px system-ui, sans-serif';
-    x.fillText('Winds Space', 256, 154);
-    // Back, play, next.
-    x.fillStyle = '#f1e8d8';
-    x.beginPath();
-    x.arc(358, 222, 33, 0, 7);
-    x.fill();
     for (const s of [-1, 1]) {
-      x.beginPath();
-      x.moveTo(358 + s * 62, 208);
-      x.lineTo(358 + s * 84, 222);
-      x.lineTo(358 + s * 62, 236);
-      x.fill();
-      x.fillRect(358 + s * 86 - 2, 208, 4, 28);
+      // Bare wood where the hand and the bow have been.
+      const bare = x.createRadialGradient(w / 2 + s * 7, h * 0.86, 0, w / 2 + s * 7, h * 0.86, 3.4);
+      bare.addColorStop(0, `rgba(206,150,88,${s > 0 ? 0.5 : 0.28})`);
+      bare.addColorStop(1, 'rgba(206,150,88,0)');
+      x.fillStyle = bare;
+      x.fillRect(0, 0, w, h);
     }
-    x.fillStyle = '#12100e';
-    x.beginPath();
-    x.moveTo(349, 206);
-    x.lineTo(374, 222);
-    x.lineTo(349, 238);
-    x.fill();
-    x.fillStyle = '#4a4238';
-    x.fillRect(32, 306, 448, 6);
-    x.fillStyle = '#f2b35e';
-    x.fillRect(32, 306, 168, 6);
-    x.beginPath();
-    x.arc(200, 309, 9, 0, 7);
-    x.fill();
+    const rosin = x.createRadialGradient(w / 2, h * 0.43, 0.4, w / 2, h * 0.43, 3.2);
+    rosin.addColorStop(0, 'rgba(236,226,206,.32)');
+    rosin.addColorStop(1, 'rgba(236,226,206,0)');
+    x.fillStyle = rosin;
+    x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      const [px, py, a] = [roll() * w, roll() * h, roll() * 3];
+      x.strokeStyle =
+        i % 3 ? `rgba(24,8,2,${0.2 + roll() * 0.3})` : `rgba(226,176,116,${0.2 + roll() * 0.3})`;
+      x.lineWidth = 0.015 + roll() * 0.03;
+      x.beginPath();
+      x.moveTo(px, py);
+      x.lineTo(px + Math.cos(a) * (0.3 + roll()), py + Math.sin(a) * (0.3 + roll()));
+      x.stroke();
+    }
+    x.restore();
+    // The purfling: two dark lines with a light one between them.
+    for (const [inset, color, wide] of [
+      [0.0062, '#120804', 0.15],
+      [0.0062, '#c79a62', 0.06],
+    ] as [number, string, number][]) {
+      trace(inset);
+      x.strokeStyle = color;
+      x.lineWidth = wide;
+      x.stroke();
+    }
   });
+  marks.push(varnish);
+  const old = laid(varnish);
+  old.roughness = 0.6;
+  put(leaning(celloBelly(2.12, 0.0003)), old);
+  // What the tablet on it shows: a player, with a cover of the solar system.
+  let song = { title: 'Noisegasm', artist: 'Winds Space', playing: false };
+  const player = paint(coarse ? 512 : 1024, coarse ? 368 : 736, () => {}),
+    drawPlayer = () => {
+      const c = player.image as HTMLCanvasElement,
+        x = c.getContext('2d')!,
+        fit = (text: string, wide: number) => {
+          if (x.measureText(text).width <= wide) return text;
+          let t = text;
+          while (t.length > 1 && x.measureText(t + '…').width > wide) t = t.slice(0, -1);
+          return t.trimEnd() + '…';
+        };
+      x.setTransform(c.width / 512, 0, 0, c.width / 512, 0, 0);
+      x.textAlign = 'left';
+      x.fillStyle = '#12100e';
+      x.fillRect(0, 0, 512, 368);
+      x.fillStyle = '#8d8170';
+      x.font = '500 13px system-ui, sans-serif';
+      x.fillText('21.07', 24, 26);
+      x.fillText('Noisegasm', 414, 26);
+      x.fillStyle = '#2c5a38';
+      x.beginPath();
+      x.roundRect(32, 62, 196, 196, 10);
+      x.fill();
+      x.strokeStyle = '#e9dcc2';
+      x.lineWidth = 3;
+      for (const r of [30, 54, 80]) {
+        x.beginPath();
+        x.arc(130, 160, r, 0, 7);
+        x.stroke();
+      }
+      x.fillStyle = '#f2b35e';
+      for (const [px, py, r] of [
+        [130, 160, 14],
+        [160, 160, 6],
+        [92, 122, 8],
+        [186, 217, 10],
+      ]) {
+        x.beginPath();
+        x.arc(px, py, r, 0, 7);
+        x.fill();
+      }
+      x.fillStyle = '#f1e8d8';
+      x.font = '600 28px system-ui, sans-serif';
+      x.fillText(fit(song.title, 226), 256, 108);
+      x.fillStyle = '#a99c88';
+      x.font = '400 20px system-ui, sans-serif';
+      x.fillText(fit(song.artist || 'Winds Space', 226), 256, 140);
+      // Back, play or pause, next.
+      x.fillStyle = '#f1e8d8';
+      x.beginPath();
+      x.arc(358, 212, 33, 0, 7);
+      x.fill();
+      for (const s of [-1, 1]) {
+        x.beginPath();
+        x.moveTo(358 + s * 62, 198);
+        x.lineTo(358 + s * 84, 212);
+        x.lineTo(358 + s * 62, 226);
+        x.fill();
+        x.fillRect(358 + s * 86 - 2, 198, 4, 28);
+      }
+      x.fillStyle = '#12100e';
+      if (song.playing) {
+        x.fillRect(347, 197, 8, 30);
+        x.fillRect(361, 197, 8, 30);
+      } else {
+        x.beginPath();
+        x.moveTo(349, 196);
+        x.lineTo(374, 212);
+        x.lineTo(349, 228);
+        x.fill();
+      }
+      // A wave of sound along the foot.
+      for (let i = 0; i < 64; i++) {
+        const tall = 5 + 21 * Math.abs(wob(i * 1.7, 3) * Math.sin(i * 0.23 + 0.4));
+        x.fillStyle = song.playing || i < 1 ? '#f2b35e' : '#4a4238';
+        x.fillRect(32 + i * 7, 314 - tall, 4, tall * 2);
+      }
+      player.needsUpdate = true;
+    };
+  drawPlayer();
   marks.push(player);
-  const tablet = put(
-    byWall(tabletScreen()),
-    new THREE.MeshBasicMaterial({ map: player, color: 0xc4bdb2 }),
-  );
+  put(byWall(tabletScreen()), new THREE.MeshBasicMaterial({ map: player, color: 0xc4bdb2 }));
 
+  const round = new Kit(coarse ? 48 : 88, 1);
   pot(
-    k,
+    round,
     [0x17171a, 0.35, 0.5],
     [
       [0, 0],
@@ -1560,6 +1649,7 @@ export function acousticStage(
     TOP + T.h,
     T.z,
   );
+  k.parts.push(round.make());
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) * (Math.PI / 2),
       [cx, cz] = [Math.cos(a), Math.sin(a)];
@@ -1579,41 +1669,7 @@ export function acousticStage(
       0.005,
     );
   }
-  pot(
-    k,
-    [0xe2ded3, 0.25, 0],
-    [
-      [0, 0],
-      [0.034, 0],
-      [0.04, 0.01],
-      [0.042, 0.088],
-      [0.039, 0.088],
-      [0.037, 0.012],
-      [0, 0.01],
-    ],
-    T.x + 0.13,
-    TOP + T.h + 0.007,
-    T.z - 0.1,
-  );
-  pot(
-    k,
-    [0x23100a, 0.2, 0],
-    [
-      [0.0388, 0.07],
-      [0, 0.07],
-    ],
-    T.x + 0.13,
-    TOP + T.h + 0.007,
-    T.z - 0.1,
-  );
-  k.add(
-    new THREE.TorusGeometry(0.024, 0.005, 8, 24).scale(1, 1.15, 1),
-    [0xe2ded3, 0.25, 0],
-    T.x + 0.18,
-    TOP + T.h + 0.053,
-    T.z - 0.1,
-  );
-  // A singer's microphone, lying on its side, and its cable over the edge.
+  // A singer's microphone.
   const mic = new Kit(fine + 8, 1);
   pot(
     mic,
@@ -1639,31 +1695,34 @@ export function acousticStage(
   );
   mic.add(new THREE.TorusGeometry(0.0272, 0.0024, 8, 32).rotateX(Math.PI / 2), CHROME, 0, 0.027, 0);
   mic.box(STEEL, 0.008, 0.017, 0.004, 0, -0.045, 0.0175, 0.001);
-  // On a stand on the table, as high as the mouth of whoever sings from the bench.
-  const RISE = 0.62,
-    my = TOP + T.h + 0.034,
-    M = { x: T.x - 0.02, y: TOP + T.h + RISE, z: T.z + 0.05, lean: -0.95 };
+  // Its stand is on the floor beside the table, as high as the mouth of whoever sings from the bench.
+  const M = { x: 0.45, y: TOP + 1.0, z: Z + 0.98, lean: -0.95, turn: 0.3 };
   pot(
     k,
-    [0x141416, 0.5, 0.3],
+    [0x141416, 0.6, 0.3],
     [
       [0, 0],
-      [0.066, 0],
-      [0.068, 0.006],
-      [0.062, 0.013],
-      [0.02, 0.017],
-      [0.012, 0.026],
-      [0.0075, 0.03],
-      [0.0075, RISE * 0.52],
-      [0.0105, RISE * 0.52 + 0.002],
-      [0.0105, RISE * 0.52 + 0.022],
-      [0.0055, RISE * 0.52 + 0.024],
-      [0.0055, RISE - 0.037],
+      [0.125, 0],
+      [0.128, 0.008],
+      [0.12, 0.017],
+      [0.03, 0.026],
+      [0.017, 0.04],
+      [0.0105, 0.046],
+      [0.0105, 0.5],
+      [0.0165, 0.502],
+      [0.0175, 0.515],
+      [0.0165, 0.545],
+      [0.013, 0.56],
+      [0.0068, 0.562],
+      [0.0068, 0.963],
     ],
     M.x,
-    TOP + T.h + 0.008,
+    TOP + 0.014,
     M.z,
   );
+  // Chrome where the paint has worn off, a clip for the cable.
+  k.add(new THREE.CylinderGeometry(0.0072, 0.0072, 0.09, 18), STEEL, M.x, TOP + 0.66, M.z);
+  k.box(MATT, 0.022, 0.014, 0.02, M.x, TOP + 0.36, M.z + 0.008, 0.003);
   k.add(
     new THREE.CylinderGeometry(0.009, 0.009, 0.03, 16).rotateZ(Math.PI / 2),
     STEEL,
@@ -1673,35 +1732,31 @@ export function acousticStage(
   );
   mic.add(new THREE.CylinderGeometry(0.0205, 0.0185, 0.044, 24, 1, true), MATT, 0, -0.045, 0);
   mic.box(MATT, 0.014, 0.034, 0.02, 0, -0.062, 0.027, 0.004);
-  k.parts.push(mic.make().rotateX(M.lean).rotateY(0.12).translate(M.x, M.y, M.z));
+  k.parts.push(mic.make().rotateX(M.lean).rotateY(M.turn).translate(M.x, M.y, M.z));
   const tail = [
-    M.x + Math.sin(0.12) * 0.126,
+    M.x + Math.sin(M.turn) * 0.126,
     M.y - Math.cos(M.lean) * 0.155,
-    M.z - Math.sin(M.lean) * 0.155,
+    M.z - Math.sin(M.lean) * 0.155 * Math.cos(M.turn),
   ];
   cord(
     k,
     INK,
     [
       tail,
-      [tail[0] + 0.012, tail[1] - 0.03, tail[2] + 0.028],
-      // Slung once around the stand on its way down.
-      [M.x + 0.05, M.y - 0.27, M.z + 0.07],
-      [M.x + 0.014, M.y - 0.34, M.z + 0.012],
-      [M.x - 0.013, M.y - 0.37, M.z + 0.004],
-      [M.x + 0.004, M.y - 0.4, M.z - 0.013],
-      [M.x + 0.018, M.y - 0.45, M.z + 0.02],
-      [T.x + 0.06, my - 0.012, T.z + 0.225],
-      [T.x + 0.14, my - 0.02, T.z + 0.15],
-      [T.x + 0.2, my - 0.016, T.z + 0.2],
-      [T.x + 0.235, my + 0.006, T.z + 0.226],
-      [T.x + 0.262, my - 0.1, T.z + 0.258],
-      [T.x + 0.27, TOP + 0.12, T.z + 0.27],
-      [T.x + 0.34, TOP + 0.024, T.z + 0.34],
-      [T.x + 0.2, TOP + 0.022, T.z + 0.5],
-      [T.x - 0.1, TOP + 0.022, T.z + 0.42],
-      [T.x - 0.02, TOP + 0.022, T.z + 0.24],
-      [T.x + 0.4, TOP + 0.022, T.z + 0.2],
+      [tail[0] + 0.006, tail[1] - 0.05, tail[2] + 0.02],
+      // Slung twice around the stand on its way down.
+      [M.x + 0.06, M.y - 0.32, M.z + 0.07],
+      [M.x + 0.016, M.y - 0.42, M.z + 0.012],
+      [M.x - 0.016, M.y - 0.46, M.z + 0.006],
+      [M.x + 0.002, M.y - 0.5, M.z - 0.018],
+      [M.x + 0.022, M.y - 0.55, M.z + 0.004],
+      [M.x, M.y - 0.62, M.z + 0.022],
+      [M.x + 0.014, M.y - 0.8, M.z + 0.024],
+      [M.x + 0.09, TOP + 0.07, M.z + 0.1],
+      [M.x + 0.14, TOP + 0.022, M.z + 0.17],
+      [M.x + 0.02, TOP + 0.022, M.z + 0.34],
+      [M.x - 0.12, TOP + 0.022, M.z + 0.24],
+      [M.x + 0.06, TOP + 0.022, M.z + 0.16],
       [0.72, TOP + 0.02, T.z - 0.22],
       [1.02, TOP + 0.02, T.z - 0.42],
       [1.2, TOP + 0.02, T.z - 0.3],
@@ -1790,37 +1845,97 @@ export function acousticStage(
     TOP + T.h + 0.0092,
     T.z,
   );
-  const list = sheet(0.15, 0.21, coarse ? 14 : 24, (x) => {
-    x.fillStyle = '#d9d0ba';
+  const list = sheet(0.15, 0.21, coarse ? 40 : 68, (x) => {
+    const roll = dice(77);
+    x.fillStyle = '#ddd3bb';
     x.fillRect(0, 0, 15, 21);
-    x.fillStyle = '#26211e';
-    x.font = "italic 2.1px 'Crimson Marker', Georgia, serif";
-    x.fillText('Setlist', 1.4, 2.9);
-    x.strokeStyle = '#2c2723';
-    for (let i = 0; i < 9; i++) {
-      const y = 5.4 + i * 1.65,
-        to = 7 + 5 * Math.abs(wob(i, 5));
-      x.lineWidth = 0.14;
+    // Ruled, with a red margin, torn out of a notebook.
+    x.lineWidth = 0.025;
+    x.strokeStyle = 'rgba(70,96,140,.35)';
+    for (let y = 3.6; y < 21; y += 1.3) {
       x.beginPath();
-      for (let q = 1.6; q < to; q += 0.13)
-        x.lineTo(q, y - 0.42 * Math.abs(Math.sin(q * 5.1 + i)) * (0.5 + Math.abs(wob(q * 3, i))));
+      x.moveTo(0, y);
+      x.lineTo(15, y);
       x.stroke();
-      if (i === 2 || i === 5) {
-        x.lineWidth = 0.2;
+    }
+    x.strokeStyle = 'rgba(160,50,40,.4)';
+    x.beginPath();
+    x.moveTo(2.2, 0);
+    x.lineTo(2.2, 21);
+    x.stroke();
+    x.fillStyle = 'rgba(40,24,10,.75)';
+    for (let y = 1; y < 21; y += 1.15) {
+      x.beginPath();
+      x.arc(0.7, y, 0.19, 0, 7);
+      x.fill();
+    }
+    const write = (text: string, px: number, py: number, size: number) => {
+      let at = px;
+      for (const t of text) {
+        x.save();
+        x.font = `${size * (0.94 + roll() * 0.12)}px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`;
+        x.translate(at, py + (roll() - 0.5) * 0.14);
+        x.rotate((roll() - 0.5) * 0.09 - 0.02);
+        x.fillText(t, 0, 0);
+        x.restore();
+        at += x.measureText(t).width * size + size * 0.02;
+      }
+      return at;
+    };
+    x.fillStyle = '#1f2a4c';
+    x.font = '1px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive';
+    write('Lagu malam ini', 2.7, 2.7, 1.5);
+    [
+      ['1. Hujan Sore', 'G'],
+      ['2. Kopi Terakhir', 'Am'],
+      ['3. Luna', 'D'],
+      ['4. Bintang Jatuh', 'C'],
+      ['5. Pulang', 'Em'],
+      ['6. Angin Malam', 'F'],
+      ['7. Sampai Jumpa', 'G'],
+    ].forEach(([title, key], i) => {
+      const y = 6.05 + i * 1.95,
+        to = write(title, 2.7, y, 1.02);
+      write(key, 12.7, y, 0.95);
+      if (i === 1) {
+        // Done already.
+        x.strokeStyle = '#1f2a4c';
+        x.lineWidth = 0.09;
         x.beginPath();
-        x.moveTo(1.2, y - 0.1);
-        x.lineTo(to + 0.4, y - 0.5);
+        x.moveTo(2.5, y - 0.3);
+        x.quadraticCurveTo(6, y - 0.55, to + 0.2, y - 0.28);
         x.stroke();
       }
-    }
-    x.fillStyle = 'rgba(120,96,60,.25)';
-    x.fillRect(0, 10.4, 15, 0.12);
-    x.fillStyle = 'rgba(110,64,24,.2)';
+    });
+    x.strokeStyle = 'rgba(150,40,30,.8)';
+    x.lineWidth = 0.09;
     x.beginPath();
-    x.arc(12.4, 18.4, 2.2, 0, 7);
-    x.fill();
+    x.ellipse(5.2, 9.65, 2.9, 0.85, -0.03, 0.3, 6.7);
+    x.stroke();
+    x.fillStyle = 'rgba(120,96,60,.22)';
+    x.fillRect(0, 10.4, 15, 0.08);
+    x.strokeStyle = 'rgba(96,52,18,.28)';
+    x.lineWidth = 0.22;
+    x.beginPath();
+    x.arc(12.4, 18.6, 3.1, 2.4, 6.1);
+    x.stroke();
   });
   marks.push(rings, list);
+  bar(
+    k,
+    [0xb98a2c, 0.5, 0],
+    [T.x + 0.02, TOP + T.h + 0.017, T.z + 0.18],
+    [T.x + 0.15, TOP + T.h + 0.0135, T.z + 0.09],
+    0.0036,
+  );
+  bar(
+    k,
+    [0xd9b98a, 0.8, 0],
+    [T.x + 0.02, TOP + T.h + 0.017, T.z + 0.18],
+    [T.x + 0.0095, TOP + T.h + 0.0172, T.z + 0.187],
+    0.0022,
+  );
+  const CUP = new THREE.Vector3(T.x + 0.115, TOP + T.h + 0.0095, T.z - 0.09);
   const page = shaped(new THREE.PlaneGeometry(0.15, 0.21, 10, 16).rotateX(-Math.PI / 2), (p) => {
     p.y +=
       0.004 +
@@ -1828,11 +1943,11 @@ export function acousticStage(
       0.012 * Math.max(0, p.x / 0.075 - 0.4) ** 2 * (p.z > 0 ? 1 : 0.3);
   });
   const paper = put(
-    page.rotateY(0.42),
+    page.rotateY(0.16),
     new THREE.MeshStandardMaterial({ map: list, roughness: 0.95, side: THREE.DoubleSide }),
-    T.x - 0.12,
+    T.x - 0.085,
     TOP + T.h + 0.008,
-    T.z - 0.12,
+    T.z + 0.045,
   );
   paper.castShadow = true;
 
@@ -2229,7 +2344,8 @@ export function acousticStage(
   under(2.5, 1.15, BENCH.x, TOP + 0.016, BENCH.z);
   under(0.62, 1.7, 1.83, TOP + 0.0162, Z + 1.27);
   under(0.6, 0.6, BOX.x, TOP + 0.0165, BOX.z);
-  under(0.6, 0.4, 1.78, TOP + 0.0161, Z + 0.18);
+  under(0.6, 0.5, 1.74, TOP + 0.0161, Z + 0.28);
+  under(0.36, 0.36, M.x, TOP + 0.0162, M.z);
   under(0.44, 0.44, -1.71, TOP + 0.0164, Z + 1.0);
   under(0.42, 0.42, -0.8, TOP + 0.0167, Z + 0.92);
   under(0.95, 0.95, T.x, TOP + 0.0168, T.z);
@@ -2248,13 +2364,85 @@ export function acousticStage(
   const things = put(k.make(), metal);
   things.castShadow = true;
 
-  const press = new THREE.Mesh(
-    new THREE.PlaneGeometry(MURAL_SPOT.w, MURAL_SPOT.h),
-    new THREE.MeshBasicMaterial({ visible: false }),
+  // ——— What one can step up to: where to look, from which side, how much has to be in view, and the
+  // box that takes the click.
+  const hits: THREE.Mesh[] = [],
+    unseen = new THREE.MeshBasicMaterial({ visible: false }),
+    glass = byWall(tabletScreen()),
+    facing = new THREE.Vector3().fromBufferAttribute(
+      glass.attributes.normal as THREE.BufferAttribute,
+      0,
+    );
+  glass.computeBoundingBox();
+  const pad = glass.boundingBox!.getCenter(new THREE.Vector3());
+  glass.dispose();
+  const spots = Object.fromEntries(
+    (
+      [
+        [
+          'mural',
+          [MURAL_SPOT.x, MURAL_SPOT.y - 0.13, Z],
+          [-0.05, 0.05, 1],
+          [0.8, 2],
+          [0.82, 2.1, 0.02],
+        ],
+        ['ipad', pad.toArray(), facing.toArray(), [0.27, 0.2], [0.1, 0.22, 0.28]],
+        ['meja', [T.x, TOP + T.h + 0.03, T.z], [0, 1, 0.8], [0.68, 0.5], [0.66, 0.16, 0.66]],
+        [
+          'gitar',
+          [HANG.x, HANG.y + 0.5, Z + 0.08],
+          [-0.1, 0.12, 1],
+          [0.44, 1.12],
+          [0.42, 1.12, 0.14],
+        ],
+        [
+          'cajon',
+          [BOX.x + 0.06, TOP + 0.27, BOX.z + 0.1],
+          [0.35, 0.5, 1],
+          [0.8, 0.66],
+          [0.42, 0.52, 0.36],
+        ],
+        ['cymbal', [-1.71, TOP + 0.6, Z + 1.0], [0.4, 0.5, 1], [0.5, 0.56], [0.42, 0.3, 0.42]],
+        ['chimes', [-0.8, TOP + 0.62, Z + 0.93], [-0.1, 0.12, 1], [0.56, 0.52], [0.54, 0.4, 0.12]],
+        [
+          'piano',
+          [HALF - 0.36, TOP + 0.72, Z + 1.27],
+          [-1, 0.62, 0.42],
+          [1.5, 0.9],
+          [0.46, 0.8, 1.36],
+        ],
+        [
+          'cello',
+          [CELLO.x + 0.03, TOP + 0.9, CELLO.z - 0.05],
+          [-0.62, 0.16, 1],
+          [0.5, 1.42],
+          [0.44, 1.5, 0.3],
+        ],
+        ['mic', [M.x, M.y - 0.06, M.z], [0.75, 0.16, 0.7], [0.4, 0.4], [0.14, 0.95, 0.2]],
+      ] as [string, number[], number[], number[], number[]][]
+    ).map(([id, at, from, [w, h], box]) => {
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(...(box as [number, number, number])),
+        unseen,
+      );
+      hit.position.fromArray(at);
+      if (id === 'mic') hit.position.y = TOP + 0.55;
+      if (id === 'piano') hit.position.y = TOP + 0.42;
+      if (id === 'cello') hit.rotation.y = CELLO.turn;
+      hit.name = id;
+      hits.push(hit);
+      group.add(hit);
+      return [
+        id,
+        {
+          at: new THREE.Vector3().fromArray(at),
+          from: new THREE.Vector3().fromArray(from).normalize(),
+          w,
+          h,
+        },
+      ];
+    }),
   );
-  press.position.set(MURAL_SPOT.x, MURAL_SPOT.y, Z + 0.01);
-  group.add(press);
-
   return {
     group,
     metal,
@@ -2262,10 +2450,16 @@ export function acousticStage(
     velvet: [soft1, soft2],
     mirrors: [over, behind],
     middle,
-    /** The drawing on the wall. */
-    mural: press,
-    /** The screen on the piano. */
-    tablet,
+    /** Places to step up to by their address, and the boxes that take a click, named the same. */
+    spots,
+    hits,
+    /** Where the drink stands on the table. */
+    cup: CUP,
+    /** Shows on the tablet what is playing. */
+    play(now: typeof song) {
+      song = now;
+      drawPlayer();
+    },
     lamps: {
       /** Inside the shade, over the bulbs on the floor, and the light that falls out of the shade. */
       shade: new THREE.Vector3(LAMP.x + 0.42, LAMP.y - 0.02, LAMP.z + 0.42),

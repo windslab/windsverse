@@ -500,37 +500,84 @@ const FIDDLE = [
   [0.014, 0.355],
   [0, 0.355],
 ];
+const ARCH = 0.0085;
+/** Half the width of the violin's body at every height. */
+const girth = mirrored(FIDDLE)
+  .getPoints()
+  .filter(({ x }) => x > 0)
+  .sort((p, q) => p.y - q.y);
+const wideAt = (y: number) => {
+  const i = girth.findIndex((p) => p.y >= y);
+  if (i < 1) return i < 0 ? 0.001 : girth[0].x;
+  const [p, q] = [girth[i - 1], girth[i]];
+  return THREE.MathUtils.lerp(p.x, q.x, (y - p.y) / Math.max(1e-6, q.y - p.y));
+};
+/** How far the belly rises above its edge at a point: flat near the rim, then swelling. */
+function arched(x: number, y: number) {
+  const w = Math.max(0.004, wideAt(y) - 0.0045),
+    u = Math.min(1, Math.abs(x) / w),
+    end = THREE.MathUtils.smoothstep(Math.min(y, 0.355 - y), 0.004, 0.07);
+  return ARCH * end * (1 - u * u) ** 1.4;
+}
+/** The curved belly of a cello for `violin`, or, `size` 2.12, what lies on it: its uv spans the body. */
+export function celloBelly(size = 1, over = 0) {
+  const U = 26,
+    V = 70,
+    g = new THREE.PlaneGeometry(2, 1, U, V),
+    at = g.attributes.position,
+    uv = g.attributes.uv;
+  for (let i = 0; i < at.count; i++) {
+    const y = 0.0035 + (at.getY(i) + 0.5) * 0.348,
+      x = at.getX(i) * Math.max(0.001, wideAt(y) - 0.0035);
+    at.setXYZ(i, x, y, arched(x, y) + over);
+    uv.setXY(i, 0.5 + x / 0.22, y / 0.355);
+  }
+  g.computeVertexNormals();
+  return size === 1 ? g : g.translate(0, 0, 0.0745).scale(size, size, size);
+}
+/** The edge of that belly, for whoever draws on it: points in its own measure, `inset` from the rim. */
+export const celloEdge = (inset: number) => {
+  const right = Array.from({ length: 90 }, (_, i) => {
+    const y = inset + (i / 89) * (0.355 - inset * 2);
+    return [Math.max(0, wideAt(y) - inset), y];
+  });
+  return [...right, ...right.map(([x, y]) => [-x, y]).reverse()];
+};
 /** A violin of its natural size, without a bow. Three times that is a cello: `size` 2.12. */
 export function violin(round: number, size = 1) {
   const k = new Kit(round, 1),
     cello = size > 1.5,
-    VARNISH: Finish = [cello ? 0x6b3a1a : 0x80300e, 0.17, 0, WOOD_Y],
-    BLACK: Finish = [0x0c0908, 0.35, 0, WOOD_Y],
+    VARNISH: Finish = [cello ? 0x66391b : 0x80300e, cello ? 0.52 : 0.17, 0, WOOD_Y],
+    BLACK: Finish = [0x0c0908, cello ? 0.55 : 0.35, 0, WOOD_Y],
     rib = cello ? 0.054 : 0.03;
   const inner = mirrored(FIDDLE, 0.975);
   k.add(
     new THREE.ExtrudeGeometry(inner, { depth: rib, bevelEnabled: false, curveSegments: 8 }),
-    [cello ? 0x4a260f : 0x5c1f0a, 0.22, 0, WOOD_Y],
+    [cello ? 0x4a2812 : 0x5c1f0a, cello ? 0.58 : 0.22, 0, WOOD_Y],
     0,
     0.004,
     0.006,
   );
   plate(k, VARNISH, mirrored(FIDDLE), 0.012, 0.02, 0);
   plate(k, VARNISH, mirrored(FIDDLE), 0.02, 0.026, rib + 0.0005);
-  const top = rib + 0.0205;
+  const flat = rib + 0.0205,
+    top = flat + (cello ? ARCH : 0),
+    // The f-holes lie on the belly, which curves down towards the edge.
+    lie = (x: number, y: number) => (cello ? flat + arched(x, y) + 0.0004 : top - 0.0008);
+  if (cello) k.add(celloBelly(), VARNISH, 0, 0, flat);
   // The two f-shaped holes, each a thin line with a dot at either end.
   for (const side of [-1, 1]) {
     cord(
       k,
       [0x070302, 0.9, 0],
       [
-        [side * 0.03, 0.216, top - 0.0008],
-        [side * 0.0365, 0.221, top - 0.0008],
-        [side * 0.038, 0.205, top - 0.0008],
-        [side * 0.042, 0.182, top - 0.0008],
-        [side * 0.046, 0.16, top - 0.0008],
-        [side * 0.05, 0.146, top - 0.0008],
-        [side * 0.057, 0.15, top - 0.0012],
+        [side * 0.03, 0.216, lie(0.03, 0.216)],
+        [side * 0.0365, 0.221, lie(0.0365, 0.221)],
+        [side * 0.038, 0.205, lie(0.038, 0.205)],
+        [side * 0.042, 0.182, lie(0.042, 0.182)],
+        [side * 0.046, 0.16, lie(0.046, 0.16)],
+        [side * 0.05, 0.146, lie(0.05, 0.146)],
+        [side * 0.057, 0.15, lie(0.057, 0.15) - 0.0004],
       ],
       0.0014,
     );
@@ -539,14 +586,14 @@ export function violin(round: number, size = 1) {
       [0x070302, 0.9, 0],
       side * 0.0305,
       0.2145,
-      top + 0.0002,
+      lie(0.0305, 0.2145) + 0.0012,
     );
     k.add(
       new THREE.CircleGeometry(0.0042, 14),
       [0x070302, 0.9, 0],
       side * 0.0555,
       0.1525,
-      top + 0.0002,
+      lie(0.0555, 0.1525) + 0.0014,
     );
   }
   // Bridge, tailpiece, fingerboard.
@@ -657,13 +704,85 @@ export function violin(round: number, size = 1) {
   );
   for (let i = 0; i < 4; i++) {
     const t = i / 3 - 0.5,
-      r = 0.0006;
+      r = cello ? 0.0004 + (3 - i) * 0.00012 : 0.0006;
     bar(k, CHROME, [t * 0.034, 0.182, top + 0.029], [t * 0.017, 0.505, top + 0.0175], r);
     bar(k, CHROME, [t * 0.034, 0.182, top + 0.029], [t * 0.026, 0.112, top + 0.0105], r);
   }
   if (cello) {
+    const heart: Finish = [0x0a0605, 0.95, 0],
+      silk: Finish = [0x5a1420, 0.9, 0, CLOTH];
+    // The spike, its collar with a thumbscrew, a tip of rubber.
     bar(k, STEEL, [0, -0.13, rib * 0.6], [0, 0.01, rib * 0.6], 0.0022);
-    k.add(new THREE.SphereGeometry(0.008, 12, 8), BLACK, 0, -0.002, rib * 0.6);
+    k.add(new THREE.CylinderGeometry(0.0075, 0.0105, 0.016, 20), BLACK, 0, -0.004, rib * 0.6);
+    k.add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 14), GOLD, 0, -0.014, rib * 0.6);
+    bar(k, GOLD, [0.003, -0.014, rib * 0.6], [0.011, -0.014, rib * 0.6], 0.0016);
+    k.add(new THREE.SphereGeometry(0.0042, 12, 8), MATT, 0, -0.13, rib * 0.6);
+    // The bridge is cut open: a heart in the middle, an eye on either side, two feet.
+    for (const [x, y, r] of [
+      [0, 0.0165, 0.003],
+      [-0.0105, 0.0135, 0.0024],
+      [0.0105, 0.0135, 0.0024],
+      [0, 0.0035, 0.0052],
+    ])
+      k.add(
+        new THREE.CircleGeometry(r, 16).rotateX(-Math.PI / 2).rotateX(Math.PI),
+        heart,
+        x,
+        0.1787,
+        top + y,
+      );
+    for (const s of [-1, 1])
+      k.box(
+        [0xb98a55, 0.6, 0, WOOD_Y],
+        0.012,
+        0.006,
+        0.003,
+        s * 0.0155,
+        0.177,
+        top + 0.0012,
+        0.001,
+      );
+    // The tail gut over its saddle; four fine tuners; silk where the strings end.
+    for (const s of [-1, 1])
+      cord(
+        k,
+        MATT,
+        [
+          [s * 0.0055, 0.018, top + 0.007],
+          [s * 0.005, 0.002, flat + 0.006],
+          [s * 0.004, -0.002, rib * 0.8],
+        ],
+        0.0011,
+      );
+    k.box(BLACK, 0.02, 0.006, 0.006, 0, 0, flat + 0.002, 0.0015);
+    for (let i = 0; i < 4; i++) {
+      const t = i / 3 - 0.5;
+      k.add(
+        new THREE.CylinderGeometry(0.0022, 0.0022, 0.004, 10).rotateX(Math.PI / 2),
+        CHROME,
+        t * 0.031,
+        0.104,
+        top + 0.0145,
+      );
+      bar(k, CHROME, [t * 0.031, 0.104, top + 0.011], [t * 0.029, 0.093, top + 0.0145], 0.0009);
+      bar(k, silk, [t * 0.0265, 0.114, top + 0.0109], [t * 0.029, 0.137, top + 0.0168], 0.0011);
+      bar(k, silk, [t * 0.0165, 0.508, top + 0.0172], [t * 0.011, 0.523, top + 0.008], 0.0009);
+    }
+    // The nut, and the button where the neck meets the body.
+    k.box([0xb7a98c, 0.5, 0], 0.024, 0.0045, 0.006, 0, 0.5035, top + 0.0145, 0.001);
+    // A thin strip of ebony all around the ribs: the lining shows at the corners.
+    for (const s of [-1, 1])
+      for (const y of [0.1395, 0.2305])
+        k.box(
+          [0x2a150a, 0.7, 0],
+          0.0016,
+          0.006,
+          rib,
+          s * (y < 0.2 ? 0.0815 : 0.0755),
+          y - 0.003,
+          rib / 2 + 0.006,
+          0,
+        );
   } else
     k.add(
       new THREE.SphereGeometry(0.026, 20, 12).scale(1.2, 0.8, 0.25),
@@ -1241,7 +1360,7 @@ function stand(k: Kit, high: number, reach: number) {
 export function crash(round: number) {
   const k = new Kit(round, 1),
     BRONZE: Finish = [0xb8863a, 0.36, 0.55],
-    high = 0.98,
+    high = 0.72,
     plate = new Kit(round, 1),
     R = 0.205;
   stand(k, high, 0.2);
@@ -1256,9 +1375,12 @@ export function crash(round: number) {
     line.push([0.042 + t * (R - 0.042), 0.013 - 0.021 * t ** 1.5 + (i % 2 ? 0.0004 : -0.0004)]);
   }
   line.push([R, -0.0092], [0.042, 0.011], [0.006, 0.031]);
-  pot(plate, BRONZE, line);
-  const bronze = plate.make(),
-    at = bronze.attributes.position;
+  // Shaped while its corners are still shared, so that it shades smoothly from close by.
+  const disc = new THREE.LatheGeometry(
+      line.map(([r, h]) => new THREE.Vector2(r, h)),
+      Math.max(48, round * 3),
+    ),
+    at = disc.attributes.position;
   // Hammered: no two parts of the rim are at the same height.
   for (let i = 0; i < at.count; i++) {
     const [x, z] = [at.getX(i), at.getZ(i)],
@@ -1270,7 +1392,9 @@ export function crash(round: number) {
         0.0005 * Math.sin(x * 190) * Math.sin(z * 170),
     );
   }
-  bronze.computeVertexNormals();
+  disc.computeVertexNormals();
+  plate.add(disc, BRONZE, 0, 0, 0);
+  const bronze = plate.make();
   k.parts.push(
     bronze
       .rotateZ(-0.2)

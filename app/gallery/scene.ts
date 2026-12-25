@@ -16,7 +16,9 @@ import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
 import {
   FUJI,
-  MURAL,
+  onStage,
+  ON_STAGE,
+  STAGE,
   TABLET,
   BOOK,
   DISPLAY,
@@ -29,7 +31,7 @@ import {
   MONITOR,
   SHELF,
 } from './pieces';
-import { acousticStage, MURAL_SPOT, SCENE } from './acoustic-stage';
+import { acousticStage, SCENE } from './acoustic-stage';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -716,6 +718,24 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   booth.add(gig.group);
   gig.metal.envMap = environment;
   gig.metal.envMapIntensity = 0.13;
+  // One Winds Chocolate went to the musicians: the same cup, in its real size, on the table of the stage.
+  {
+    const cup = table.pieces[1].turn.clone();
+    cup.traverse((o) => {
+      const one = o as THREE.Mesh;
+      o.layers.set(0);
+      if (!(one.material instanceof THREE.MeshStandardMaterial)) return;
+      one.material = one.material.clone();
+      const made = one.material as THREE.MeshStandardMaterial;
+      made.envMapIntensity *= 0.3;
+      made.color.multiplyScalar(0.72);
+      one.castShadow = !made.transparent;
+    });
+    cup.scale.setScalar(0.0118);
+    cup.position.copy(gig.cup);
+    cup.rotation.y = -0.35;
+    gig.group.add(cup);
+  }
   /** A place in the Memoirs room as the library's lamps see it. */
   const lend = (to: THREE.Vector3, x: number, y: number, z: number, room = memory) =>
     hallway.worldToLocal(room.localToWorld(to.set(x, y, z)));
@@ -1161,14 +1181,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       parlour.localToWorld(want.look);
     } else if (inside === NOISE) {
       if (piece !== null) {
-        const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
+        const spot = gig.spots[onStage(piece)!.id],
+          tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
           far = Math.max(
-            (MURAL_SPOT.h + 0.3) / (tall * (portrait ? 0.62 : 0.86)),
-            MURAL_SPOT.w / (tall * camera.aspect * 0.86),
+            spot.h / (tall * (portrait ? 0.52 : 0.8)),
+            spot.w / (tall * camera.aspect * (portrait ? 0.9 : 0.5)),
           );
-        want.look.set(MURAL_SPOT.x, MURAL_SPOT.y - 0.13, MURAL_SPOT.z);
-        want.at.set(MURAL_SPOT.x - 0.12, MURAL_SPOT.y, MURAL_SPOT.z + far);
-        want.shift.set(portrait ? 0 : -0.17, portrait ? 0.17 : 0);
+        want.look.copy(spot.at);
+        want.at.copy(spot.at).addScaledVector(spot.from, far);
+        want.shift.set(portrait ? 0 : -0.17, portrait ? 0.19 : 0);
       } else {
         // In front of the stage, a few steps to either side.
         // From the middle one stands back in the doorway, to the sides inside the room.
@@ -1221,6 +1242,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     street0 = new THREE.Vector3(0, 1.66, 1.6),
     beyond = new THREE.Vector3(0, 1.7, 9);
   /** On the way from one standpoint to the next; `via` is the doorway in between. */
+  /** How far the lights of the hall have gone down for the acoustic stage. */
+  let dusk = 0;
   let glide:
     | (Pose & {
         via: THREE.Vector3 | null;
@@ -1358,10 +1381,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     if (inside === STUDIO && !glide && piece === null && ray.intersectObject(atelier.hit).length)
       touched = FUJI;
-    if (inside === NOISE && !glide && piece === null && ray.intersectObject(gig.mural).length)
-      touched = MURAL;
-    if (inside === NOISE && !glide && piece === null && ray.intersectObject(gig.tablet).length)
-      touched = TABLET;
+    if (inside === NOISE && !glide) {
+      const hit = ray.intersectObjects(gig.hits)[0]?.object.name,
+        spot = ON_STAGE + STAGE.findIndex(({ id }) => id === hit);
+      // The tablet can be pressed again: that starts and stops the music.
+      if (hit && (spot !== piece || spot === TABLET)) touched = spot;
+    }
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
@@ -1757,17 +1782,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       within || !opened
         ? 0
         : THREE.MathUtils.smoothstep(0.5 - Math.abs((inside ?? walk) - NOISE), 0, 0.4);
+    // From the hall the room shows lit, and the hall stays as it is. Only once one steps inside do the
+    // lights behind go down.
+    const deep = inside === NOISE ? 1 : 0;
+    dusk += (deep - dusk) * (still || since < 0.2 ? 1 : ease(1.5));
+    if (Math.abs(deep - dusk) < 0.002) dusk = deep;
     if (Math.abs((inside ?? walk) - NOISE) < 0.5) {
-      if (playing < 1) wanted = 18;
+      if (playing < 1 || dusk !== deep) wanted = 18;
       const { shade, bulbs: string } = gig.lamps;
       lend(candle.position, shade.x, shade.y, shade.z, booth);
       lend(bulbs.position, string.x, string.y, string.z, booth);
       candle.color.setHex(0xffb26c);
       bulbs.color.setHex(0xffad68);
       candle.intensity = 2.6 * playing;
-      bulbs.intensity = 3.3 * playing;
-      sky.intensity *= 1 - 0.75 * playing;
+      bulbs.intensity = (3.3 + 2.5 * (1 - dusk)) * playing;
     }
+    sky.intensity *= 1 - 0.75 * dusk;
     atelier.turn(-0.32 + turned);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
@@ -1946,13 +1976,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     });
     // Ahead of the guest: down the hall, or towards the round door on the way out.
     hall.position.set(0, 3.7, pose.at.z - 1 + 3.8 * THREE.MathUtils.clamp(-walk, 0, 1));
-    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit) * (1 - playing);
+    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit) * Math.max(0, 1 - 2 * dusk);
     hall.color.setHex(0xfff0dd);
-    if (playing > 0.5) {
+    if (dusk > 0.5) {
       // By now the hall is dark, and its light moves over to the bulb in the middle of the stage room.
       booth.localToWorld(hall.position.copy(gig.lamps.pendant));
       hall.color.setHex(0xffa85c);
-      hall.intensity = 8.5 * (playing - 0.5);
+      hall.intensity = 8.5 * (dusk - 0.5);
     }
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
@@ -2113,6 +2143,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
     },
     /** Another channel on the television in front of the guest. */
+    /** What the tablet on the acoustic stage shows. */
+    play: gig.play,
     tune(item: number) {
       const at = past.tune(item);
       if (at !== null) events.onTune(at);

@@ -47,10 +47,37 @@ export const MONITOR = 100;
 export const HISTORY = 101;
 /** In the photo studio: the camera on the table. */
 export const FUJI = 102;
-/** Beside the acoustic stage: the solar system drawn on the wall. */
-export const MURAL = 103;
-/** The tablet on the piano: not a piece to look at, it opens the music. */
-export const TABLET = 104;
+/** On the acoustic stage: what one can step up to, by the address it has. */
+export const STAGE = [
+  {
+    id: 'mural',
+    name: 'Solar System',
+    line: 'Mural yang digambar tangan dengan spidol di dinding kafe.',
+  },
+  { id: 'ipad', name: 'iPad', line: 'Pemutar lagu Winds Space.' },
+  { id: 'meja', name: 'Meja', line: 'Segelas Winds Chocolate dan catatan daftar lagu.' },
+  { id: 'gitar', name: 'Gitar Akustik', line: 'Tergantung di dinding, siap dipetik kapan saja.' },
+  { id: 'cajon', name: 'Cajon', line: 'Kotak kayu yang ditepuk, lengkap dengan pedalnya.' },
+  { id: 'cymbal', name: 'Cymbal', line: 'Dipukul pelan dengan ujung jari sambil duduk di cajon.' },
+  {
+    id: 'chimes',
+    name: 'Bar Chimes',
+    line: 'Deretan batang logam yang gemerincing saat disapu tangan.',
+  },
+  { id: 'piano', name: 'Piano Digital', line: '88 tuts, dengan partitur dan iPad di sandarannya.' },
+  { id: 'cello', name: 'Cello', line: 'Bersandar di sudut, dengan penggeseknya di samping.' },
+  {
+    id: 'mic',
+    name: 'Mikrofon',
+    line: 'Berdiri di depan sofa, setinggi mulut penyanyi yang duduk.',
+  },
+] as const;
+export const ON_STAGE = 80;
+export const MURAL = ON_STAGE;
+export const TABLET = ON_STAGE + 1;
+/** What stands on the stage under a number, if it is one of those. */
+export const onStage = (i: number | null) =>
+  i !== null && i >= ON_STAGE ? STAGE[i - ON_STAGE] : undefined;
 export const SHELF = 110;
 export const isShelf = (i: number | null): i is number => i !== null && i >= SHELF;
 
@@ -77,8 +104,8 @@ export const pieceId = (i: number) =>
               ? 'sejarah'
               : i === FUJI
                 ? 'fujifilm'
-                : i === MURAL
-                  ? 'mural'
+                : onStage(i)
+                  ? onStage(i)!.id
                   : isShelf(i)
                     ? 'rak-' + SECTIONS[i - SHELF].id
                     : PIECES[i].id;
@@ -95,7 +122,7 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
           : room === 'camera'
             ? [FUJI]
             : room === 'radio'
-              ? [MURAL]
+              ? STAGE.map((_, i) => ON_STAGE + i)
               : [],
     at = all.find((i) => pieceId(i) === id);
   return at ?? null;
