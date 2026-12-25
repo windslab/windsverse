@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice } from './bookcase';
 import { collection, fieldCamera, finished, fujifilm, Kit, type Finish } from './cameras';
 import { HOUSE_PHOTOS } from './album';
+import { roomMirror } from './room-mirror';
 import type { Memoir } from '@/lib/memoir-types';
 
 // Story of Winds: a photographer's studio in white marble. Shelves full of cameras, old frames with
@@ -35,7 +35,7 @@ const paint = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void
 };
 
 /** An old Persian carpet, worn where people walk. Drawn in hundredths of a metre. */
-function carpet(w: number, h: number, sharp: number) {
+export function carpet(w: number, h: number, sharp: number) {
   const roll = dice(1911),
     W = w * 100,
     H = h * 100,
@@ -487,59 +487,17 @@ export function photoStudio(planks: THREE.MeshStandardMaterial, coarse: boolean)
   // Seen in one another they do not draw the room again: they look it up in a picture taken all
   // around from the middle of the room (`around`), laid out on its walls, floor and ceiling.
   const middle = new THREE.Vector3(0, 1.75, CENTRE);
-  const glass = (w: number, h: number, [across, down]: [number, number], facing: string) => {
-    const lean = across > 1 ? 0.008 : 0,
-      bent = across > 1 ? 0.006 : 0;
-    return new Reflector(new THREE.PlaneGeometry(w, h), {
-      clipBias: 0.001,
-      multisample: coarse ? 2 : 4,
-      color: 0xe9e6df,
-      shader: {
-        name: 'StudioMirror',
-        uniforms: {
-          color: { value: null },
-          tDiffuse: { value: null },
-          textureMatrix: { value: null },
-          around: { value: null },
-          second: { value: 0 },
-          into: { value: new THREE.Matrix4() },
-        },
-        vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 vAt; varying vec3 vWorld;
-        void main(){ vAt = position.xy; vWorld = (modelMatrix * vec4(position, 1.)).xyz; vUv = textureMatrix * vec4(position, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-        fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; uniform samplerCube around; uniform float second; uniform mat4 into;
-        varying vec4 vUv; varying vec2 vAt; varying vec3 vWorld;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        vec3 elsewhere(){
-          vec3 at = (into * vec4(vWorld, 1.)).xyz,
-            ray = reflect(normalize((into * vec4(vWorld - cameraPosition, 0.)).xyz), vec3(${facing})),
-            low = vec3(${(-HALF).toFixed(3)}, 0., ${BACK.toFixed(3)}),
-            top = vec3(${HALF.toFixed(3)}, ${HIGH.toFixed(3)}, ${FRONT.toFixed(3)}),
-            far = max((low - at) / ray, (top - at) / ray);
-          at += ray * min(far.x, min(far.y, far.z)) - vec3(${middle.x.toFixed(3)}, ${middle.y.toFixed(3)}, ${middle.z.toFixed(3)});
-          return textureCube(around, transpose(mat3(into)) * at).rgb;
-        }
-        void main(){
-          vec2 size = vec2(${(w / across).toFixed(4)}, ${(h / down).toFixed(4)}),
-            p = (vAt + vec2(${(w / 2).toFixed(4)}, ${(h / 2).toFixed(4)})) / size, cell = floor(p), q = (fract(p) - .5) * size;
-          // No two panes hang quite level.
-          vec2 lean = vec2(hash(cell), hash(cell + 7.)) - .5;
-          vec2 edge = size * .5 - abs(q);
-          float rim = min(edge.x, edge.y), bevel = smoothstep(.026, .022, rim);
-          vec2 uv = vUv.xy / vUv.w + lean * ${lean.toFixed(4)} + bevel * sign(q) * vec2(edge.x < edge.y, edge.y <= edge.x) * ${bent.toFixed(4)};
-          vec3 c = min(second > 1.5 ? vec3(.3, .27, .23) : second > .5 ? elsewhere() : texture2D(tDiffuse, uv).rgb, vec3(4.)) * color * (.84 + .1 * bevel);
-          float blur = fwidth(rim), strip = smoothstep(.0068 + blur, .0068 - blur, rim) * min(1., .0068 / blur);
-          c = mix(c, vec3(.085, .056, .024) + c * .12, strip);
-          gl_FragColor = vec4(c, 1.);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-      },
-    });
-  };
-  const mirror = glass(HALF * 2, LONG, [4, 4], '0., -1., 0.');
+  const box = {
+      low: new THREE.Vector3(-HALF, 0, BACK),
+      top: new THREE.Vector3(HALF, HIGH, FRONT),
+      middle,
+    },
+    glass = (w: number, h: number, panes: [number, number], facing: THREE.Vector3) =>
+      roomMirror(w, h, panes, facing, box, coarse);
+  const mirror = glass(HALF * 2, LONG, [4, 4], new THREE.Vector3(0, -1, 0));
   mirror.rotation.x = Math.PI / 2;
   mirror.position.set(0, HIGH - 0.002, CENTRE);
-  const wall = glass(HALF * 2, HIGH, [1, 1], '0., 0., 1.');
+  const wall = glass(HALF * 2, HIGH, [1, 1], new THREE.Vector3(0, 0, 1));
   wall.position.set(0, HIGH / 2, BACK + 0.002);
   group.add(mirror, wall);
 

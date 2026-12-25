@@ -30,8 +30,7 @@ import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
 import {
   FUJI,
-  RECORDING,
-  DESKTOP,
+  MURAL,
   BOOK,
   BOOK_ID,
   PIECES,
@@ -428,8 +427,7 @@ export default function Gallery() {
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const posing = inside !== null && ROOMS[inside].id === 'camera' && piece === FUJI;
   const sounding = inside !== null && ROOMS[inside].id === 'radio',
-    recording = sounding && piece === RECORDING,
-    mixing = sounding && piece === DESKTOP;
+    drawing = sounding && piece === MURAL;
   const searching = among && piece === MONITOR,
     story = among && piece === HISTORY,
     section = among && isShelf(piece) ? piece - SHELF : null,
@@ -696,17 +694,7 @@ export default function Gallery() {
           aria-labelledby="room-name"
           key={
             room.id +
-            (shown
-              ? shown.id
-              : near
-                ? DISPLAY_ID
-                : posing
-                  ? 'fuji'
-                  : recording
-                    ? 'rekaman'
-                    : mixing
-                      ? 'meja'
-                      : '')
+            (shown ? shown.id : near ? DISPLAY_ID : posing ? 'fuji' : drawing ? 'mural' : '')
           }
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
@@ -716,11 +704,9 @@ export default function Gallery() {
                 ? 'Best Seller'
                 : posing
                   ? 'Fujifilm'
-                  : recording
-                    ? 'Ruang rekaman'
-                    : mixing
-                      ? 'Meja kerja'
-                      : room.name}
+                  : drawing
+                    ? 'Solar System'
+                    : room.name}
           </h2>
           <p>
             {shown
@@ -729,11 +715,9 @@ export default function Gallery() {
                 ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
                 : posing
                   ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
-                  : recording
-                    ? 'Ruang kedap suara untuk merekam piano, cello, drum, cajon, dan djembe. Geser untuk melihat sekeliling.'
-                    : mixing
-                      ? 'Di sini musik Winds Space diputar dan diolah.'
-                      : room.text}
+                  : drawing
+                    ? 'Mural yang digambar tangan dengan spidol di dinding kafe.'
+                    : room.text}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -763,13 +747,8 @@ export default function Gallery() {
           {sounding && !failed && piece === null && (
             <ul className={styles.best}>
               <li>
-                <button type="button" onClick={() => look(RECORDING)}>
-                  <span>Masuk ke ruang rekaman</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => look(DESKTOP)}>
-                  <span>Duduk di meja kerja</span>
+                <button type="button" onClick={() => look(MURAL)}>
+                  <span>Mural Solar System</span>
                 </button>
               </li>
             </ul>
@@ -857,16 +836,14 @@ export default function Gallery() {
                 <button
                   type="button"
                   className={styles.quiet}
-                  onClick={() => (posing || recording || mixing ? look(null) : leave())}
+                  onClick={() => (posing || drawing ? look(null) : leave())}
                 >
                   <ArrowLeft size={18} />{' '}
                   {failed
                     ? 'Semua ruangan'
-                    : posing || mixing
+                    : posing || drawing
                       ? 'Kembali ke ruangan'
-                      : recording
-                        ? 'Kembali ke ruang monitor'
-                        : 'Kembali ke lorong'}
+                      : 'Kembali ke lorong'}
                 </button>
               </>
             )}

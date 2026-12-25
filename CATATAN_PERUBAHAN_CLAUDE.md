@@ -1500,3 +1500,10 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - 12 film simulation ada di `lib/film-sims.ts`: racikan sendiri yang mendekati tone Fujifilm, bukan berkas resmi. Lima film Winds yang lama tetap ada sesudahnya. Pratinjau (`film-view.ts`) dan hasil foto memakai tabel warna yang sama.
 - Bingkai memakai foto bawaan Memoirs; foto yang diunggah pemilik ke Memoirs otomatis menempati bingkai lebih dulu (12 foto).
 - Kedua cermin hanya digambar saat pengunjung berada di dekat ruangan ini. Pantulan cermin di dalam cermin memakai satu potret sekeliling ruangan, bukan digambar ulang. Lampunya meminjam lampu library, sama seperti Memoirs.
+
+## 83. Ruang Noisegasm: panggung akustik kafe
+
+- Isi ruang Noisegasm sekarang replika panggung live acoustic Winds Space (`app/gallery/acoustic-stage.ts`): bangku berlaci, cermin berbingkai kayu, langit-langit tripleks miring dengan cermin, mural Solar System, speaker, telepon lama, lampu lantai, cajon, gitar, meja bundar dengan mikrofon, karpet merah tua, dan taman.
+- Alamat: `#radio` dan `#radio/mural`.
+- Cermin ruangan dipakai bersama Story of Winds (`room-mirror.ts`). Tanaman ada di `plants.ts`.
+- Desain lama (studio musik dan rekaman) disimpan di `music-studio.ts`, tidak dipakai. Versi lengkapnya ada di commit `0563755`, tag lokal `noisegasm-studio`.

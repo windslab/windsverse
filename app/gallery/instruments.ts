@@ -279,7 +279,7 @@ export function acoustic(round: number, uke = false) {
     form = mirrored(FLAT_TOP, size),
     grown = mirrored(FLAT_TOP, size * 1.008),
     side: Finish = uke ? [0x6b3216, 0.3, 0, WOOD_Y] : [0x3a170c, 0.16, 0, WOOD_Y],
-    top: Finish = uke ? [0x8d4c22, 0.32, 0, WOOD_Y] : [0xc78d4c, 0.26, 0, WOOD_Y],
+    top: Finish = uke ? [0x8d4c22, 0.32, 0, WOOD_Y] : [0xa8622a, 0.26, 0, WOOD_Y],
     hole = 0.33 * size,
     r = 0.05 * size;
   plate(k, side, form, deep - 0.003, 0.004, 0);
@@ -1178,7 +1178,7 @@ export function drumKit(round: number, shell: Finish) {
 
 export function cajon(round: number) {
   const k = new Kit(round, 1),
-    BIRCH: Finish = [0xb98a55, 0.42, 0, WOOD_Y],
+    BIRCH: Finish = [0x9a6838, 0.42, 0, WOOD_Y],
     DARK: Finish = [0x4a2212, 0.3, 0, WOOD_Y];
   k.box([0x6d3a1d, 0.36, 0, WOOD_Y], 0.3, 0.46, 0.28, 0, 0.022, 0, 0.012);
   k.box(BIRCH, 0.292, 0.452, 0.006, 0, 0.026, 0.142, 0.002);

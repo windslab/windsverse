@@ -26,6 +26,9 @@ import {
   violin,
 } from './instruments';
 
+// NOT IN USE, kept as a design: the room now holds the acoustic stage (acoustic-stage.ts). The git tag
+// `noisegasm-studio` has this studio wired up.
+
 // Noisegasm: the control room of a recording studio, and behind its great round window the room
 // where the instruments are recorded. The window is the door between them: it rolls aside into the
 // wall. Seen from the doorway (z = 0) both rooms lie along -z.

@@ -42,8 +42,8 @@ export const ROOMS: Room[] = [
   {
     id: 'radio',
     name: 'Noisegasm',
-    line: 'Studio musik dan rekaman',
-    text: 'Studio musik Winds Space. Tekan jendela bulat untuk masuk ke ruang rekaman, atau geser untuk berkeliling.',
+    line: 'Panggung akustik Winds Space',
+    text: 'Panggung kecil untuk live acoustic di kafe kami. Geser untuk melihat dari sisi lain.',
     action: 'Putar musik',
   },
   {
