@@ -500,7 +500,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !dark && i !== LIBRARY;
+    floor.visible = !dark && i !== LIBRARY && i !== NOISE;
     shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS && i !== STUDIO && i !== NOISE;
     const hit = mesh(
       g,
@@ -710,11 +710,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMapIntensity = shine;
   }
   // The acoustic stage of the café.
-  const gig = acousticStage(plasterOf, coarse),
+  const gig = acousticStage(plasterOf, air, coarse),
     booth = rooms[NOISE].g;
   booth.add(gig.group);
   gig.metal.envMap = environment;
-  gig.metal.envMapIntensity = 0.34;
+  gig.metal.envMapIntensity = 0.13;
   /** A place in the Memoirs room as the library's lamps see it. */
   const lend = (to: THREE.Vector3, x: number, y: number, z: number, room = memory) =>
     hallway.worldToLocal(room.localToWorld(to.set(x, y, z)));
@@ -1737,7 +1737,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       candle.intensity = 13 * posing;
       bulbs.intensity = 4 * posing;
     }
-    // The acoustic stage: the lamp behind the cajon, and the bulbs under the roof.
+    // The acoustic stage: nothing but its lamp and the bulbs on the floor gives light.
     const playing =
       within || !opened
         ? 0
@@ -1747,10 +1747,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       const { shade, bulbs: string } = gig.lamps;
       lend(candle.position, shade.x, shade.y, shade.z, booth);
       lend(bulbs.position, string.x, string.y, string.z, booth);
-      candle.color.setHex(0xff8e3e);
-      bulbs.color.setHex(0xffb468);
-      candle.intensity = 3 * playing;
-      bulbs.intensity = 6 * playing;
+      candle.color.setHex(0xffb26c);
+      bulbs.color.setHex(0xffad68);
+      candle.intensity = 2.6 * playing;
+      bulbs.intensity = 3.3 * playing;
+      sky.intensity *= 1 - 0.75 * playing;
     }
     atelier.turn(-0.32 + turned);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
@@ -1910,8 +1911,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         if (i === NOISE) {
           booth.localToWorld(lamp.position.copy(gig.lamps.key));
           booth.localToWorld(lamp.target.position.copy(gig.lamps.aim));
-          lamp.color.setHex(0xffc88f);
-          lamp.intensity = 34 * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
+          lamp.color.setHex(0xffc084);
+          lamp.intensity = 7 * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
           return;
         }
         if (i === LIBRARY) {
@@ -1930,7 +1931,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     });
     // Ahead of the guest: down the hall, or towards the round door on the way out.
     hall.position.set(0, 3.7, pose.at.z - 1 + 3.8 * THREE.MathUtils.clamp(-walk, 0, 1));
-    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit);
+    hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit) * (1 - 0.7 * playing);
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)

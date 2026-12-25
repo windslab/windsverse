@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { dice } from './bookcase';
 
-// What years of use leave behind: nothing quite straight, stains, cracks, scuffs, chipped edges.
+// What years of use leave behind: nothing quite straight, scuffs, cracks, chipped edges.
 
 /** A slow, never repeating wave between about -1 and 1. */
 export const wob = (a: number, b: number, c = 0) =>
@@ -71,8 +71,8 @@ function blotch(
   x.fillRect(px - r, py - r, r * 2, r * 2);
 }
 
-/** Marks on an old plaster wall. */
-export function wallMarks(w: number, h: number, sharp: number, seed: number) {
+/** Marks on an old floor of concrete. */
+export function floorMarks(w: number, h: number, sharp: number, seed: number) {
   return sheet(w, h, sharp, (x, W, H) => {
     const roll = dice(seed);
     // Patches painted over in a slightly other white, with the strokes of the brush.
@@ -180,92 +180,6 @@ export function wallMarks(w: number, h: number, sharp: number, seed: number) {
       x.fillStyle = 'rgba(206,178,120,.3)';
       x.fillRect(0, 0, 1.9, 3 + roll() * 3);
       x.restore();
-    }
-  });
-}
-
-/** Marks on raw plywood: rings of old damp, dark finger marks, scratches, glue, a stamp. */
-export function plyMarks(w: number, h: number, sharp: number, seed: number) {
-  return sheet(w, h, sharp, (x, W, H) => {
-    const roll = dice(seed);
-    for (let i = 0; i < 26; i++)
-      blotch(
-        x,
-        roll() * W,
-        roll() * H,
-        10 + roll() * 40,
-        roll() < 0.7 ? '58,30,10' : '236,176,96',
-        0.05 + roll() * 0.1,
-      );
-    for (let i = 0; i < 5; i++) {
-      const [px, py, r] = [roll() * W, roll() * H, 7 + roll() * 17];
-      blotch(x, px, py, r * 0.96, '70,38,14', 0.12);
-      for (let q = 0; q < 3; q++) {
-        x.strokeStyle = `rgba(60,30,10,${0.12 - q * 0.03})`;
-        x.lineWidth = 0.35 + q * 0.9;
-        x.beginPath();
-        for (let a = 0; a <= 48; a++) {
-          const t = (a / 48) * Math.PI * 2,
-            s = r * (1 - q * 0.03 + 0.13 * wob(Math.cos(t) * 2, Math.sin(t) * 2, i));
-          x.lineTo(px + Math.cos(t) * s * 1.25, py + Math.sin(t) * s);
-        }
-        x.stroke();
-      }
-    }
-    for (let i = 0; i < 80; i++) {
-      const [px, py, l] = [roll() * W, roll() * H, 1 + roll() * 11];
-      x.strokeStyle = `rgba(${roll() < 0.6 ? '44,22,8' : '246,204,140'},${0.1 + roll() * 0.22})`;
-      x.lineWidth = 0.08 + roll() * 0.22;
-      x.beginPath();
-      x.moveTo(px, py);
-      x.lineTo(px + l, py + (roll() - 0.5) * 2.4);
-      x.stroke();
-    }
-    // Plugs where the knots were cut out.
-    for (let i = 0; i < 9; i++) {
-      const [px, py] = [roll() * W, roll() * H];
-      x.fillStyle = `rgba(${roll() < 0.5 ? '92,50,18' : '222,160,88'},.2)`;
-      x.beginPath();
-      x.ellipse(px, py, 3.4, 1.5, 0, 0, 7);
-      x.fill();
-      x.strokeStyle = 'rgba(40,20,8,.25)';
-      x.lineWidth = 0.12;
-      x.stroke();
-    }
-  });
-}
-
-/** What gathers on a mirror nobody polishes: dust below, smears of a cloth, spots near the rim. */
-export function mirrorMarks(w: number, h: number, sharp: number, seed: number) {
-  return sheet(w, h, sharp, (x, W, H) => {
-    const roll = dice(seed);
-    for (let i = 0; i < 26; i++) {
-      x.strokeStyle = `rgba(255,240,215,${0.008 + roll() * 0.018})`;
-      x.lineWidth = 2 + roll() * 7;
-      const [px, py, r] = [roll() * W, roll() * H, 8 + roll() * 28];
-      x.beginPath();
-      x.arc(px, py, r, roll() * 6, roll() * 6 + 1.4);
-      x.stroke();
-    }
-    const g = x.createLinearGradient(0, H, 0, H - 22);
-    g.addColorStop(0, 'rgba(230,205,170,.16)');
-    g.addColorStop(1, 'rgba(230,205,170,0)');
-    x.fillStyle = g;
-    x.fillRect(0, H - 22, W, 22);
-    for (let i = 0; i < 420; i++) {
-      x.fillStyle = `rgba(255,240,220,${0.05 + roll() * 0.16})`;
-      x.beginPath();
-      x.arc(roll() * W, H - roll() ** 1.8 * H, 0.05 + roll() * 0.13, 0, 7);
-      x.fill();
-    }
-    // The silver has gone along the edges.
-    for (let i = 0; i < 90; i++) {
-      const along = roll(),
-        side = Math.floor(roll() * 4),
-        deep = roll() ** 2.4 * 3.4,
-        px = side < 2 ? along * W : side === 2 ? deep : W - deep,
-        py = side < 2 ? (side ? H - deep : deep) : along * H;
-      blotch(x, px, py, 0.5 + roll() * 2.2, '20,14,9', 0.2 + roll() * 0.4);
     }
   });
 }
