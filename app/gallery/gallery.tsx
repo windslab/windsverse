@@ -64,7 +64,7 @@ const CafeScene = dynamic(() => import('../scene-3d'), {
   ssr: false,
   loading: () => <p className={styles.cafeLoading}>Memuat…</p>,
 });
-import { TOKEN_KEY } from '../member/member-card';
+import { TOKEN_KEY } from '../member/card';
 import type { MusicRemote, MusicState } from '../noisegasm';
 const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
 const TelescopeView = dynamic(() => import('../telescope'), { ssr: false });

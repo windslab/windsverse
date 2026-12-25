@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { drawFront, loadImage, TEXTURE_HEIGHT, TEXTURE_WIDTH } from '../member/card-art';
-import { cardFace, TOKEN_KEY, type PublicCard } from '../member/member-card';
+import { cardFace, TOKEN_KEY, type PublicCard } from '../member/card';
 import type { Line } from './projection';
 import type { GalleryApi } from './scene';
 import styles from './gallery.module.css';
