@@ -13,43 +13,62 @@ const SUN = new THREE.Vector3(-0.56, 0.62, 0.44).normalize(),
   END = 260,
   DOORWAY = { w: 2.37, h: 2.71, z: -0.16 };
 
-const CELL = 23,
-  hills = new Map<number, number[]>();
-const scatter = (i: number, j: number, k: number) => {
-  const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
-  return s - Math.floor(s);
+const scatter = (i: number, j: number) => {
+  const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+  return (s - Math.floor(s)) * Math.PI * 2;
 };
-/** How high the meadow stands: wide round hills, far apart, that grow with the distance. */
+/** Soft waves without a crease anywhere, about -0.6 to 0.6. */
+function swell(x: number, z: number) {
+  const i = Math.floor(x),
+    j = Math.floor(z),
+    u = x - i,
+    v = z - j,
+    ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10),
+    lean = (a: number, b: number) => {
+      const t = scatter(i + a, j + b);
+      return Math.cos(t) * (u - a) + Math.sin(t) * (v - b);
+    },
+    k = ease(u),
+    top = lean(0, 0) + (lean(1, 0) - lean(0, 0)) * k,
+    low = lean(0, 1) + (lean(1, 1) - lean(0, 1)) * k;
+  return top + (low - top) * ease(v);
+}
+/** The long backs that carry the view, from the island: where, how long, how wide, turned, how high. */
+const BACKS = [
+  // Ahead: a slope that climbs to the right, a low shoulder on the left, and a valley in between.
+  [40, -46, 36, 16, 0.42, 8.6],
+  [-42, -36, 27, 12, -0.3, 3.8],
+  [-6, -84, 40, 13, -0.16, 5.4],
+  // To the right, behind the door, and to the left.
+  [58, 6, 17, 34, 0.4, 5.6],
+  [36, 50, 38, 14, -0.45, 6.2],
+  [-34, 52, 34, 14, 0.3, 4.2],
+  [-54, 10, 16, 30, -0.35, 5.8],
+  // And high ranges far away, all around.
+  [-74, -150, 78, 26, 0.16, 25],
+  [58, -196, 96, 30, -0.12, 36],
+  [150, -96, 34, 70, 0.5, 30],
+  [186, 60, 34, 88, -0.2, 36],
+  [60, 176, 92, 30, 0.14, 31],
+  [-96, 150, 74, 28, -0.4, 27],
+  [-182, 10, 34, 92, 0.14, 35],
+  [-150, -90, 34, 50, -0.6, 26],
+].map(([x, z, long, wide, turn, h]) => [x, z, long, wide, Math.cos(turn), Math.sin(turn), h]);
+/** How high the meadow stands: one land that rolls on to the horizon, higher as it goes. */
 export function hill(x: number, z: number) {
-  const a = Math.floor(x / CELL),
-    b = Math.floor((z - HILLS) / CELL);
-  let sum = 0;
-  for (let i = a - 1; i <= a + 1; i++)
-    for (let j = b - 1; j <= b + 1; j++) {
-      const key = i * 4096 + j;
-      let one = hills.get(key);
-      if (!one) {
-        const cx = (i + 0.2 + 0.6 * scatter(i, j, 1)) * CELL,
-          cz = (j + 0.2 + 0.6 * scatter(i, j, 2)) * CELL,
-          r = 12 + 10 * scatter(i, j, 3);
-        one = [
-          cx,
-          cz + HILLS,
-          r * r,
-          (1.1 + 3 * scatter(i, j, 4) ** 1.4) * (1 + Math.hypot(cx, cz) / 75),
-        ];
-        hills.set(key, one);
-      }
-      const d = ((x - one[0]) ** 2 + (z - one[1]) ** 2) / one[2];
-      if (d < 1) sum += (one[3] * (1 - d) ** 2 * (1 + d)) ** 2.4;
-    }
-  const r = Math.hypot(x, z - HILLS),
-    y =
-      sum ** (1 / 2.4) * THREE.MathUtils.smoothstep(r, 5, 27) +
-      0.05 +
-      0.05 * Math.sin(x * 0.33 + 1) * Math.cos(z * 0.29);
+  const b = z - HILLS,
+    r = Math.hypot(x, b);
+  let y = 0;
+  for (const [cx, cz, long, wide, c, s, h] of BACKS) {
+    const p = ((x - cx) * c + (b - cz) * s) / long,
+      q = ((b - cz) * c - (x - cx) * s) / wide;
+    y += h * Math.exp(-(p * p + q * q) * 1.1);
+  }
+  y += (swell(x / 74 + 3.1, b / 58 + 7.7) * 5 + 0.2) * (1 + r / 130);
+  y += swell(x / 27 + 11.3, b / 23 + 2.9) * 1.5;
+  y = y * THREE.MathUtils.smootherstep(r, 3, 46) + swell(x / 9 + 5, b / 8) * 0.14 + 0.06;
   // Level with the hall in the doorway.
-  return THREE.MathUtils.lerp(0.012, y, THREE.MathUtils.smoothstep(Math.hypot(x * 0.8, z), 1, 6));
+  return THREE.MathUtils.lerp(0.012, y, THREE.MathUtils.smoothstep(Math.hypot(x * 0.8, z), 1, 7));
 }
 
 function random(seed: number) {
@@ -76,12 +95,15 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
   const slope = new THREE.Vector3(),
     colour = new THREE.Color(),
     tone = new THREE.Color(),
-    warm = new THREE.Color(0x9ed24a),
-    lush = new THREE.Color(0x5aa834),
-    cool = new THREE.Color(0x2f7a33);
+    warm = new THREE.Color(0xa6d93f),
+    lush = new THREE.Color(0x5cb52c),
+    cool = new THREE.Color(0x2b7a35);
   /** The colour of the grass at a place, in the light and in the shadow of the island. */
   const lawn = (x: number, z: number, y: number, e = 0.12) => {
-    slope.set(hill(x - e, z) - hill(x + e, z), 2 * e, hill(x, z - e) - hill(x, z + e)).normalize();
+    // A low sun: every slope shows which way it leans.
+    slope
+      .set(hill(x - e, z) - hill(x + e, z), 1.05 * e, hill(x, z - e) - hill(x, z + e))
+      .normalize();
     const facing = Math.max(0, slope.dot(sun)) / sun.y,
       down = (AFLOAT - 0.35 - y) / sun.y,
       covered =
@@ -92,25 +114,25 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
           1.55,
         ),
       patch = 0.5 + 0.5 * Math.sin(x * 0.7 + Math.sin(z * 0.5) * 1.3) * Math.cos(z * 0.6 + x * 0.2);
-    colour.copy(cool).lerp(lush, THREE.MathUtils.clamp(facing * 1.02, 0, 1));
+    colour.copy(cool).lerp(lush, THREE.MathUtils.smoothstep(facing, 0.35, 1.02));
     colour.lerp(warm, THREE.MathUtils.clamp((facing - 0.7) * 1.35, 0, 0.8) * (0.6 + 0.4 * patch));
     return colour.lerp(tone.copy(cool).multiplyScalar(0.75), covered * 0.6);
   };
-  const RINGS = coarse ? 120 : 190,
-    AROUND = coarse ? 150 : 260,
+  const RINGS = coarse ? 150 : 230,
+    AROUND = coarse ? 220 : 400,
     spots: number[] = [],
     tints: number[] = [],
     index: number[] = [];
   for (let j = 0; j <= RINGS; j++) {
     const t = j / RINGS,
-      r = 14 * t + (END - 14) * t ** 3.4;
+      r = 30 * t + (END - 30) * t ** 3;
     for (let i = 0; i <= AROUND; i++) {
       const a = ((i % AROUND) / AROUND) * Math.PI * 2,
         x = Math.sin(a) * r,
         z = HILLS + Math.cos(a) * r,
         y = hill(x, z);
       spots.push(x, y, z);
-      lawn(x, z, y, 0.12 + r * 0.012);
+      lawn(x, z, y, 0.3 + r * 0.02);
       tints.push(colour.r, colour.g, colour.b);
       if (i && j) {
         const n = j * (AROUND + 1) + i;
@@ -128,9 +150,9 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
       vertexColors: true,
       side: THREE.DoubleSide,
       uniforms: { time },
-      vertexShader: `varying vec3 vTint; varying vec2 vAt; varying float vFar;
-        void main(){ vTint = color.rgb; vAt = position.xz; vec4 p = modelViewMatrix * vec4(position, 1.); vFar = length(p.xyz); gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform float time; varying vec3 vTint; varying vec2 vAt; varying float vFar;
+      vertexShader: `varying vec3 vTint; varying vec2 vAt; varying float vFar; varying float vHigh;
+        void main(){ vTint = color.rgb; vAt = position.xz; vHigh = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vFar = length(p.xyz); gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform float time; varying vec3 vTint; varying vec2 vAt; varying float vFar; varying float vHigh;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
@@ -139,13 +161,23 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
           float n = mix(noise(vAt * vec2(62., 43.)), .5, smoothstep(.006, .03, w)) * .5 + mix(noise(vAt * 19.), .5, smoothstep(.02, .1, w)) * .3
             + mix(noise(vAt * 4.5), .5, smoothstep(.1, .5, w)) * .2;
           vec3 c = vTint * (.64 + .62 * n);
-          // Gusts roll over the hills, and the aurora leaves a breath of itself in them.
-          float gust = noise(vAt * .16 + vec2(-time * .34, time * .1));
-          c *= .93 + .17 * smoothstep(.3, .8, gust);
-          c += vec3(.0, .035, .028) * noise(vAt * .05 + time * .05);
-          // Towards the horizon they sink into the blue of the night.
-          float far = 1. - exp(-max(0., vFar - 16.) * .0125);
-          c = mix(c, vec3(.075, .17, .235), far * .93);
+          // On the far slopes the grass shows as long soft strokes.
+          c *= .82 + .2 * mix(noise(vAt * vec2(1.9, 1.1)), .5, smoothstep(.4, 2., w)) + .16 * noise(vAt * vec2(.42, .3) + 5.);
+          // Drifts of flowers, from afar no more than a bloom on the slopes.
+          float beds = smoothstep(.52, .74, noise(vAt * .085 + 40.) * .7 + noise(vAt * .31 + 9.) * .3);
+          float specks = mix(smoothstep(.74, .9, noise(vAt * 5.2 + 70.)), .16, smoothstep(.12, .6, w));
+          vec3 petal = mix(vec3(1., .86, .32), vec3(1., .74, .86), smoothstep(.4, .6, noise(vAt * .045 + 20.)));
+          c = mix(c, petal, beds * specks * .62 * smoothstep(14., 30., vFar));
+          // Wide soft shadows wander over the land, and gusts of wind run ahead of them.
+          float shade = noise(vAt * .021 + vec2(time * .012, -time * .005)) * .7 + noise(vAt * .06 + vec2(time * .02, 4.)) * .3;
+          c *= mix(vec3(.60, .74, .80), vec3(1.10, 1.08, 1.), smoothstep(.3, .62, shade));
+          c *= .95 + .12 * smoothstep(.3, .8, noise(vAt * .16 + vec2(-time * .34, time * .1)));
+          c += vec3(0., .035, .028) * noise(vAt * .05 + time * .05);
+          // Mist rests in the hollows, and far away the land turns as blue as the night.
+          float far = 1. - exp(-max(0., vFar - 26.) * .0085);
+          float mist = smoothstep(24., 90., vFar) * exp(-max(0., vHigh) * .2);
+          c = mix(c, vec3(.085, .20, .27), far * .94);
+          c = mix(c, vec3(.20, .36, .43), mist * .42);
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
         }`,
@@ -173,19 +205,30 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
   const tuft = new THREE.InstancedBufferGeometry();
   tuft.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
   tuft.setAttribute('tip', new THREE.Float32BufferAttribute(tips, 1));
-  const COUNT = coarse ? 15000 : 52000,
+  const COUNT = coarse ? 18000 : 66000,
     roots = new Float32Array(COUNT * 4),
     hues = new Float32Array(COUNT * 3);
   for (let i = 0; i < COUNT; i++) {
     // Thick where one walks, thinner and larger further away.
-    const r = 0.4 + 17 * rnd() ** 0.72,
+    const r = 0.4 + 31 * rnd() ** 0.86,
       a = rnd() * Math.PI * 2,
       x = Math.sin(a) * r,
       z = HILLS + Math.cos(a) * r,
       y = hill(x, z),
       // Trodden down in front of the door.
       sill = THREE.MathUtils.smoothstep(Math.hypot(x * 0.7, z), 0.5, 1.7);
-    roots.set([x, y - 0.004, z, (0.75 + rnd() * 0.6) * (1 + r * 0.045) * sill], i * 4);
+    roots.set(
+      [
+        x,
+        y - 0.004,
+        z,
+        (0.75 + rnd() * 0.6) *
+          (1 + r * 0.06) *
+          sill *
+          (1 - THREE.MathUtils.smoothstep(r, 19, 31.4)),
+      ],
+      i * 4,
+    );
     lawn(x, z, y);
     const k = 0.86 + rnd() * 0.3;
     hues.set([colour.r * k * 1.05, colour.g * k, colour.b * k * 0.9], i * 3);
@@ -207,6 +250,70 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
           float sway = sin(time * 2.7 + a * 3. + spot.x * 6.) * .3 + gust;
           p.xz += tip * spot.w * vec2(.03, .016) * sway;
           vTint = hue * mix(.7, 1.4 + .24 * gust, tip);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p + spot.xyz, 1.);
+        }`,
+      fragmentShader: `varying vec3 vTint; void main(){ gl_FragColor = vec4(vTint, 1.);
+        #include <colorspace_fragment>
+      }`,
+    }),
+  ).frustumCulled = false;
+
+  // ——— Wild flowers, in drifts: white, butter yellow, rose and lilac.
+  const bloom: number[] = [],
+    part: number[] = [],
+    PETALS = 6;
+  for (let i = 0; i < PETALS; i++) {
+    const a = (i / PETALS) * Math.PI * 2,
+      b = a + 0.44,
+      c = a - 0.44;
+    // A shallow cup of petals with a golden heart, on a thin stem.
+    bloom.push(0, 1, 0, Math.sin(c) * 0.13, 1.045, Math.cos(c) * 0.13);
+    bloom.push(Math.sin(b) * 0.13, 1.045, Math.cos(b) * 0.13);
+    bloom.push(Math.sin(c) * 0.13, 1.045, Math.cos(c) * 0.13, Math.sin(a) * 0.23, 1.06);
+    bloom.push(Math.cos(a) * 0.23, Math.sin(b) * 0.13, 1.045, Math.cos(b) * 0.13);
+    part.push(1, 2, 2, 2, 2, 2);
+  }
+  bloom.push(-0.014, 0, 0, 0.014, 0, 0, 0, 1, 0, 0, 0, -0.014, 0, 0, 0.014, 0, 1, 0);
+  part.push(0, 0, 0, 0, 0, 0);
+  const flower = new THREE.InstancedBufferGeometry(),
+    MANY = coarse ? 2600 : 8000,
+    stand = new Float32Array(MANY * 4),
+    hue = new Float32Array(MANY * 3),
+    kinds = [0xffffff, 0xffe06a, 0xffa9c6, 0xc9b2ff].map((h) => new THREE.Color(h));
+  for (let i = 0, tries = 0; i < MANY && tries < MANY * 30; tries++) {
+    const r = 1.8 + 25 * rnd() ** 0.8,
+      a = rnd() * Math.PI * 2,
+      x = Math.sin(a) * r,
+      z = HILLS + Math.cos(a) * r,
+      bed = swell(x / 5.2 + 30, z / 4.4) + 0.4 * swell(x / 1.7, z / 1.7 + 8);
+    if (Math.hypot(x * 0.7, z) < 1.5 || bed + (rnd() - 0.5) * 0.24 < 0.17) continue;
+    stand.set([x, hill(x, z), z, (0.08 + 0.055 * rnd()) * (1 + r * 0.04)], i * 4);
+    // Each drift has its own colour, with a few strangers in it.
+    const own = Math.floor((swell(x / 9 + 60, z / 9) + 0.5) * 3.99),
+      k = rnd() < 0.72 ? own : Math.floor(rnd() * 4);
+    kinds[THREE.MathUtils.clamp(k, 0, 3)].toArray(hue, i * 3);
+    i++;
+  }
+  flower.setAttribute('position', new THREE.Float32BufferAttribute(bloom, 3));
+  flower.setAttribute('part', new THREE.Float32BufferAttribute(part, 1));
+  flower.setAttribute('spot', new THREE.InstancedBufferAttribute(stand, 4));
+  flower.setAttribute('hue', new THREE.InstancedBufferAttribute(hue, 3));
+  flower.instanceCount = MANY;
+  put(
+    flower,
+    new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: { time },
+      vertexShader: `attribute float part; attribute vec4 spot; attribute vec3 hue; uniform float time; varying vec3 vTint;
+        void main(){
+          float a = fract(sin(dot(spot.xz, vec2(12.9898, 78.233))) * 43758.5) * 6.283;
+          vec3 p = position;
+          // Every head is turned a little its own way.
+          if (part > .5) p.y += p.x * .35 * sin(a * 5.) + p.z * .35 * cos(a * 3.);
+          p *= spot.w; p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
+          float gust = sin(spot.x * .9 + spot.z * .6 - time * 1.3) * .5 + .5;
+          p.xz += position.y * spot.w * vec2(.16, .09) * (gust + .3 * sin(time * 2.3 + a * 3.));
+          vTint = part < .5 ? vec3(.10, .30, .05) : part < 1.5 ? vec3(.95, .55, .06) : hue * .96;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p + spot.xyz, 1.);
         }`,
       fragmentShader: `varying vec3 vTint; void main(){ gl_FragColor = vec4(vTint, 1.);

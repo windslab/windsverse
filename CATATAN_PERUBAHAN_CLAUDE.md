@@ -1516,6 +1516,7 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 ## 84. Ruangan Windstopia: hamparan bukit malam dan pulau melayang (25 Des 2026)
 
 - Di balik pintunya tidak ada dinding: bukit hijau sampai ke ufuk (`app/gallery/meadow.ts`) di bawah langit malam (`app/gallery/night-sky.ts`: aurora, bintang jatuh, Bima Sakti, planet). Dunia ini punya scene sendiri, dan pintunya memperlihatkan dunia yang satu dari dunia yang lain, jadi tidak mengganggu cahaya atau ruang galeri.
+- Bentuk bukit mengikuti wallpaper Windows XP: lereng panjang yang mengalir (daftar `BACKS` di `meadow.ts`), lembah, dan punggungan jauh yang berkabut, dengan hamparan bunga liar.
 - Pulau (`app/gallery/floating-island.ts`) sama persis dengan game (`lib/cafe-world.ts`): tinggi tanah, warna, 190 pohon, kafe, menara, dermaga, dandelion, mobil di jalan, dan tinggi Luna. Hanya bayangan kartun dan garis tepinya yang tidak dipakai. Batu di bawah pulau dan air terjun adalah tambahan.
 - Datanya di `public/gallery/windstopia/` (`island.bin`, `land.webp`, `near.webp`, semuanya `?v=1`). Kalau pulau di game berubah, buat ulang dengan `scripts/windstopia-diorama/` lalu naikkan `?v=`.
 - Semuanya baru diunduh saat tamu mendekati pintunya.
