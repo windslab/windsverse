@@ -11,12 +11,14 @@ export const SOFA = { z: -4.2 };
 /** The low table in front of it, how far the button lies from its middle, and the rug under both. */
 export const TABLE = { x: -0.25, z: -4.15, w: 1.25, d: 0.72, h: 0.34 };
 export const BUTTON = 0.2;
-export const RUG = { x: -0.35, z: -4.1, w: 3.5, d: 3.6 };
+export const RUG = { x: -0.45, z: -4.15, w: 2.7, d: 2.7 };
 export const CHAIR = { x: 1.3, z: -5.75, turn: -0.75 };
-/** The table with gifts along the right wall: where its middle is. */
-export const GOODS = { z: -2.75, long: 2.3, high: 0.8, deep: 0.56 };
+/** The show case with gifts along the right wall: where its middle is, and how high its foot is. */
+export const GOODS = { z: -2.72, long: 1.54, high: 0.72, deep: 0.46 };
 /** The picture the projector throws on the left wall, over the sofa. */
-export const WALL = { y: 1.86, z: -4.2 };
+export const WALL = { y: 1.86, z: -4.2, out: 0.075 };
+/** Letters in the right wall over the show case: how high, and how long. */
+export const NAME = { y: 2.06, long: GOODS.long };
 
 // Drawn by lot once, and looked up from then on: these pictures ask for it millions of times.
 const lots = new Float32Array(65536).map((_, i) => {

@@ -75,6 +75,41 @@ function random(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
+/** The ground: its colour comes from the slope, its grain from here. */
+const ROLL = `varying vec3 vTint; varying vec2 vAt; varying float vFar; varying float vHigh;
+        void main(){ vTint = color.rgb; vAt = position.xz; vHigh = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vFar = length(p.xyz); gl_Position = projectionMatrix * p; }`,
+  TURF = `uniform float time; varying vec3 vTint; varying vec2 vAt; varying float vFar; varying float vHigh;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+        void main(){
+          float w = fwidth(vAt.x) + fwidth(vAt.y);
+          float n = mix(noise(vAt * vec2(62., 43.)), .5, smoothstep(.006, .03, w)) * .5 + mix(noise(vAt * 19.), .5, smoothstep(.02, .1, w)) * .3
+            + mix(noise(vAt * 4.5), .5, smoothstep(.1, .5, w)) * .2;
+          vec3 c = vTint * (.64 + .62 * n);
+          // On the far slopes the grass shows as long soft strokes.
+          c *= .82 + .2 * mix(noise(vAt * vec2(1.9, 1.1)), .5, smoothstep(.4, 2., w)) + .16 * noise(vAt * vec2(.42, .3) + 5.);
+          // Drifts of flowers, from afar no more than a bloom on the slopes.
+          float beds = smoothstep(.52, .74, noise(vAt * .085 + 40.) * .7 + noise(vAt * .31 + 9.) * .3);
+          float specks = mix(smoothstep(.74, .9, noise(vAt * 5.2 + 70.)), .16, smoothstep(.12, .6, w));
+          vec3 petal = mix(vec3(1., .86, .32), vec3(1., .74, .86), smoothstep(.4, .6, noise(vAt * .045 + 20.)));
+          c = mix(c, petal, beds * specks * .62 * smoothstep(14., 30., vFar));
+          // Wide soft shadows wander over the land, and gusts of wind run ahead of them.
+          float shade = noise(vAt * .021 + vec2(time * .012, -time * .005)) * .7 + noise(vAt * .06 + vec2(time * .02, 4.)) * .3;
+          c *= mix(vec3(.60, .74, .80), vec3(1.10, 1.08, 1.), smoothstep(.3, .62, shade));
+          c *= .95 + .12 * smoothstep(.3, .8, noise(vAt * .16 + vec2(-time * .34, time * .1)));
+          c += vec3(0., .035, .028) * noise(vAt * .05 + time * .05);
+          // Mist rests in the hollows, and far away the land turns as blue as the night.
+          float far = 1. - exp(-max(0., vFar - 26.) * .0085);
+          float mist = smoothstep(24., 90., vFar) * exp(-max(0., vHigh) * .2);
+          c = mix(c, vec3(.085, .20, .27), far * .94);
+          c = mix(c, vec3(.20, .36, .43), mist * .42);
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }`;
+/** Out in the hall the daylight of the meadow fades with every step. */
+const FADE = 'mix(1., .4, smoothstep(-.16, 1.5, z))';
+
 export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THREE.Object3D) {
   /** The other world. `place` stands where the door stands in the gallery. */
   const wild = new THREE.Scene(),
@@ -88,6 +123,8 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
     place.add(one);
     return one;
   };
+  /** Seen from the hall, nothing of this world may stand on the hall's side of the door. */
+  const shy = { value: 0 };
   const night = nightSky(time, coarse);
   place.add(night.group);
 
@@ -150,37 +187,8 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
       vertexColors: true,
       side: THREE.DoubleSide,
       uniforms: { time },
-      vertexShader: `varying vec3 vTint; varying vec2 vAt; varying float vFar; varying float vHigh;
-        void main(){ vTint = color.rgb; vAt = position.xz; vHigh = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vFar = length(p.xyz); gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform float time; varying vec3 vTint; varying vec2 vAt; varying float vFar; varying float vHigh;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
-        void main(){
-          float w = fwidth(vAt.x) + fwidth(vAt.y);
-          float n = mix(noise(vAt * vec2(62., 43.)), .5, smoothstep(.006, .03, w)) * .5 + mix(noise(vAt * 19.), .5, smoothstep(.02, .1, w)) * .3
-            + mix(noise(vAt * 4.5), .5, smoothstep(.1, .5, w)) * .2;
-          vec3 c = vTint * (.64 + .62 * n);
-          // On the far slopes the grass shows as long soft strokes.
-          c *= .82 + .2 * mix(noise(vAt * vec2(1.9, 1.1)), .5, smoothstep(.4, 2., w)) + .16 * noise(vAt * vec2(.42, .3) + 5.);
-          // Drifts of flowers, from afar no more than a bloom on the slopes.
-          float beds = smoothstep(.52, .74, noise(vAt * .085 + 40.) * .7 + noise(vAt * .31 + 9.) * .3);
-          float specks = mix(smoothstep(.74, .9, noise(vAt * 5.2 + 70.)), .16, smoothstep(.12, .6, w));
-          vec3 petal = mix(vec3(1., .86, .32), vec3(1., .74, .86), smoothstep(.4, .6, noise(vAt * .045 + 20.)));
-          c = mix(c, petal, beds * specks * .62 * smoothstep(14., 30., vFar));
-          // Wide soft shadows wander over the land, and gusts of wind run ahead of them.
-          float shade = noise(vAt * .021 + vec2(time * .012, -time * .005)) * .7 + noise(vAt * .06 + vec2(time * .02, 4.)) * .3;
-          c *= mix(vec3(.60, .74, .80), vec3(1.10, 1.08, 1.), smoothstep(.3, .62, shade));
-          c *= .95 + .12 * smoothstep(.3, .8, noise(vAt * .16 + vec2(-time * .34, time * .1)));
-          c += vec3(0., .035, .028) * noise(vAt * .05 + time * .05);
-          // Mist rests in the hollows, and far away the land turns as blue as the night.
-          float far = 1. - exp(-max(0., vFar - 26.) * .0085);
-          float mist = smoothstep(24., 90., vFar) * exp(-max(0., vHigh) * .2);
-          c = mix(c, vec3(.085, .20, .27), far * .94);
-          c = mix(c, vec3(.20, .36, .43), mist * .42);
-          gl_FragColor = vec4(c, 1.);
-          #include <colorspace_fragment>
-        }`,
+      vertexShader: ROLL,
+      fragmentShader: TURF,
     }),
   );
 
@@ -214,18 +222,13 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
       a = rnd() * Math.PI * 2,
       x = Math.sin(a) * r,
       z = HILLS + Math.cos(a) * r,
-      y = hill(x, z),
-      // Trodden down in front of the door.
-      sill = THREE.MathUtils.smoothstep(Math.hypot(x * 0.7, z), 0.5, 1.7);
+      y = hill(x, z);
     roots.set(
       [
         x,
         y - 0.004,
         z,
-        (0.75 + rnd() * 0.6) *
-          (1 + r * 0.06) *
-          sill *
-          (1 - THREE.MathUtils.smoothstep(r, 19, 31.4)),
+        (0.75 + rnd() * 0.6) * (1 + r * 0.06) * (1 - THREE.MathUtils.smoothstep(r, 19, 31.4)),
       ],
       i * 4,
     );
@@ -236,27 +239,28 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
   tuft.setAttribute('spot', new THREE.InstancedBufferAttribute(roots, 4));
   tuft.setAttribute('hue', new THREE.InstancedBufferAttribute(hues, 3));
   tuft.instanceCount = COUNT;
-  put(
-    tuft,
+  const grass = (hall: number) =>
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { time },
-      vertexShader: `attribute float tip; attribute vec4 spot; attribute vec3 hue; uniform float time; varying vec3 vTint;
+      uniforms: { time, shy: hall ? { value: 0 } : shy, hall: { value: hall } },
+      vertexShader: `attribute float tip; attribute vec4 spot; attribute vec3 hue; uniform float time, shy, hall; varying vec3 vTint;
         void main(){
           float a = fract(sin(dot(spot.xz, vec2(12.9898, 78.233))) * 43758.5) * 6.283;
-          vec3 p = position * spot.w;
+          vec3 p = position * spot.w * (1. - shy * step(-.16, spot.z));
           p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
           float gust = sin(spot.x * .9 + spot.z * .6 - time * 1.3) * .5 + .5;
           float sway = sin(time * 2.7 + a * 3. + spot.x * 6.) * .3 + gust;
           p.xz += tip * spot.w * vec2(.03, .016) * sway;
           vTint = hue * mix(.7, 1.4 + .24 * gust, tip);
+          float z = spot.z;
+          vTint *= mix(1., ${FADE}, hall);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p + spot.xyz, 1.);
         }`,
       fragmentShader: `varying vec3 vTint; void main(){ gl_FragColor = vec4(vTint, 1.);
         #include <colorspace_fragment>
       }`,
-    }),
-  ).frustumCulled = false;
+    });
+  put(tuft, grass(0)).frustumCulled = false;
 
   // ——— Wild flowers, in drifts: white, butter yellow, rose and lilac.
   const bloom: number[] = [],
@@ -299,28 +303,123 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
   flower.setAttribute('spot', new THREE.InstancedBufferAttribute(stand, 4));
   flower.setAttribute('hue', new THREE.InstancedBufferAttribute(hue, 3));
   flower.instanceCount = MANY;
-  put(
-    flower,
+  const petal = (hall: number) =>
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { time },
-      vertexShader: `attribute float part; attribute vec4 spot; attribute vec3 hue; uniform float time; varying vec3 vTint;
+      uniforms: { time, shy: hall ? { value: 0 } : shy, hall: { value: hall } },
+      vertexShader: `attribute float part; attribute vec4 spot; attribute vec3 hue; uniform float time, shy, hall; varying vec3 vTint;
         void main(){
           float a = fract(sin(dot(spot.xz, vec2(12.9898, 78.233))) * 43758.5) * 6.283;
           vec3 p = position;
           // Every head is turned a little its own way.
           if (part > .5) p.y += p.x * .35 * sin(a * 5.) + p.z * .35 * cos(a * 3.);
-          p *= spot.w; p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
+          p *= spot.w * (1. - shy * step(-.16, spot.z)); p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
           float gust = sin(spot.x * .9 + spot.z * .6 - time * 1.3) * .5 + .5;
           p.xz += position.y * spot.w * vec2(.16, .09) * (gust + .3 * sin(time * 2.3 + a * 3.));
           vTint = part < .5 ? vec3(.10, .30, .05) : part < 1.5 ? vec3(.95, .55, .06) : hue * .96;
+          float z = spot.z;
+          vTint *= mix(1., ${FADE}, hall);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p + spot.xyz, 1.);
         }`,
       fragmentShader: `varying vec3 vTint; void main(){ gl_FragColor = vec4(vTint, 1.);
         #include <colorspace_fragment>
       }`,
-    }),
-  ).frustumCulled = false;
+    });
+  put(flower, petal(0)).frustumCulled = false;
+
+  // ——— The verge: the meadow does not stop at the door. Grass grows out over the sill into the hall,
+  // lower and thinner until only a few blades are left between the boards.
+  const verge = new THREE.Group();
+  {
+    /** How far out it reaches at this place along the wall. */
+    const reach = (x: number) =>
+        1.02 + 0.62 * swell(x * 1.5 + 4.2, 3.3) + 0.3 * swell(x * 4.3, 9.1) - 0.2 * x * x,
+      spots: number[] = [],
+      hues: number[] = [],
+      heads: number[] = [],
+      petals: number[] = [],
+      many = coarse ? 1900 : 4200;
+    for (let i = 0, tries = 0; i < many && tries < many * 20; tries++) {
+      const z = -2 + 3.7 * rnd(),
+        x = (rnd() * 2 - 1) * (z < 0.3 ? 1.14 : 1.14 + 0.5 * Math.min(1, (z - 0.3) * 1.6)),
+        out = Math.max(0, z) / Math.max(0.25, reach(x));
+      // Close together at the door, strays beyond the edge.
+      if (
+        rnd() >
+        (1 - THREE.MathUtils.smoothstep(out, 0.35, 1.12)) ** 1.3 + (out < 1.45 ? 0.012 : 0)
+      )
+        continue;
+      const y = z > -0.3 ? 0.012 : hill(x, z),
+        size = (0.7 + rnd() * 0.6) * (1 - 0.55 * THREE.MathUtils.smoothstep(out, 0.1, 1.1)),
+        k = 0.86 + rnd() * 0.3;
+      spots.push(x, y - 0.004, z, size);
+      lawn(x, z, y);
+      hues.push(colour.r * k * 1.05, colour.g * k, colour.b * k * 0.9);
+      if (rnd() < 0.021 && z > -0.9 && out < 0.95) {
+        heads.push(x, y, z, 0.075 + 0.045 * rnd());
+        kinds[Math.floor(rnd() * 3.99)].toArray(petals, petals.length);
+      }
+      i++;
+    }
+    const sow = (from: THREE.InstancedBufferGeometry, at: number[], tint: number[]) => {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const name of ['position', 'tip', 'part'])
+        if (from.attributes[name]) g.setAttribute(name, from.attributes[name]);
+      g.setAttribute('spot', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
+      g.setAttribute('hue', new THREE.InstancedBufferAttribute(new Float32Array(tint), 3));
+      g.instanceCount = at.length / 4;
+      return g;
+    };
+    // The same blades stand in both worlds: each draws those on its own side of the door.
+    for (const [g, coat] of [
+      [sow(tuft, spots, hues), grass],
+      [sow(flower, heads, petals), petal],
+    ] as const) {
+      put(g, coat(0)).frustumCulled = false;
+      const here = new THREE.Mesh(g, coat(1));
+      here.frustumCulled = false;
+      verge.add(here);
+    }
+    // The turf they stand in, crumbling away at its edge.
+    const turf = new THREE.PlaneGeometry(3.9, 2.4, 40, 24)
+        .rotateX(-Math.PI / 2)
+        .translate(0, 0.017, 0.9),
+      p = turf.attributes.position,
+      tints: number[] = [],
+      edge: number[] = [];
+    for (let i = 0; i < p.count; i++) {
+      lawn(p.getX(i), p.getZ(i), 0.012, 0.3 + Math.abs(HILLS) * 0.02);
+      tints.push(colour.r, colour.g, colour.b);
+      edge.push(
+        Math.max(0, p.getZ(i)) / Math.max(0.25, reach(p.getX(i))) +
+          2.6 * Math.max(0, Math.abs(p.getX(i)) - 1.14),
+      );
+    }
+    turf.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+    turf.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
+    const ground = new THREE.Mesh(
+      turf,
+      new THREE.ShaderMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        uniforms: { time },
+        vertexShader:
+          'attribute float edge; varying float vEdge;' +
+          ROLL.replace('void main(){', 'void main(){ vEdge = edge;'),
+        fragmentShader:
+          'varying float vEdge;' +
+          TURF.replace(
+            'gl_FragColor = vec4(c, 1.);',
+            `float z = vAt.y, crumb = noise(vAt * 34.) * .55 + noise(vAt * 11. + 3.) * .45;
+          float hold = 1. - smoothstep(-.16, .16, vEdge - .74 + (crumb - .5) * .75);
+          gl_FragColor = vec4(c * ${FADE} * mix(.6, 1., hold), hold * (1. - smoothstep(.75, 1.1, vEdge)));`,
+          ),
+      }),
+    );
+    ground.renderOrder = 1;
+    verge.add(ground);
+  }
 
   // ——— Lights that drift over the grass.
   const MOTES = coarse ? 70 : 150,
@@ -497,6 +596,8 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
   return {
     /** Hangs in the doorway of the gallery. */
     pane: out.m,
+    /** What grows out of it over the floor of the hall. */
+    verge,
     hit,
     /** Luna, in the room. */
     luna,
@@ -524,7 +625,9 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
         if (!doorway(camera)) return;
         night.draw(renderer, camera);
         home_.m.visible = false;
+        shy.value = 1;
         fill(inward, out.eye, camera, coarse ? 0.8 : 1, () => renderer.render(wild, camera));
+        shy.value = 0;
       });
     },
     /** From within: the meadow itself, and in its door the gallery as `gallery` draws it. */
@@ -550,6 +653,11 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
       night.dispose();
       inward.dispose();
       outward.dispose();
+      verge.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        for (const one of [m.material].flat()) one?.dispose();
+      });
       wild.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();

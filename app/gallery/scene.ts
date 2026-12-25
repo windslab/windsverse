@@ -33,13 +33,15 @@ import {
   MONITOR,
   SHELF,
   GIFT,
+  camAt,
+  CCTV,
   giftAt,
   GIFTS,
   SHIRT,
   SIGNUP,
 } from './pieces';
 import { glassDoor } from './glass-door';
-import { teakDoor } from './member-door';
+import { factoryDoor } from './member-door';
 import { memberRoom } from './member-room';
 import type { Line } from './projection';
 import { acousticStage, SCENE } from './acoustic-stage';
@@ -510,13 +512,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const floor = mesh(
       g,
       new THREE.PlaneGeometry(FLOOR, INWARD + OUTWARD),
-      beam(indoors, 0xffe6c6, 0.4),
+      beam(indoors, i === ISLAND ? 0x9be8a4 : 0xffe6c6, 0.4),
       0,
       0.013,
       (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !dark && ![LIBRARY, NOISE, ISLAND, MEMBER].includes(i);
+    floor.visible = !dark && ![LIBRARY, NOISE, MEMBER].includes(i);
     shell.visible = lid.visible = ![LIBRARY, MEMOIRS, STUDIO, NOISE, ISLAND, MEMBER].includes(i);
     const hit = mesh(
       g,
@@ -728,7 +730,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   // The Member Room behind its carved door.
   const club = memberRoom(plasterOf(0xc9c6c0), air, coarse, still),
     lounge = rooms[MEMBER].g,
-    leaves = teakDoor(DOOR.w, DOOR.h, wood, coarse);
+    leaves = factoryDoor(DOOR.w, DOOR.h, coarse);
   leaves.group.position.z = -0.425;
   lounge.add(club.group, leaves.group);
   for (const [one, shine] of [...club.shiny, ...leaves.shiny]) {
@@ -763,7 +765,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         const one = meadow(renderer, coarse, vale.children[0]);
         await one.ready().catch(() => {});
         if (gone) return one.dispose();
-        vale.add(one.pane);
+        vale.add(one.pane, one.verge);
         dusky.visible = false;
         isle = one;
       })
@@ -1328,8 +1330,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         want.look.copy(club.picture);
         want.at.copy(want.look).add(a.set(Math.min(far, 5.6), 0, 0));
         want.shift.set(0, typing ? 0.25 : portrait ? 0.14 : 0.1);
-      } else if (giftAt(piece)) {
-        const spot = club.spots[giftAt(piece)!.id],
+      } else if (giftAt(piece) || camAt(piece)) {
+        const spot = club.spots[giftAt(piece)?.id ?? 'cctv'],
           far = Math.max(
             spot.h / (tall * (portrait ? 0.52 : 0.8)),
             spot.w / (tall * camera.aspect * (portrait ? 0.9 : 0.52)),
@@ -1338,7 +1340,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         // On a narrow screen one slides along the table.
         if (piece === GIFT) want.look.z -= around * (portrait ? 1.25 : 0.5);
         if (piece === SHIRT) want.look.y += tilt;
-        want.at.copy(want.look).addScaledVector(spot.from, Math.min(far, 4.4));
+        want.at.copy(want.look).addScaledVector(spot.from, Math.min(far, camAt(piece) ? 5.8 : 4.4));
         want.shift.set(portrait ? 0 : -0.17, portrait ? 0.19 : 0);
       } else {
         // A step inside the door: the sofa on the left, the television ahead, the gifts on the right.
@@ -1417,13 +1419,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   /** How far the lights of the hall have gone down for the acoustic stage. */
   let dusk = 0;
   /** How far its glass door stands open, and the carved one of the Member Room. */
-  /** The light over the gifts, less orange than the lamp by the sofa. */
-  const mellow = new THREE.Color(0xffc793);
+  /** The light over the gifts, a little whiter than the lamp under the ceiling. */
+  const mellow = new THREE.Color(0xffe0bf);
   let subdued = 0,
     leaning = 0,
     browsing = 0,
+    encased = 0,
     unlatched = 0,
     unbarred = 0,
+    /** Whether the lamp of the menu table is away, lighting the mannequin. */
+    borrowed = false,
     /** Whether a keyboard covers the lower half of the screen. */
     typing = false;
   let glide:
@@ -1572,10 +1577,24 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     )
       touched = LUNA;
     if (inside === MEMBER && !glide && piece !== SIGNUP) {
-      const id = ray.intersectObjects(club.hits)[0]?.object.name,
+      const hit = ray.intersectObjects(club.hits)[0],
+        id = hit?.object.name,
         at = GIFTS.findIndex((gift) => gift.id === id),
         // From the door one steps up to the table first, and then to what lies in it.
-        spot = id === 'daftar' ? SIGNUP : at < 0 ? null : GIFT + (piece === null ? 0 : at);
+        spot =
+          id === 'daftar'
+            ? SIGNUP
+            : id === 'cctv'
+              ? // First all cameras, then the one that is pressed, and back again.
+                piece === CCTV && hit.uv
+                ? CCTV +
+                  1 +
+                  Math.min(2, Math.floor(hit.uv.x * 3)) +
+                  3 * Math.min(2, Math.floor((1 - hit.uv.y) * 3))
+                : CCTV
+              : at < 0
+                ? null
+                : GIFT + (piece === null ? 0 : at);
       if (spot !== null && spot !== piece) touched = spot;
     }
     if (inside === NOISE && !glide) {
@@ -2030,7 +2049,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       candle.intensity = 2.6 * playing;
       bulbs.intensity = (3.3 + 2.5 * (1 - dusk)) * playing;
     }
-    // The Member Room: the orange lamp by the sofa, and the one on the desk.
+    // The Member Room: the round lamp under the ceiling, and the one on the desk.
     {
       const near = Math.abs((inside ?? walk) - MEMBER),
         shown = within || !opened ? 0 : THREE.MathUtils.smoothstep(0.5 - near, 0, 0.4);
@@ -2047,18 +2066,35 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       // Behind a shut door nothing has to be drawn.
       club.group.visible = unbarred > 0 || since < 0.2;
       if (near < 0.5) {
-        const { orange, desk, gifts, picture } = club.lamps;
+        const { dome, desk, gifts, picture, spot, her } = club.lamps;
         // The warm one goes with the guest: in front of the gifts, or it is the light of the picture.
         browsing += ((giftAt(piece) ? 1 : 0) - browsing) * ease(2.2);
         // While the projector runs, the room goes dark around it.
         leaning += ((piece === SIGNUP ? 1 : 0) - leaning) * ease(2.2);
-        c.lerpVectors(orange, gifts, browsing).lerp(picture, leaning);
+        c.lerpVectors(dome, gifts, browsing).lerp(picture, leaning);
         lend(candle.position, c.x, c.y, c.z, lounge);
         lend(bulbs.position, desk.x, desk.y, desk.z, lounge);
-        candle.color.setHex(0xffa066).lerp(mellow, Math.max(browsing, leaning));
+        candle.color.setHex(0xffd3a2).lerp(mellow, Math.max(browsing, leaning));
         bulbs.color.setHex(0xffb47a);
-        candle.intensity = (4.4 - 0.6 * browsing) * (1 - 0.86 * leaning) * shown;
+        // The show case lights itself: the room around it stays dark.
+        const cased = giftAt(piece) && piece !== SHIRT ? 1 : 0;
+        encased += (cased - encased) * ease(2.2);
+        candle.intensity = (9.5 - 3.5 * browsing - 4.4 * encased) * (1 - 0.92 * leaning) * shown;
         bulbs.intensity = 3.4 * (1 - 0.6 * leaning) * shown;
+        // The lamp of the menu table, which nobody sees from here, is the spotlight on the mannequin.
+        menu.g.worldToLocal(lounge.localToWorld(beamer.position.copy(spot)));
+        menu.g.worldToLocal(lounge.localToWorld(beamer.target.position.copy(her)));
+        beamer.angle = 0.36;
+        beamer.intensity = 15 * (1 - 0.8 * leaning) * shown * unbarred;
+        // She turns slowly: her shadow need not be drawn for every picture.
+        beamer.shadow.needsUpdate = beamer.intensity > 0 && (since < 1 || ++drawn % 3 === 0);
+        borrowed = true;
+      } else if (borrowed) {
+        borrowed = false;
+        beamer.position.set(0.5, 3.72, -TABLE + LAMP);
+        beamer.target.position.set(0, table.top - 0.1, -TABLE + 1.1);
+        beamer.angle = 0.5;
+        shadows = 2;
       }
       if (opened && near < 2) club.wake();
       if (club.group.visible && near < 1.1) club.run(dt, time, piece === SIGNUP);
@@ -2247,10 +2283,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         if (i === MEMBER) {
           lounge.localToWorld(lamp.position.copy(club.lamps.key));
           lounge.localToWorld(lamp.target.position.copy(club.lamps.aim));
-          lamp.color.setHex(0xffbe8e);
+          lamp.color.setHex(0xffcb9f);
           lamp.distance = 12;
           lamp.intensity =
-            8 * (1 - 0.86 * leaning) * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
+            10 *
+            (1 - 0.86 * leaning) *
+            THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
           return;
         }
         // The meadow has a light of its own.
@@ -2272,6 +2310,20 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
       }
     });
+    if (inside === MEMBER || Math.abs(here - MEMBER) < 0.5) {
+      // The lamp of the room next door, out of sight from in here, is the light inside the show case.
+      lounge.worldToLocal(a.copy(pose.at));
+      const into = THREE.MathUtils.smoothstep(-a.z, 0, 0.9) * unbarred;
+      if (into > 0) {
+        const lamp = lamps[(MEMBER + 1) % 3];
+        lounge.localToWorld(lamp.position.copy(club.lamps.over));
+        lounge.localToWorld(lamp.target.position.copy(club.lamps.case));
+        lamp.color.setHex(0xffcf9a);
+        lamp.angle = 1.25;
+        lamp.distance = 1.6;
+        lamp.intensity = 0.9 * into * (1 - 0.86 * leaning);
+      }
+    }
     if (dusk) {
       // The mirrors of the stage room show the hall behind the guest: the lamp of the next room, which
       // is out of sight, keeps its wall as bright as it was.
@@ -2453,6 +2505,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         tilt = tiltTo = 0;
       }
       piece = i;
+      if (inside === MEMBER && camAt(i)) club.watch(i! - CCTV - 1);
       if (inside === MEMOIRS) {
         let item = past.approach(i === null ? null : tube());
         // The album starts with its first picture.

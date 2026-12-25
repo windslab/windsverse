@@ -4,16 +4,7 @@
 // with a keyboard, a screen reader, or on a device that cannot draw the gallery.
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
-import {
-  ArrowLeft,
-  ArrowRight,
-  LayoutGrid,
-  LogOut,
-  MapPin,
-  ReceiptText,
-  Search,
-  Star,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, LogOut, MapPin, ReceiptText, Search, Star } from 'lucide-react';
 import { BrandMark } from '@/components/brand-mark';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EMPTY_CAFE_ACTIVITY, type CafeActivity } from '@/lib/cafe-activity';
@@ -30,6 +21,9 @@ import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
 import JoinScreen from './join';
 import {
+  CAMS,
+  camAt,
+  CCTV,
   GIFT,
   giftAt,
   GIFTS,
@@ -75,7 +69,7 @@ const MemberDialog = dynamic(() => import('../member/member-dialog'), { ssr: fal
 const SEEN = 'winds-gallery-room';
 const CLOSED = { open: false, tv: 0, explore: 0 };
 const mark = () => ({ ...history.state, gallery: true });
-type Sheet = 'rooms' | 'track' | 'place' | null;
+type Sheet = 'track' | 'place' | null;
 const LAST = ROOMS.length - 1;
 /** The stop before the first room: at the round door, seen from inside. */
 const EXIT = -1;
@@ -406,7 +400,8 @@ export default function Gallery() {
 
   const clubbing = inside !== null && ROOMS[inside].id === 'member',
     joining = clubbing && piece === SIGNUP,
-    gift = clubbing ? giftAt(piece) : undefined;
+    gift = clubbing ? giftAt(piece) : undefined,
+    cam = clubbing ? camAt(piece) : undefined;
   // Whether this device already holds a card: then the room offers that first.
   const [holder, setHolder] = useState(false);
   useEffect(() => {
@@ -425,6 +420,15 @@ export default function Gallery() {
     [look],
   );
 
+  /** The next camera on the television, and round again. */
+  const camBy = useCallback(
+    (by: number) => {
+      const at = now.current.piece! - CCTV;
+      look(CCTV + 1 + (at ? (at - 1 + by + CAMS) % CAMS : by > 0 ? 0 : CAMS - 1));
+    },
+    [look],
+  );
+
   const busy = !!sheet || !!feature || cafe.open;
   useEffect(() => {
     if (busy || !opened || leaving) return;
@@ -435,6 +439,7 @@ export default function Gallery() {
       else if (piece === BOOK && e.key === 'ArrowLeft') turn(-1);
       else if (joining) return;
       else if (gift && /^Arrow(Left|Right)$/.test(e.key)) giftBy(e.key === 'ArrowRight' ? 1 : -1);
+      else if (cam && /^Arrow(Left|Right)$/.test(e.key)) camBy(e.key === 'ArrowRight' ? 1 : -1);
       else if (recalling && /^Arrow(Left|Right)$/.test(e.key))
         flip(e.key === 'ArrowRight' ? 1 : -1);
       else if (piece !== null && piece >= MONITOR) {
@@ -468,6 +473,8 @@ export default function Gallery() {
     flip,
     joining,
     gift,
+    cam,
+    camBy,
     giftBy,
   ]);
   const panel = useRef<HTMLHeadingElement>(null);
@@ -785,7 +792,7 @@ export default function Gallery() {
                   ? 'fuji'
                   : meeting
                     ? 'luna'
-                    : (gift?.id ?? prop?.id ?? ''))
+                    : (gift?.id ?? (cam ? 'cctv' : prop?.id) ?? ''))
           }
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
@@ -799,7 +806,7 @@ export default function Gallery() {
                     ? 'Luna'
                     : tablet
                       ? music?.title || 'Noisegasm'
-                      : (gift?.name ?? prop?.name ?? room.name)}
+                      : (gift?.name ?? cam?.name ?? prop?.name ?? room.name)}
           </h2>
           <p>
             {shown
@@ -814,7 +821,7 @@ export default function Gallery() {
                       ? !music?.has
                         ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
                         : music.artist || prop!.line
-                      : (gift?.line ?? prop?.line ?? room.text)}
+                      : (gift?.line ?? cam?.line ?? prop?.line ?? room.text)}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -850,7 +857,7 @@ export default function Gallery() {
               </li>
             </ul>
           )}
-          {clubbing && !failed && (!gift || gift === GIFTS[0]) && (
+          {clubbing && !failed && !cam && (!gift || gift === GIFTS[0]) && (
             <ul className={styles.best}>
               {gift ? (
                 GIFTS.slice(1).map((one, i) => (
@@ -865,6 +872,11 @@ export default function Gallery() {
                   <li>
                     <button type="button" onClick={() => look(GIFT)}>
                       <span>Hadiah member</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => look(CCTV)}>
+                      <span>Lihat CCTV</span>
                     </button>
                   </li>
                   <li>
@@ -928,6 +940,32 @@ export default function Gallery() {
                 </button>
                 <button type="button" className={styles.quiet} onClick={() => look(null)}>
                   Kembali ke meja
+                </button>
+              </>
+            ) : cam ? (
+              <>
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Kamera sebelumnya"
+                  onClick={() => camBy(-1)}
+                >
+                  <ArrowLeft size={20} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Kamera berikutnya"
+                  onClick={() => camBy(1)}
+                >
+                  <ArrowRight size={20} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.quiet}
+                  onClick={() => look(piece === CCTV ? null : CCTV)}
+                >
+                  {piece === CCTV ? 'Kembali ke ruangan' : 'Semua kamera'}
                 </button>
               </>
             ) : gift ? (
@@ -1037,9 +1075,6 @@ export default function Gallery() {
       )}
 
       <nav className={styles.bar} aria-label="Pintasan">
-        <button type="button" onClick={() => setSheet('rooms')}>
-          <LayoutGrid size={18} /> Semua ruangan
-        </button>
         <button type="button" onClick={() => setSheet('track')}>
           <ReceiptText size={18} /> Lacak pesanan
         </button>
@@ -1057,20 +1092,10 @@ export default function Gallery() {
 
       <Dialog open={!!sheet} onOpenChange={(on) => !on && setSheet(null)}>
         <DialogContent className={styles.sheet + (sheet === 'track' ? ' ' + styles.narrow : '')}>
-          <DialogTitle className={sheet === 'rooms' ? styles.sheetTitle : styles.hidden}>
-            {sheet === 'track' ? 'Lacak pesanan' : sheet === 'place' ? 'Lokasi' : 'Semua ruangan'}
+          <DialogTitle className={styles.hidden}>
+            {sheet === 'track' ? 'Lacak pesanan' : 'Lokasi'}
           </DialogTitle>
-          <DialogDescription className={styles.hidden}>
-            {sheet === 'rooms' ? 'Pilih ruangan yang ingin dimasuki.' : 'Winds Space'}
-          </DialogDescription>
-          {sheet === 'rooms' && (
-            <>
-              <RoomList onPick={enter} />
-              <a href="/klasik" className={styles.classic}>
-                Pakai tampilan lama
-              </a>
-            </>
-          )}
+          <DialogDescription className={styles.hidden}>Winds Space</DialogDescription>
           {sheet === 'track' && <TrackOrder />}
           {sheet === 'place' && <LocationSection profile={profile} />}
         </DialogContent>

@@ -1,168 +1,323 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { finished, Kit, WOOD_X, type Finish } from './cameras';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CLOTH, finished, Kit, LEATHER, ROUGH, WOOD_X, type Finish } from './cameras';
 import { BUTTON, CHAIR, cloud, NOISE, outward, SOFA, TABLE } from './member-plan';
+import { workshop } from './member-props';
 import { pillow } from './velvet';
 
-// What one sits on in the Member Room: a pale sofa like a row of bubbles, a dark easy chair, the low
-// table with the button, and a pale rug under them.
+// What one sits on in the Member Room: a sofa of canvas and steel, a brown easy chair, the low
+// table with the button, and a grey rug under them.
 
-/** Cloth with a curly pile: bouclé. Coloured by its corners. */
-function curly() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOwn, vWay;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvOwn = position; vWay = normal;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vOwn, vWay; ${NOISE}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 way = abs(vWay);
-        vec2 at = way.y > way.x && way.y > way.z ? vOwn.xz : way.x > way.z ? vOwn.zy : vOwn.xy;
-        float near = 1. - smoothstep(.002, .012, length(fwidth(at)));
-        float curl = mix(.5, cloud(at * 150. + cloud(at * 60.) * 3.), near), worn = cloud(at * 7.);
-        diffuseColor.rgb *= (.9 + .18 * curl) * (.93 + .14 * worn);`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        normal = normalize(normal + vec3(cloud(at * 150. + 9.) - .5, cloud(at * 150. + 31.) - .5, 0.) * .22 * near);`,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        // Loose fibres catch the light where the cloth turns away.
-        `outgoingLight += diffuseColor.rgb * pow(1. - max(0., dot(normalize(vViewPosition), normal)), 3.) * .12;
-        #include <opaque_fragment>`,
-      );
-  };
-  m.customProgramCacheKey = () => 'curly';
-  return m;
-}
-
-/** A bag of down pulled tight by seams: an almost square cushion with grooves where `seams` run. */
-function bubble(
-  [w, h, d]: [number, number, number],
-  seams: { x?: number[]; z?: number[]; y?: number[] },
-  coarse: boolean,
-  square = 0.62,
-) {
-  const n = coarse ? 30 : 54,
-    g = new THREE.SphereGeometry(1, n, Math.round(n * 0.66)),
-    p = g.attributes.position,
-    blunt = (v: number) => Math.sign(v) * Math.abs(v) ** square,
-    at = (v: number, list: number[] = [], wide: number) =>
-      list.reduce((sum, one) => sum + Math.exp(-(((v - one) / wide) ** 2)), 0);
-  for (let i = 0; i < p.count; i++) {
-    const [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)],
-      [x, y, z] = [blunt(a), blunt(b), blunt(c)],
-      cut = Math.min(1.25, at(x, seams.x, 0.085) + at(y, seams.y, 0.085) + at(z, seams.z, 0.085)),
-      crease = 0.012 * (cloud(x * 6 + 3, z * 6 + y * 5) - 0.5),
-      k = 1 - 0.13 * cut + crease;
-    p.setXYZ(i, (x * w * k) / 2, (y * h * (k - 0.06 * cut)) / 2, (z * d * k) / 2);
-  }
-  g.deleteAttribute('uv');
-  g.deleteAttribute('normal');
-  const soft = mergeVertices(g, 1e-5);
-  soft.computeVertexNormals();
-  return soft;
-}
-
-/** The pale sofa along the left wall, a row of bubbles; and the dark easy chair opposite. */
+/** The sofa of canvas and steel along the left wall, and the brown easy chair opposite. */
 export function seats(coarse: boolean) {
   const group = new THREE.Group(),
-    material = curly(),
-    made = (kit: Kit) => {
-      for (const one of kit.parts) one.deleteAttribute('finish');
-      const m = new THREE.Mesh(mergeGeometries(kit.parts)!, material);
-      m.castShadow = m.receiveShadow = true;
-      group.add(m);
-      return m;
+    soft = new Kit(24);
+  // ---- the easy chair: brown leather, quilted in channels, in a frame of teak
+  const kit = new Kit(coarse ? 18 : 30),
+    HIDE: Finish = [0x4a2c1b, 0.42, 0, LEATHER],
+    TEAK: Finish = [0x8a5a36, 0.45, 0, WOOD_X],
+    PIPING: Finish = [0x2c1a10, 0.5, 0],
+    BRASS: Finish = [0xa98548, 0.3, 0.9],
+    THREAD: Finish = [0xa7835a, 0.8, 0],
+    /**
+     * A quilted cushion as seen from its face: `across` by `up` swelling fields between its seams,
+     * drawn in where they cross, with a button there, a stitched line along each seam and piping
+     * around the edge.
+     */
+    quilted = (
+      [w, h, d]: [number, number, number],
+      across: number,
+      up: number,
+      place: THREE.Matrix4,
+      bend = 0,
+      skin: Finish = HIDE,
+      grain = 110,
+    ) => {
+      const r = Math.min(0.09, d * 0.48),
+        fine = coarse ? 0.55 : 1,
+        g = new RoundedBoxGeometry(w, h, d, Math.round(7 * fine), r),
+        face = (x: number, y: number) => {
+          const [u, v] = [(x / w + 0.5) * across, (y / h + 0.5) * up],
+            [fu, fv] = [Math.abs(u - Math.round(u)), Math.abs(v - Math.round(v))],
+            inner = (a: number, n: number) => Math.round(a) > 0 && Math.round(a) < n,
+            [a, b] = [inner(u, across) ? fu * (w / across) : 1, inner(v, up) ? fv * (h / up) : 1],
+            groove = Math.exp(-a / 0.02) + Math.exp(-b / 0.02),
+            knot = Math.exp(-(a * a + b * b) / 0.0011),
+            // Wrinkles run out from the seams.
+            pull =
+              (cloud(x * 46 + 9, y * 13 + across) - 0.5) * Math.exp(-b / 0.05) +
+              (cloud(x * 13 + 4, y * 46 + up) - 0.5) * Math.exp(-a / 0.05);
+          return (
+            -0.03 * Math.min(1.2, groove) -
+            0.022 * knot +
+            0.012 * pull +
+            0.012 * (cloud(x * 7, y * 7 + d) - 0.5)
+          );
+        },
+        arc = (x: number, y: number) => bend * ((2 * x) / w) ** 2 + face(x, y);
+      // The broad face needs many corners: a sheet of its own, laid over the block.
+      const sheet = new THREE.PlaneGeometry(
+          w - r,
+          h - r,
+          Math.round(w * grain * fine),
+          Math.round(h * grain * fine),
+        ),
+        p = sheet.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const [x, y] = [p.getX(i), p.getY(i)],
+          // Round towards the edge, so it sinks into the block.
+          e = Math.min((w - r) / 2 - Math.abs(x), (h - r) / 2 - Math.abs(y)),
+          k = THREE.MathUtils.smoothstep(e, 0, 0.05);
+        p.setZ(i, d / 2 - 0.012 + (0.05 + face(x, y)) * k + bend * ((2 * x) / w) ** 2);
+      }
+      sheet.computeVertexNormals();
+      const q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) + bend * ((2 * q.getX(i)) / w) ** 2);
+      g.computeVertexNormals();
+      kit.add(sheet.applyMatrix4(place), skin);
+      kit.add(g.applyMatrix4(place), skin);
+      for (let i = 1; i < across; i++)
+        for (let j = 1; j < up; j++) {
+          const [x, y] = [(i / across - 0.5) * w, (j / up - 0.5) * h];
+          kit.add(
+            new THREE.SphereGeometry(0.0125, 14, 8)
+              .scale(1, 1, 0.5)
+              .translate(x, y, d / 2 + 0.043 + arc(x, y))
+              .applyMatrix4(place),
+            PIPING,
+          );
+        }
+      const dash = (x: number, y: number, along: boolean) => {
+        for (const s of [-1, 1]) {
+          const [a, b] = along ? [x, y + s * 0.011] : [x + s * 0.011, y];
+          kit.add(
+            new THREE.BoxGeometry(along ? 0.008 : 0.0016, along ? 0.0016 : 0.008, 0.0016)
+              .translate(a, b, d / 2 + 0.0395 + arc(a, b))
+              .applyMatrix4(place),
+            THREAD,
+          );
+        }
+      };
+      if (!coarse && skin === HIDE) {
+        for (let i = 1; i < across; i++)
+          for (let y = -h / 2 + 0.08; y < h / 2 - 0.08; y += 0.0145)
+            dash((i / across - 0.5) * w, y, false);
+        for (let j = 1; j < up; j++)
+          for (let x = -w / 2 + 0.08; x < w / 2 - 0.08; x += 0.0145)
+            dash(x, (j / up - 0.5) * h, true);
+      }
+      const [a, b, c] = [w / 2 - r * 0.42, h / 2 - r * 0.42, r * 0.7],
+        line: THREE.Vector3[] = [];
+      for (const [sx, sy, from] of [
+        [1, 1, 0],
+        [-1, 1, 1],
+        [-1, -1, 2],
+        [1, -1, 3],
+      ])
+        for (let i = 0; i <= 4; i++) {
+          const t = ((from + i / 4) * Math.PI) / 2,
+            x = sx * (a - c) + Math.cos(t) * c;
+          line.push(
+            new THREE.Vector3(
+              x,
+              sy * (b - c) + Math.sin(t) * c,
+              d / 2 - r * 0.2 + bend * ((2 * x) / w) ** 2,
+            ),
+          );
+        }
+      kit.add(
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(line, true, 'catmullrom', 0.2),
+          coarse ? 60 : 130,
+          0.0065,
+          6,
+          true,
+        ).applyMatrix4(place),
+        PIPING,
+      );
     },
-    pale: Finish = [0xbfb09b, 1, 0],
-    coal: Finish = [0x1f1b19, 1, 0];
-  {
-    const kit = new Kit(24);
-    for (let i = 0; i < 3; i++) {
-      const z = SOFA.z + (1 - i) * 1.0,
-        turn = [0.1, 0, -0.12][i];
+    at = (x: number, y: number, z: number, rx = 0, ry = 0) =>
+      new THREE.Matrix4()
+        .makeTranslation(x, y, z)
+        .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0)));
+  // Seat, back and a roll for the neck; the arms are quilted on the inside.
+  quilted([0.7, 0.74, 0.2], 3, 3, at(0, 0.37, 0.07, -Math.PI / 2 + 0.07));
+  quilted([0.76, 0.56, 0.17], 4, 2, at(0, 0.68, -0.36, -0.27), 0.05);
+  quilted([0.62, 0.19, 0.13], 1, 1, at(0, 0.985, -0.375, -0.3), 0.04);
+  for (const s of [-1, 1]) {
+    quilted([0.74, 0.3, 0.13], 3, 1, at(s * 0.435, 0.49, 0.02, 0, (-s * Math.PI) / 2));
+    // A frame of round teak: legs, an arm rest along the top, rails between.
+    const bar = (points: number[][], r: number, f: Finish = TEAK) =>
       kit.add(
-        bubble([1.12, 0.46, 1.04], { x: [0.12], z: [0] }, coarse).rotateY(turn),
-        pale,
-        -2.66 + (i === 2 ? 0.05 : 0),
-        0.225,
-        z,
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z))),
+          coarse ? 16 : 30,
+          r,
+          coarse ? 8 : 14,
+        ),
+        f,
       );
-      kit.add(
-        bubble([0.44, 0.52, 1.02], { z: [-0.34, 0.34] }, coarse, 0.7)
-          .rotateZ(0.12)
-          .rotateY(turn),
-        pale,
-        -3.02,
-        0.56,
-        z,
-      );
-    }
-    // It curls into the room at the far end.
-    kit.add(
-      bubble([1.2, 0.44, 0.98], { x: [-0.32, 0.32] }, coarse, 0.7).rotateY(0.22),
-      pale,
-      -1.95,
-      0.215,
-      SOFA.z - 1.5,
+    bar(
+      [
+        [s * 0.545, 0.02, 0.44],
+        [s * 0.535, 0.32, 0.4],
+        [s * 0.53, 0.63, 0.36],
+        [s * 0.53, 0.665, 0.3],
+        [s * 0.53, 0.67, 0.1],
+        [s * 0.53, 0.66, -0.2],
+        [s * 0.525, 0.64, -0.36],
+        [s * 0.52, 0.6, -0.42],
+      ],
+      0.021,
     );
-    // An arm at the near end.
-    kit.add(bubble([0.96, 0.5, 0.4], { x: [0] }, coarse, 0.72), pale, -2.66, 0.44, SOFA.z + 1.5);
-    kit.add(
-      pillow(0.46, 0.46, 3).rotateY(1.2).rotateZ(0.3),
-      [0x6a3a26, 1, 0],
-      -2.72,
-      0.63,
-      SOFA.z + 1.12,
+    bar(
+      [
+        [s * 0.535, 0.02, -0.54],
+        [s * 0.52, 0.3, -0.43],
+        [s * 0.505, 0.62, -0.45],
+        [s * 0.47, 0.9, -0.55],
+      ],
+      0.021,
     );
-    made(kit);
-  }
-  {
-    const kit = new Kit(24);
-    kit.add(
-      bubble([0.98, 0.42, 0.98], { x: [-0.33, 0.33], z: [0.1] }, coarse),
-      coal,
-      0,
-      0.21,
-      0.02,
+    bar(
+      [
+        [s * 0.538, 0.24, 0.41],
+        [s * 0.525, 0.235, 0],
+        [s * 0.522, 0.23, -0.45],
+      ],
+      0.016,
     );
-    kit.add(bubble([0.96, 0.36, 0.42], { x: [-0.33, 0.33] }, coarse, 0.7), coal, 0, 0.32, 0.36);
-    // The back folds up out of the seat in three rolls.
-    for (const [y, z, w, lean] of [
-      [0.42, -0.36, 1, -0.2],
-      [0.62, -0.45, 0.96, -0.3],
-      [0.8, -0.53, 0.88, -0.4],
+    for (const [x, z] of [
+      [0.546, 0.442],
+      [0.536, -0.545],
     ])
-      kit.add(
-        bubble([w, 0.33, 0.36], { x: [-0.33, 0.33] }, coarse, 0.7).rotateX(lean),
-        coal,
-        0,
-        y,
-        z,
-      );
-    for (const side of [-1, 1])
-      kit.add(
-        bubble([0.26, 0.4, 0.86], { z: [-0.2, 0.35] }, coarse, 0.75),
-        coal,
-        side * 0.46,
-        0.36,
-        -0.06,
-      );
-    kit.add(pillow(0.42, 0.42, 8).rotateX(-0.5).rotateZ(0.2), [0x8a6b45, 1, 0], 0.08, 0.58, -0.14);
-    const chair = made(kit);
-    chair.position.set(CHAIR.x, 0.02, CHAIR.z);
-    chair.rotation.y = CHAIR.turn;
+      kit.add(new THREE.CylinderGeometry(0.024, 0.019, 0.045, 18), BRASS, s * x, 0.0225, z);
   }
-  return { group, shiny: [[material, 0.2]] as [THREE.MeshStandardMaterial, number][] };
+  for (const [y, z] of [
+    [0.24, 0.41],
+    [0.23, -0.45],
+    [0.88, -0.545],
+  ])
+    kit.add(
+      new THREE.CylinderGeometry(0.015, 0.015, y > 0.5 ? 0.95 : 1.06, 14).rotateZ(Math.PI / 2),
+      TEAK,
+      0,
+      y,
+      z,
+    );
+  const leather = finished(),
+    chair = new THREE.Mesh(mergeGeometries(kit.parts)!, leather);
+  chair.castShadow = chair.receiveShadow = true;
+  chair.position.set(CHAIR.x, 0, CHAIR.z);
+  chair.rotation.y = CHAIR.turn;
+  group.add(chair);
+  soft.add(
+    pillow(0.42, 0.3, 8)
+      .rotateX(-0.42)
+      .rotateZ(0.06)
+      .applyMatrix4(
+        new THREE.Matrix4()
+          .makeTranslation(CHAIR.x, 0, CHAIR.z)
+          .multiply(new THREE.Matrix4().makeRotationY(CHAIR.turn))
+          .multiply(new THREE.Matrix4().makeTranslation(0.03, 0.64, -0.2)),
+      ),
+    [0xb79a6c, 1, 0, CLOTH],
+  );
+
+  // ---- the sofa: thick canvas cushions on a frame of black channel iron, with planks for its arms
+  kit.parts = [];
+  {
+    const LONG = 2.74,
+      DEEP = 0.86,
+      base = new THREE.Matrix4()
+        .makeTranslation(-3.24, 0, SOFA.z)
+        .multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)),
+      set = (x: number, y: number, z: number, rx = 0) => base.clone().multiply(at(x, y, z, rx)),
+      w = workshop(kit, base),
+      CANVAS: Finish = [0x6f6b62, 0.95, 0, CLOTH],
+      IRON: Finish = [0x1b1a19, 0.45, 0.55],
+      PLANK: Finish = [0x7d5636, 0.6, 0, ROUGH],
+      each = (LONG - 0.24) / 3;
+    for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * each;
+      quilted(
+        [each - 0.012, 0.72, 0.19],
+        2,
+        2,
+        set(x, 0.385, 0.47, -Math.PI / 2 + 0.05),
+        0,
+        CANVAS,
+        60,
+      );
+      quilted([each - 0.012, 0.44, 0.17], 2, 1, set(x, 0.68, 0.17, -0.2), 0.012, CANVAS, 60);
+    }
+    // Two long channels, cross bars, and six legs with a foot plate or a castor.
+    for (const z of [0.1, DEEP - 0.05]) {
+      w.box(IRON, LONG, 0.09, 0.008, 0, 0.2, z, 0.001);
+      for (const y of [0.2, 0.282]) w.box(IRON, LONG, 0.008, 0.045, 0, y, z - 0.02, 0.001);
+      for (const x of [-LONG / 2 + 0.05, -each / 2, each / 2, LONG / 2 - 0.05])
+        w.bolt(x, 0.245, z + 0.004, [0, 0, 1], 0.009);
+    }
+    for (let i = 0; i < 9; i++)
+      w.box(PLANK, 0.09, 0.018, DEEP - 0.12, (i / 8 - 0.5) * (LONG - 0.26), 0.274, DEEP / 2, 0.003);
+    for (const x of [-1, 0, 1])
+      for (const z of [0.1, DEEP - 0.07]) {
+        const a = x * (LONG / 2 - 0.09);
+        w.rod(IRON, [a, 0.075, z], [a, 0.2, z], 0.017);
+        w.add(
+          new THREE.CylinderGeometry(0.036, 0.036, 0.026, 22)
+            .rotateZ(Math.PI / 2)
+            .translate(a, 0.044, z),
+          [0x131312, 0.8, 0],
+        );
+        for (const s of [-1, 1]) w.box(IRON, 0.004, 0.055, 0.034, a + s * 0.018, 0.036, z, 0);
+        w.box(IRON, 0.05, 0.007, 0.05, a, 0.088, z, 0.001);
+      }
+    for (const s of [-1, 1]) {
+      const x = s * (LONG / 2 - 0.03);
+      // A loop of pipe, two planks across it, bolted through.
+      w.pipe(
+        IRON,
+        [
+          [x, 0.24, 0.06],
+          [x, 0.66, 0.06],
+          [x, 0.66, DEEP - 0.03],
+          [x, 0.24, DEEP - 0.03],
+        ],
+        0.018,
+      );
+      for (const y of [0.35, 0.47]) {
+        w.box(PLANK, 0.022, 0.1, DEEP - 0.04, x - s * 0.028, y, DEEP / 2, 0.003);
+        for (const z of [0.06, DEEP - 0.03]) w.bolt(x + s * 0.018, y + 0.05, z, [s, 0, 0], 0.008);
+      }
+      w.box(PLANK, 0.11, 0.024, DEEP - 0.02, x, 0.678, DEEP / 2 - 0.02, 0.004);
+      for (const z of [0.12, DEEP - 0.14]) w.bolt(x, 0.702, z, [0, 1, 0], 0.006);
+    }
+    // The bar behind the back cushions.
+    for (const y of [0.5, 0.78])
+      w.rod(IRON, [-LONG / 2 + 0.03, y, 0.04], [LONG / 2 - 0.03, y, 0.04], 0.014);
+    for (const [x, turn, colour] of [
+      [-1.0, 0.35, 0x6a3a26],
+      [0.98, -0.3, 0xa87630],
+    ])
+      soft.add(
+        pillow(0.42, 0.42, 3 + x)
+          .rotateX(-0.3)
+          .rotateY(turn)
+          .applyMatrix4(set(x, 0.7, 0.36)),
+        [colour, 1, 0, CLOTH],
+      );
+  }
+  const canvas = new THREE.Mesh(mergeGeometries(kit.parts)!, leather);
+  canvas.castShadow = canvas.receiveShadow = true;
+  const cushions = new THREE.Mesh(mergeGeometries(soft.parts)!, leather);
+  cushions.castShadow = cushions.receiveShadow = true;
+  group.add(canvas, cushions);
+  return {
+    group,
+    shiny: [[leather, 0.45]] as [THREE.MeshStandardMaterial, number][],
+  };
 }
 
 /** The low table of plain boards: a wide top on a narrower box, and on it the button. */
@@ -187,6 +342,27 @@ export function coffeeTable(coarse: boolean) {
   for (const side of [-1, 1]) {
     kit.box(wood, w - 0.3, h - 0.05, 0.03, 0, 0, side * (d / 2 - 0.13), 0.002);
     kit.box(wood, 0.03, h - 0.05, d - 0.26, side * (w / 2 - 0.15), 0, 0, 0.002);
+  }
+  // Iron at its corners, straps over the top, and castors under it.
+  {
+    const it = workshop(kit),
+      IRON: Finish = [0x1b1a19, 0.45, 0.55];
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const [x, z] = [(sx * w) / 2, (sz * d) / 2];
+        it.box(IRON, 0.075, 0.056, 0.004, x - sx * 0.036, h - 0.053, z + sz * 0.001, 0);
+        it.box(IRON, 0.004, 0.056, 0.075, x + sx * 0.001, h - 0.053, z - sz * 0.036, 0);
+        it.box(IRON, 0.075, 0.003, 0.075, x - sx * 0.036, h, z - sz * 0.036, 0);
+        it.bolt(x - sx * 0.05, h - 0.025, z + sz * 0.003, [0, 0, sz], 0.006);
+        it.bolt(x + sx * 0.003, h - 0.025, z - sz * 0.05, [sx, 0, 0], 0.006);
+        it.bolt(x - sx * 0.036, h + 0.002, z - sz * 0.036, [0, 1, 0], 0.005);
+      }
+      for (const sz of [-1, 1]) {
+        it.box(IRON, 0.035, h - 0.06, 0.004, sx * (w / 2 - 0.2), 0, sz * (d / 2 - 0.113), 0);
+        for (const y of [0.06, 0.22])
+          it.bolt(sx * (w / 2 - 0.2), y, sz * (d / 2 - 0.111), [0, 0, sz], 0.007);
+      }
+    }
   }
   // Books, a dark cup on them, and a cutting in a small clay jug.
   const book = (
@@ -324,7 +500,7 @@ export function shaggy(w: number, d: number, coarse: boolean) {
       g.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(p.count).fill(t), 1));
       return g;
     }),
-    m = new THREE.MeshLambertMaterial({ color: 0xb3a797 });
+    m = new THREE.MeshLambertMaterial({ color: 0x77716a });
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(

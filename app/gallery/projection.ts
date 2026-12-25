@@ -126,6 +126,20 @@ export function projection(coarse: boolean, still: boolean) {
   light.visible = false;
   group.add(light);
 
+  // The hills, orbits and stars are those of an old atlas, and so is the lettering.
+  for (const [name, file, style] of [
+    ['Atlas Upright', 'CrimsonPro-Regular', 'normal'],
+    ['Atlas Slanted', 'CrimsonPro-Italic', 'italic'],
+  ])
+    void new FontFace(name, `url(/gallery/fonts/${file}.ttf?v=1)`, { style })
+      .load()
+      .then((face) => {
+        document.fonts.add(face);
+        write(now.x, shown);
+        now.map.needsUpdate = true;
+      })
+      .catch(() => {});
+
   let shown: Line[] = [],
     asked = '',
     drawing = false,
@@ -137,11 +151,14 @@ export function projection(coarse: boolean, still: boolean) {
     x.fillStyle = '#fff';
     x.textAlign = 'center';
     x.textBaseline = 'middle';
-    const family = getComputedStyle(document.body).fontFamily || 'sans-serif';
     for (const { text, y, size, own } of lines) {
       // The words keep to the middle, which is all a phone sees.
       let px = size * H;
-      const set = () => (x.font = `${own ? 400 : 600} ${px}px ${family}`);
+      x.letterSpacing = `${own ? size * H * 0.035 : 0}px`;
+      const set = () =>
+        (x.font = own
+          ? `400 ${px * 0.94}px 'Atlas Upright', Georgia, serif`
+          : `italic 400 ${px * 1.12}px 'Atlas Slanted', Georgia, serif`);
       set();
       const wide = x.measureText(text).width,
         room = W * 0.56;

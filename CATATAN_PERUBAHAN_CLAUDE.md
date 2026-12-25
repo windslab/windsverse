@@ -1535,10 +1535,12 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 86. Member Room (25 Des 2026)
 
-- Ruangan "Kartu Member" sekarang bernama Member Room. Pintunya dua daun kayu berukir, warna kayunya sama dengan pintu lain (`app/gallery/member-door.ts`).
-- Gayanya apartemen di malam hari dengan lampu redup hangat, dinding polos tanpa jendela. Disusun di `member-room.ts`, ukurannya di `member-plan.ts`: sofa dan kursi bergelembung, meja kayu, karpet bulu (`member-lounge.ts`); TV, gantungan baju, rak buku, meja belajar, dua lampu jamur, poster (`member-loft.ts`).
-- Hadiah di atas meja display dan manekin Luna yang memakai kaos (`member-gifts.ts`). Semuanya masih mock-up polos: tumbler, stiker, pembatas buku, pin, kaos. Desainnya menunggu ilustrasi dari pemilik.
-- Manekin: Luna chibi seperti di game, diperbesar 1,47 kali dan bahunya dilebarkan supaya kaos dewasa ukuran S pas. Kulitnya putih polos tanpa wajah, bahu penuh, badan bulat berisi, kaos longgar dan halus dengan satu lipatan busur di atas ujungnya (siluet diukur dari gambar editan pemilik; kesan oversized, padahal ukuran S), pose berdiri seperti lembar referensi Luna. Kaos lengan panjang cokelat tua (cotton combed 24s, kerah bulat), celana kargo hitam, sepatu seperti di game. Berputar pelan di atas alas; bisa digeser untuk memutar atau melihat sepatunya. Kode: `app/gallery/mannequin.ts`. Bentuk kaos dibuat `scripts/mannequin/make.mjs` menjadi `public/gallery/member/shirt.bin` (`?v=1`, naikkan kalau diubah setelah online). Versi manekin manusia realistis ditolak (terlihat horor).
-- Daftar member: tekan tombol di atas meja, lalu proyektor menyorot dinding di atas sofa (`projection.ts`, `join.tsx`). Kartu member digambar dengan cahaya di akhirnya. Memakai `member.signup` yang sama dengan halaman member.
-- Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>` (tumbler, stiker, pembatas-buku, pin, kaos).
-- Versi sebelumnya (karst, akuarium, bar, kertas tinta) ditolak karena terlalu ramai; masih ada di commit 9053a46.
+- Ruangan "Kartu Member" sekarang bernama Member Room, bergaya studio sablon industrial: dinding beton dan bata, langit-langit cor, lantai pelat baja (`member-walls.ts`). Disusun di `member-room.ts`, ukurannya di `member-plan.ts`.
+- Pintunya dua daun baja bergantung di rel (`member-door.ts`); frame-nya tetap kayu seperti pintu lain.
+- Isi: sofa kanvas dan kursi kulit (`member-lounge.ts`), TV, rak baju, saluran udara, rak figur (`member-loft.ts`, `member-clothes.ts`, `member-figures.ts`), alat sablon dan properti bengkel (`member-props.ts`).
+- Tulisan WINDS LABORATORY (backlight), MEMBER GIFT (masuk ke dinding), dan CCTV ada di `member-signs.ts`. Gambar CCTV adalah foto diam: `public/gallery/member/cctv.webp` dan `cctv-tajam.webp`; ambil ulang kalau tampilan ruangan berubah. Kamera 1–8 di pojok kiri atas seberang pintu, kamera 9 menyorot pintu masuk.
+- Hadiah dalam etalase dengan strip light (`member-gifts.ts`): tumbler 500 ml, stiker 5,5 cm, pembatas buku 23 cm, pin 6 cm, kaos.
+- Manekin Luna memakai kaos cokelat tua, celana baggy, dan kacamata (`mannequin.ts`, `public/gallery/member/luna.glb`); berputar pelan dan bisa digeser. Skrip pakaiannya di `scripts/mannequin/`, hanya di komputer pemilik (tidak ikut di repo).
+- Daftar member: tekan tombol di atas meja, lalu proyektor menyorot panel putih di atas sofa (`projection.ts`, `join.tsx`).
+- Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>`, `#member/cctv`, `#member/cctv-1` sampai `cctv-9`.
+- Tombol "Semua ruangan" di bawah dihapus. Rumput Windstopia tumbuh sedikit ke lorong (`verge` di `meadow.ts`).

@@ -696,12 +696,6 @@
 .sheet :global(.track-error) {
   font-size: 14px !important;
 }
-.sheetTitle {
-  margin: 0 0 6px;
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
 .list {
   list-style: none;
   margin: 0;
@@ -733,15 +727,6 @@
   opacity: 0.75;
 }
 .list button:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.classic {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 14px;
-  color: #55574f;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
