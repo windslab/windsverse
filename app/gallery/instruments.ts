@@ -504,13 +504,13 @@ const FIDDLE = [
 export function violin(round: number, size = 1) {
   const k = new Kit(round, 1),
     cello = size > 1.5,
-    VARNISH: Finish = [cello ? 0x74290c : 0x80300e, 0.17, 0, WOOD_Y],
+    VARNISH: Finish = [cello ? 0x6b3a1a : 0x80300e, 0.17, 0, WOOD_Y],
     BLACK: Finish = [0x0c0908, 0.35, 0, WOOD_Y],
     rib = cello ? 0.054 : 0.03;
   const inner = mirrored(FIDDLE, 0.975);
   k.add(
     new THREE.ExtrudeGeometry(inner, { depth: rib, bevelEnabled: false, curveSegments: 8 }),
-    [0x5c1f0a, 0.22, 0, WOOD_Y],
+    [cello ? 0x4a260f : 0x5c1f0a, 0.22, 0, WOOD_Y],
     0,
     0.004,
     0.006,
@@ -1375,16 +1375,22 @@ export function cajonPedal(round: number) {
   for (const s of [-1, 1]) foot.box(ALLOY, 0.007, 0.1, 0.018, s * 0.047, 0.004, -0.115, 0.002);
   bar(foot, CHROME, [-0.05, 0.1, -0.115], [0.05, 0.1, -0.115], 0.004);
   foot.box(ALLOY, 0.07, 0.022, 0.02, 0, 0.004, 0.118, 0.003);
-  k.parts.push(foot.make().rotateY(0.3).translate(0.25, 0, 0.24));
+  k.parts.push(
+    foot
+      .make()
+      .rotateY(Math.PI + 0.22)
+      .translate(0.25, 0, 0.19),
+  );
   cord(
     k,
     INK,
     [
       [0.072, 0.112, 0.115],
-      [0.12, 0.13, 0.1],
-      [0.17, 0.09, 0.06],
-      [0.215, 0.07, 0.07],
-      [0.232, 0.1, 0.13],
+      [0.115, 0.125, 0.13],
+      [0.15, 0.06, 0.22],
+      [0.185, 0.06, 0.32],
+      [0.24, 0.1, 0.345],
+      [0.272, 0.1, 0.308],
     ],
     0.0042,
   );

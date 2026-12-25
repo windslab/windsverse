@@ -879,13 +879,25 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   for (const { room, set } of glazed)
     for (const one of set.mirrors) {
       const above = one.onBeforeRender,
-        { uniforms } = one.material as THREE.ShaderMaterial;
+        { uniforms } = one.material as THREE.ShaderMaterial,
+        seen = new THREE.Matrix4();
+      let old = 9;
       one.onBeforeRender = (...args) => {
         if (reflecting) {
           uniforms.second.value = taken < 0 || seenIn.room !== room ? 2 : 1;
           return;
         }
+        // To someone standing still only the leaves move in it: now and then will do.
+        const same = seen.elements.every(
+          (n, i) => Math.abs(n - args[2].matrixWorld.elements[i]) < 1e-5,
+        );
+        if (room === NOISE && same && ++old < 5) {
+          uniforms.second.value = 0;
+          return;
+        }
         if (Math.abs((inside ?? walk) - room) <= 0.6 || glide) {
+          old = 0;
+          seen.copy(args[2].matrixWorld);
           reflecting = true;
           reversed(args[2], () => above.apply(one, args));
           reflecting = false;
@@ -1940,7 +1952,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       // By now the hall is dark, and its light moves over to the bulb in the middle of the stage room.
       booth.localToWorld(hall.position.copy(gig.lamps.pendant));
       hall.color.setHex(0xffa85c);
-      hall.intensity = 2.2 * (playing - 0.5);
+      hall.intensity = 8.5 * (playing - 0.5);
     }
     if (!still) air.value = time;
     // No reflection to draw while the floor is behind a shut door.

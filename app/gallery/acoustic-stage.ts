@@ -17,6 +17,8 @@ import {
   chimes,
   crash,
   tabletScreen,
+  bow,
+  violin,
 } from './instruments';
 import { carpet } from './photo-studio';
 import { foliage, pothos, spiderPlant } from './plants';
@@ -1028,44 +1030,165 @@ export function acousticStage(
         .translate(x, y, Z + 0.0085),
     );
   // The telephone: the handset on its left, a curly cord down and up again.
-  const phone = new Kit(fine, 2);
-  phone.box(BEIGE, 0.215, 0.235, 0.034, 0, 0, 0.017, 0.012);
-  phone.box([0xc2b493, 0.42, 0], 0.205, 0.222, 0.03, 0.002, 0.006, 0.046, 0.012);
-  phone.box([0x2b2c25, 0.25, 0.1], 0.088, 0.044, 0.006, 0.05, 0.168, 0.063, 0.004);
-  phone.box([0x7f8a5c, 0.3, 0], 0.07, 0.027, 0.004, 0.05, 0.176, 0.066, 0.001);
-  for (let i = 0; i < 12; i++)
-    phone.box(
-      [0xd9cfb2, 0.45, 0],
-      0.0175,
-      0.0125,
-      0.008,
-      0.026 + (i % 3) * 0.024,
-      0.122 - Math.floor(i / 3) * 0.0205,
-      0.064,
-      0.003,
-    );
-  for (let i = 0; i < 4; i++)
-    phone.box(
-      i ? [0xa08f69, 0.45, 0] : [0x9c4433, 0.45, 0],
-      0.0145,
-      0.0095,
-      0.007,
-      -0.006,
-      0.122 - i * 0.0205,
-      0.064,
-      0.003,
-    );
-  for (let i = 0; i < 5; i++)
-    phone.box([0x6d6148, 0.7, 0], 0.074, 0.0024, 0.002, 0.05, 0.022 + i * 0.006, 0.0615, 0);
-  phone.box([0xaa9b78, 0.42, 0], 0.052, 0.226, 0.014, -0.07, 0.004, 0.062, 0.006);
-  for (const y of [0.012, 0.166])
-    phone.add(cushion(0.056, 0.062, 0.05, 0.018, 0.004), BEIGE, -0.071, y + 0.031, 0.088);
-  phone.add(cushion(0.042, 0.2, 0.028, 0.013, 0.003), BEIGE, -0.071, 0.12, 0.107);
+  const phone = new Kit(fine, 2),
+    CREAM: Finish = [0xc2b493, 0.42, 0],
+    KEY: Finish = [0xddd4b9, 0.4, 0],
+    GREY: Finish = [0xa08f69, 0.45, 0],
+    DARK: Finish = [0x23241f, 0.3, 0.1];
+  // The bracket on the wall, the body in two halves with a seam, a hump that holds the display.
+  phone.box([0x8d7f60, 0.6, 0], 0.13, 0.15, 0.014, 0.02, 0.03, 0.007, 0.004);
+  phone.box(BEIGE, 0.262, 0.226, 0.026, 0.012, 0, 0.025, 0.01);
+  phone.box([0x5d5138, 0.8, 0], 0.256, 0.22, 0.004, 0.012, 0.003, 0.0385, 0.008);
+  phone.box(CREAM, 0.26, 0.224, 0.024, 0.012, 0.001, 0.051, 0.01);
+  phone.box(CREAM, 0.162, 0.074, 0.016, 0.055, 0.146, 0.064, 0.007);
+  phone.box(DARK, 0.146, 0.056, 0.005, 0.055, 0.155, 0.0715, 0.004);
+  phone.box([0xb9b19b, 0.35, 0.2], 0.09, 0.041, 0.003, 0.048, 0.1625, 0.074, 0.003);
+  // A lamp that blinks when it rings, and three slim keys beside the display.
+  phone.box([0xb02a1c, 0.25, 0], 0.007, 0.007, 0.004, 0.113, 0.193, 0.0745, 0.002);
+  for (let i = 0; i < 2; i++)
+    phone.box(GREY, 0.018, 0.006, 0.004, 0.112, 0.163 + i * 0.012, 0.0745, 0.002);
+  // Twelve keys for the numbers and twelve more, one of them pushed in for good.
+  for (let row = 0; row < 4; row++)
+    for (let i = 0; i < 6; i++) {
+      const stuck = row === 2 && i === 4,
+        round = i > 2;
+      phone.box(
+        i === 5 && row === 3 ? [0x9c4433, 0.45, 0] : round ? GREY : KEY,
+        round ? 0.015 : 0.0185,
+        round ? 0.0095 : 0.0135,
+        0.009,
+        -0.014 + i * 0.0268,
+        0.117 - row * 0.0225 + (round ? 0.002 : 0),
+        (stuck ? 0.0625 : 0.0655) + 0.0005 * wob(i * 3, row * 2),
+        0.003,
+      );
+    }
+  // The loudspeaker, a switch for the volume, screws.
+  for (let row = 0; row < 3; row++)
+    for (let i = 0; i < 13; i++)
+      phone.add(
+        new THREE.CircleGeometry(0.0013, 8),
+        [0x1a1710, 0.9, 0],
+        0.066 + i * 0.0048 + (row % 2) * 0.0024,
+        0.0145 + row * 0.0046,
+        0.0633,
+      );
+  phone.box(DARK, 0.024, 0.0035, 0.002, 0.008, 0.02, 0.063, 0.001);
+  phone.box(GREY, 0.007, 0.008, 0.006, 0.013, 0.0178, 0.0645, 0.0015);
+  // The cradle with its hook, and the handset: two full ends and a slim grip with a seam.
+  phone.box([0x9b8c69, 0.5, 0], 0.056, 0.216, 0.006, -0.084, 0.005, 0.0625, 0.005);
+  phone.box(DARK, 0.016, 0.01, 0.014, -0.084, 0.178, 0.07, 0.003);
+  for (const y of [0.034, 0.194])
+    phone.add(cushion(0.056, 0.064, 0.044, 0.017, 0.004), BEIGE, -0.084, y, 0.087);
+  phone.add(cushion(0.044, 0.23, 0.028, 0.013, 0.003), BEIGE, -0.084, 0.114, 0.108);
+  phone.box([0x6d6148, 0.8, 0], 0.0455, 0.19, 0.0012, -0.084, 0.019, 0.1, 0);
+  phone.add(new THREE.TorusGeometry(0.0045, 0.0018, 6, 14), DARK, -0.084, 0.001, 0.09);
+  // Its line runs down the wall to a socket.
+  cord(
+    phone,
+    [0x9d9070, 0.6, 0],
+    [
+      [0.09, 0.004, 0.02],
+      [0.094, -0.06, 0.008],
+      [0.083, -0.4, 0.004],
+      [0.092, -0.8, 0.004],
+      [0.088, -1.05, 0.006],
+    ],
+    0.002,
+  );
+  phone.box([0xc9c0aa, 0.5, 0], 0.045, 0.045, 0.014, 0.088, -1.1, 0.007, 0.004);
+  // What is printed on it, and what the years have done: numbers half rubbed off, yellow plastic, dirt.
+  const print = sheet(0.262, 0.226, coarse ? 14 : 34, (x, w, h) => {
+    const roll = dice(88),
+      put = (px: number, py: number) => [px * 100 + w / 2 - 1.2, h - py * 100] as const;
+    const old = x.createLinearGradient(0, 0, w, h);
+    old.addColorStop(0, 'rgba(150,96,28,.26)');
+    old.addColorStop(0.5, 'rgba(150,96,28,.05)');
+    old.addColorStop(1, 'rgba(110,70,24,.24)');
+    x.fillStyle = old;
+    x.fillRect(0.4, 0.4, w - 0.8, h - 0.8);
+    x.textAlign = 'center';
+    x.fillStyle = '#2b2720';
+    const signs = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'],
+      under = ['', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ', '', 'OPER', ''],
+      other = [
+        'M1',
+        'M2',
+        'M3',
+        'MUTE',
+        'HOLD',
+        'FLASH',
+        'REDIAL',
+        'VOL',
+        'PAUSE',
+        'SP',
+        'STORE',
+        'OFF',
+      ];
+    for (let row = 0; row < 4; row++)
+      for (let i = 0; i < 6; i++) {
+        const [px, py] = put(-0.014 + i * 0.0268, 0.117 - row * 0.0225);
+        x.globalAlpha = 0.45 + roll() * 0.55;
+        if (i < 3) {
+          x.font = '700 .95px Helvetica, Arial, sans-serif';
+          x.fillText(signs[row * 3 + i], px - 0.35, py - 0.35);
+          x.font = '600 .32px Helvetica, Arial, sans-serif';
+          x.fillText(under[row * 3 + i], px + 0.45, py - 0.42);
+        } else {
+          x.font = '600 .36px Helvetica, Arial, sans-serif';
+          x.fillText(other[row * 3 + i - 3], px, py + 0.22);
+        }
+      }
+    // Dirt gathers around the keys.
+    for (let i = 0; i < 90; i++) {
+      const [px, py] = put(-0.03 + roll() * 0.17, 0.03 + roll() * 0.11);
+      x.globalAlpha = 0.05 + roll() * 0.1;
+      x.fillStyle = '#3a2a14';
+      x.beginPath();
+      x.ellipse(px, py, 0.05 + roll() * 0.35, 0.04 + roll() * 0.12, roll() * 3, 0, 7);
+      x.fill();
+    }
+    x.globalAlpha = 1;
+    // A slip of paper with the numbers that matter.
+    const [lx, ly] = put(-0.04, 0.206);
+    x.save();
+    x.translate(lx, ly);
+    x.rotate(-0.04);
+    x.fillStyle = '#d8cda8';
+    x.fillRect(-0.95, 0, 2.3, 5.2);
+    x.fillStyle = '#26407c';
+    x.textAlign = 'left';
+    x.font = 'italic 600 .62px "Bradley Hand", "Segoe Print", cursive, serif';
+    ['Bar', 'Dapur', 'Kasir', 'Luna'].forEach((name, i) => x.fillText(name, -0.8, 1.05 + i * 1.15));
+    x.strokeStyle = 'rgba(80,60,30,.5)';
+    x.lineWidth = 0.03;
+    for (let i = 0; i < 4; i++) {
+      x.beginPath();
+      x.moveTo(-0.85, 1.25 + i * 1.15);
+      x.lineTo(1.25, 1.25 + i * 1.15);
+      x.stroke();
+    }
+    x.restore();
+  });
+  marks.push(print);
+  // The display: it still tells the time.
+  const lcd = paint(256, 104, (x) => {
+    x.fillStyle = '#7d8f4c';
+    x.fillRect(0, 0, 256, 104);
+    x.fillStyle = 'rgba(30,40,14,.12)';
+    x.font = '700 58px ui-monospace, Menlo, monospace';
+    x.fillText('88:88', 22, 64);
+    x.fillStyle = '#1b2410';
+    x.fillText('21:07', 22, 64);
+    x.font = '600 20px ui-monospace, Menlo, monospace';
+    x.fillText('12-25  FRI', 24, 92);
+  });
+  marks.push(lcd);
   const curl: THREE.Vector3[] = [],
     TURNS = 74,
     sag = new THREE.CatmullRomCurve3(
       [
-        [-0.074, 0.006, 0.09],
+        [-0.084, 0.0, 0.09],
         [-0.082, -0.14, 0.05],
         [-0.075, -0.33, 0.03],
         [-0.048, -0.4, 0.028],
@@ -1081,7 +1204,20 @@ export function acousticStage(
     curl.push(p.add(new THREE.Vector3(Math.cos(a) * 0.0075, 0, Math.sin(a) * 0.0075)));
   }
   phone.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl), TURNS * 7, 0.0021, 4), BEIGE);
-  k.parts.push(phone.make().scale(1.18, 1.18, 1.18).rotateZ(0.022).translate(BETWEEN, 1.62, Z));
+  const onWall = (g: THREE.BufferGeometry) =>
+    g.scale(1.18, 1.18, 1.18).rotateZ(0.022).translate(BETWEEN, 1.62, Z);
+  k.parts.push(onWall(phone.make()));
+  put(onWall(new THREE.PlaneGeometry(0.262, 0.226).translate(0.012, 0.114, 0.0703)), laid(print));
+  put(
+    onWall(new THREE.PlaneGeometry(0.076, 0.031).translate(0.048, 0.183, 0.0758)),
+    new THREE.MeshStandardMaterial({
+      map: lcd,
+      roughness: 0.2,
+      emissive: 0x9db45a,
+      emissiveMap: lcd,
+      emissiveIntensity: 0.16,
+    }),
+  );
 
   // ——— The bench: a frame of black square tube, white drawers, a dark cushion, a white back.
   const BENCH = { x: 0, z: Z + 0.34, w: WIDE, d: 0.62, seat: 0.37 },
@@ -1144,7 +1280,7 @@ export function acousticStage(
   );
   placed(b.make(), BENCH.x, TOP, BENCH.z);
   // The guitar hangs beside the telephone, its head in a fork on the wall.
-  const HANG = { x: -1.115, y: 0.97 },
+  const HANG = { x: -1.19, y: 0.97 },
     hook = new Kit(fine, 2);
   hook.box([0x4a2a14, 0.35, 0, WOOD_Y], 0.062, 0.125, 0.018, 0, -0.06, 0.009, 0.006);
   for (const y of [-0.042, 0.048])
@@ -1334,6 +1470,17 @@ export function acousticStage(
   const byWall = (g: THREE.BufferGeometry) =>
     g.rotateY(-Math.PI / 2 + 0.16).translate(HALF - 0.29, TOP + 0.012, Z + 1.27);
   k.parts.push(byWall(digitalPiano(fine)));
+  // In the corner behind it a cello leans against the mural, its bow beside it.
+  k.parts.push(
+    violin(fine, 2.12)
+      .rotateX(-0.12)
+      .rotateZ(0.05)
+      .translate(1.78, TOP + 0.29, Z + 0.185),
+    bow(fine, 0.72)
+      .rotateX(-0.06)
+      .rotateZ(-0.05)
+      .translate(2.03, TOP + 0.03, Z + 0.07),
+  );
   // What the tablet on it shows: a player, with a cover of the solar system.
   const player = paint(512, 368, (x) => {
     x.fillStyle = '#12100e';
@@ -1492,9 +1639,10 @@ export function acousticStage(
   );
   mic.add(new THREE.TorusGeometry(0.0272, 0.0024, 8, 32).rotateX(Math.PI / 2), CHROME, 0, 0.027, 0);
   mic.box(STEEL, 0.008, 0.017, 0.004, 0, -0.045, 0.0175, 0.001);
-  // On a short stand for the table, tilted towards whoever sings from the bench.
-  const my = TOP + T.h + 0.034,
-    M = { x: T.x - 0.02, y: TOP + T.h + 0.215, z: T.z + 0.05, lean: -0.95 };
+  // On a stand on the table, as high as the mouth of whoever sings from the bench.
+  const RISE = 0.62,
+    my = TOP + T.h + 0.034,
+    M = { x: T.x - 0.02, y: TOP + T.h + RISE, z: T.z + 0.05, lean: -0.95 };
   pot(
     k,
     [0x141416, 0.5, 0.3],
@@ -1506,11 +1654,11 @@ export function acousticStage(
       [0.02, 0.017],
       [0.012, 0.026],
       [0.0075, 0.03],
-      [0.0075, 0.125],
-      [0.0105, 0.127],
-      [0.0105, 0.142],
-      [0.0055, 0.144],
-      [0.0055, 0.178],
+      [0.0075, RISE * 0.52],
+      [0.0105, RISE * 0.52 + 0.002],
+      [0.0105, RISE * 0.52 + 0.022],
+      [0.0055, RISE * 0.52 + 0.024],
+      [0.0055, RISE - 0.037],
     ],
     M.x,
     TOP + T.h + 0.008,
@@ -1536,7 +1684,13 @@ export function acousticStage(
     INK,
     [
       tail,
-      [tail[0] + 0.012, tail[1] - 0.02, tail[2] + 0.03],
+      [tail[0] + 0.012, tail[1] - 0.03, tail[2] + 0.028],
+      // Slung once around the stand on its way down.
+      [M.x + 0.05, M.y - 0.27, M.z + 0.07],
+      [M.x + 0.014, M.y - 0.34, M.z + 0.012],
+      [M.x - 0.013, M.y - 0.37, M.z + 0.004],
+      [M.x + 0.004, M.y - 0.4, M.z - 0.013],
+      [M.x + 0.018, M.y - 0.45, M.z + 0.02],
       [T.x + 0.06, my - 0.012, T.z + 0.225],
       [T.x + 0.14, my - 0.02, T.z + 0.15],
       [T.x + 0.2, my - 0.016, T.z + 0.2],
@@ -1963,9 +2117,9 @@ export function acousticStage(
     HANG_AT = new THREE.Vector3(0, HIGH - drop, Z + 2.15);
   pendant.group.scale.setScalar(0.62);
   pendant.group.position.copy(HANG_AT);
-  // Seven watts: its glow stays small.
-  pendant.halos[0].material.opacity = 0.62;
-  pendant.halos[1].material.opacity = 0.07;
+  // Its glow is warm but leaves the corners dark.
+  pendant.halos[0].material.opacity = 0.95;
+  pendant.halos[1].material.opacity = 0.2;
   group.add(pendant.group);
   pot(
     k,
@@ -2075,6 +2229,7 @@ export function acousticStage(
   under(2.5, 1.15, BENCH.x, TOP + 0.016, BENCH.z);
   under(0.62, 1.7, 1.83, TOP + 0.0162, Z + 1.27);
   under(0.6, 0.6, BOX.x, TOP + 0.0165, BOX.z);
+  under(0.6, 0.4, 1.78, TOP + 0.0161, Z + 0.18);
   under(0.44, 0.44, -1.71, TOP + 0.0164, Z + 1.0);
   under(0.42, 0.42, -0.8, TOP + 0.0167, Z + 0.92);
   under(0.95, 0.95, T.x, TOP + 0.0168, T.z);
