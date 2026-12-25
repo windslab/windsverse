@@ -436,6 +436,91 @@
   color: #dcd8cc;
 }
 
+/* Signing up on the paper at the bar: a strip below the sheet, as wide as the sheet. */
+.room.join {
+  left: 50%;
+  top: auto;
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+.gallery[data-stage='room'][data-reading='join']::before {
+  height: 0;
+}
+/* Its shade goes up with it when a keyboard opens. */
+.join::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -90px;
+  left: 50%;
+  width: 100vw;
+  height: 120vh;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: linear-gradient(transparent, #0b0c0bb3 70px, #0b0c0bf0 120px);
+}
+.join h2 {
+  font-size: 30px;
+}
+.join .line {
+  display: block;
+}
+.join .line span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.join .line input {
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid #f3f0e880;
+  border-radius: 4px;
+  background: #0b0c0bcc;
+  color: var(--paper);
+  color-scheme: dark;
+  font: inherit;
+  font-size: 17px;
+}
+.join .line input:focus-visible {
+  border-color: var(--paper);
+  outline: 1px solid var(--paper);
+  outline-offset: 0;
+}
+.join .line input::placeholder {
+  color: #aaa598;
+}
+.join .agree {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.join .agree input {
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: #b3323f;
+}
+.join .agree + .line {
+  margin-top: 12px;
+}
+.join .wrong {
+  margin-top: 8px;
+  font-size: 15px;
+  color: #ffb4a8;
+}
+.join .actions {
+  margin-top: 14px;
+}
+.join[data-typing] {
+  animation: none;
+}
+
 /* The screen in the library, and the books of one genre. */
 .desk {
   display: flex;

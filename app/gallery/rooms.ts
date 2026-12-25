@@ -55,10 +55,10 @@ export const ROOMS: Room[] = [
   },
   {
     id: 'member',
-    name: 'Kartu Member',
+    name: 'Member Room',
     line: 'Kumpulkan stamp, dapat minuman gratis',
-    text: 'Gratis. Stamp ke-5 potongan Rp5.000, stamp ke-10 minuman gratis.',
-    action: 'Buka kartu member',
+    text: 'Stamp ke-5 potongan Rp5.000, stamp ke-10 minuman gratis. Daftarnya gratis, di atas kertas di meja bar.',
+    action: 'Buka kartuku',
   },
   {
     id: 'telescope',

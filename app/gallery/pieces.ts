@@ -49,6 +49,30 @@ export const HISTORY = 101;
 export const FUJI = 102;
 /** On the floating island: Luna, in front of her café. */
 export const LUNA = 103;
+/** In the Member Room: the sheet of paper on the bar, and the case with gifts and what lies in it. */
+export const PAPER = 104;
+export const GIFTS = [
+  {
+    id: 'hadiah',
+    name: 'Hadiah member',
+    line: 'Kumpulkan poin dari setiap transaksi, lalu tukar dengan hadiah ini. Desainnya masih kami siapkan.',
+  },
+  {
+    id: 'tumbler',
+    name: 'Tumbler',
+    line: 'Tumbler dengan logo Winds Space.',
+  },
+  { id: 'stiker', name: 'Stiker', line: 'Stiker dengan ilustrasi Winds Space.' },
+  {
+    id: 'pembatas-buku',
+    name: 'Pembatas buku',
+    line: 'Teman membaca di Library, dengan ilustrasi Winds Space.',
+  },
+  { id: 'pin', name: 'Pin', line: 'Pin dengan logo dan ilustrasi Winds Space.' },
+  { id: 'kaos', name: 'Kaos', line: 'Kaos T-shirt produksi WINDS LAB.' },
+] as const;
+export const GIFT = 60;
+export const giftAt = (i: number | null) => (i !== null && i >= GIFT ? GIFTS[i - GIFT] : undefined);
 /** On the acoustic stage: what one can step up to, by the address it has. */
 export const STAGE = [
   {
@@ -108,11 +132,15 @@ export const pieceId = (i: number) =>
                 ? 'fujifilm'
                 : i === LUNA
                   ? 'luna'
-                  : onStage(i)
-                    ? onStage(i)!.id
-                    : isShelf(i)
-                      ? 'rak-' + SECTIONS[i - SHELF].id
-                      : PIECES[i].id;
+                  : i === PAPER
+                    ? 'daftar'
+                    : giftAt(i)
+                      ? giftAt(i)!.id
+                      : onStage(i)
+                        ? onStage(i)!.id
+                        : isShelf(i)
+                          ? 'rak-' + SECTIONS[i - SHELF].id
+                          : PIECES[i].id;
 export const pieceAt = (room: string, id: string | undefined): number | null => {
   if (room === 'memoirs') {
     const [, kind, n] = /^(tv|lukisan)-(\d{1,2})$/.exec(id || '') || [];
@@ -127,9 +155,11 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
             ? [FUJI]
             : room === 'windstopia'
               ? [LUNA]
-              : room === 'radio'
-                ? STAGE.map((_, i) => ON_STAGE + i)
-                : [],
+              : room === 'member'
+                ? [PAPER, ...GIFTS.map((_, i) => GIFT + i)]
+                : room === 'radio'
+                  ? STAGE.map((_, i) => ON_STAGE + i)
+                  : [],
     at = all.find((i) => pieceId(i) === id);
   return at ?? null;
 };

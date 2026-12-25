@@ -1532,3 +1532,13 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Luna dibuat ulang mengikuti gambar referensi: `scripts/luna/` (`model.js`, `workbench.js`, `pack.mjs`). Hasilnya `luna-ps1.glb?v=7` (2,3 MB) dan preview `?v=7`.
 - Tamu memakai tubuh dari model yang sama (`luna-guest.glb?v=1`), dengan rambut dan kerudung yang mengikuti bentuk kepala (`app/luna/guest-look.ts`).
 - Skrip lama `scripts/luna-ps1/` dan `scripts/build-luna-ps1.mjs` dihapus; masih ada di riwayat git.
+
+## 86. Member Room (25 Des 2026)
+
+- Ruangan "Kartu Member" sekarang bernama Member Room. Pintunya dua daun kayu jati merah berukir (`app/gallery/member-door.ts`).
+- Isinya disusun di `member-room.ts`, ukurannya di `member-plan.ts`: sofa merah maroon dan meja marmer (`member-lounge.ts`), dinding karst dengan air terjun kecil, bata, dan akuarium (`member-wall.ts`), meja bar dan raknya (`member-bar.ts`), lemari hadiah (`member-gifts.ts`), lantai pualam.
+- Figurin di rak bar adalah karakter buatan sendiri, bukan karakter Ghibli (hak cipta).
+- Hadiah di lemari masih mock-up polos: tumbler, stiker, pembatas buku, pin, kaos. Desainnya menunggu ilustrasi dari pemilik.
+- Daftar member lewat kertas di meja bar (`ink-paper.ts`, `join.tsx`): tulisan muncul sebagai tinta, diserap kertas, lalu kertasnya berubah menjadi kartu member. Memakai `member.signup` yang sama dengan halaman member.
+- Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>` (tumbler, stiker, pembatas-buku, pin, kaos).
+- Pantulan lantai di ruangan ini diperbarui lebih jarang supaya ringan.

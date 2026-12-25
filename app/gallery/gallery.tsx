@@ -28,7 +28,12 @@ import type { GalleryApi } from './scene';
 import { SHEETS } from './menu-leaf';
 import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
+import JoinPaper from './join';
 import {
+  GIFT,
+  giftAt,
+  GIFTS,
+  PAPER,
   FUJI,
   LUNA,
   onStage,
@@ -59,6 +64,7 @@ const CafeScene = dynamic(() => import('../scene-3d'), {
   ssr: false,
   loading: () => <p className={styles.cafeLoading}>Memuat…</p>,
 });
+import { TOKEN_KEY } from '../member/member-card';
 import type { MusicRemote, MusicState } from '../noisegasm';
 const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
 const TelescopeView = dynamic(() => import('../telescope'), { ssr: false });
@@ -398,6 +404,27 @@ export default function Gallery() {
     });
   }, [ready, music]);
 
+  const clubbing = inside !== null && ROOMS[inside].id === 'member',
+    joining = clubbing && piece === PAPER,
+    gift = clubbing ? giftAt(piece) : undefined;
+  // Whether this device already holds a card: then the room offers that first.
+  const [holder, setHolder] = useState(false);
+  useEffect(() => {
+    if (!clubbing) return;
+    try {
+      setHolder(!!localStorage.getItem(TOKEN_KEY));
+    } catch {}
+  }, [clubbing, piece, feature]);
+  /** The next gift in the case, and round again. */
+  const giftBy = useCallback(
+    (by: number) => {
+      const n = GIFTS.length - 1,
+        at = now.current.piece! - GIFT;
+      look(GIFT + 1 + (at ? (at - 1 + by + n) % n : by > 0 ? 0 : n - 1));
+    },
+    [look],
+  );
+
   const busy = !!sheet || !!feature || cafe.open;
   useEffect(() => {
     if (busy || !opened || leaving) return;
@@ -406,6 +433,8 @@ export default function Gallery() {
       if (e.key === 'Escape' && piece !== null) look(null);
       else if (piece === BOOK && e.key === 'ArrowRight') turn(1);
       else if (piece === BOOK && e.key === 'ArrowLeft') turn(-1);
+      else if (joining) return;
+      else if (gift && /^Arrow(Left|Right)$/.test(e.key)) giftBy(e.key === 'ArrowRight' ? 1 : -1);
       else if (recalling && /^Arrow(Left|Right)$/.test(e.key))
         flip(e.key === 'ArrowRight' ? 1 : -1);
       else if (piece !== null && piece >= MONITOR) {
@@ -437,6 +466,9 @@ export default function Gallery() {
     walk,
     recalling,
     flip,
+    joining,
+    gift,
+    giftBy,
   ]);
   const panel = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -490,7 +522,7 @@ export default function Gallery() {
       data-diving={diving || undefined}
       data-entering={(entering && !failed) || undefined}
       data-desk={searching || section !== null || undefined}
-      data-reading={story ? 'story' : reading || undefined}
+      data-reading={story ? 'story' : joining && !failed ? 'join' : reading || undefined}
       data-room={ROOMS[stop]?.id}
       data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}
     >
@@ -735,7 +767,11 @@ export default function Gallery() {
         </section>
       )}
 
-      {room && !reading && !recalling && !(among && piece !== null) && (
+      {joining && !failed && (
+        <JoinPaper key="join" api={api} ready={ready} onBack={() => look(null)} />
+      )}
+
+      {room && !reading && !(joining && !failed) && !recalling && !(among && piece !== null) && (
         <section
           className={styles.room}
           aria-labelledby="room-name"
@@ -749,7 +785,7 @@ export default function Gallery() {
                   ? 'fuji'
                   : meeting
                     ? 'luna'
-                    : (prop?.id ?? ''))
+                    : (gift?.id ?? prop?.id ?? ''))
           }
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
@@ -763,7 +799,7 @@ export default function Gallery() {
                     ? 'Luna'
                     : tablet
                       ? music?.title || 'Noisegasm'
-                      : (prop?.name ?? room.name)}
+                      : (gift?.name ?? prop?.name ?? room.name)}
           </h2>
           <p>
             {shown
@@ -778,7 +814,7 @@ export default function Gallery() {
                       ? !music?.has
                         ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
                         : music.artist || prop!.line
-                      : (prop?.line ?? room.text)}
+                      : (gift?.line ?? prop?.line ?? room.text)}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -812,6 +848,32 @@ export default function Gallery() {
                   <span>Lukisan di dinding</span>
                 </button>
               </li>
+            </ul>
+          )}
+          {clubbing && !failed && (!gift || gift === GIFTS[0]) && (
+            <ul className={styles.best}>
+              {gift ? (
+                GIFTS.slice(1).map((one, i) => (
+                  <li key={one.id}>
+                    <button type="button" onClick={() => look(GIFT + 1 + i)}>
+                      <span>{one.name}</span>
+                    </button>
+                  </li>
+                ))
+              ) : (
+                <>
+                  <li>
+                    <button type="button" onClick={() => look(GIFT)}>
+                      <span>Hadiah member</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => (holder ? look(PAPER) : start('member'))}>
+                      <span>{holder ? 'Daftarkan member baru' : 'Sudah punya kartu'}</span>
+                    </button>
+                  </li>
+                </>
+              )}
             </ul>
           )}
           {room.id === 'menu' && !shown && (
@@ -868,6 +930,32 @@ export default function Gallery() {
                   Kembali ke meja
                 </button>
               </>
+            ) : gift ? (
+              <>
+                {gift !== GIFTS[0] && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.round}
+                      aria-label="Hadiah sebelumnya"
+                      onClick={() => giftBy(-1)}
+                    >
+                      <ArrowLeft size={20} />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.round}
+                      aria-label="Hadiah berikutnya"
+                      onClick={() => giftBy(1)}
+                    >
+                      <ArrowRight size={20} />
+                    </button>
+                  </>
+                )}
+                <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                  Kembali ke ruangan
+                </button>
+              </>
             ) : tablet ? (
               <>
                 {music?.has && (
@@ -916,12 +1004,18 @@ export default function Gallery() {
                         ? start(room.id)
                         : room.id === 'memoirs'
                           ? look(ALBUM)
-                          : sounding
-                            ? press()
-                            : start(room.id)
+                          : clubbing && !holder
+                            ? look(PAPER)
+                            : sounding
+                              ? press()
+                              : start(room.id)
                     }
                   >
-                    {meeting ? 'Main sebagai Luna' : room.action}
+                    {meeting
+                      ? 'Main sebagai Luna'
+                      : clubbing && !holder
+                        ? 'Daftar jadi member'
+                        : room.action}
                   </button>
                 )}
                 <button
