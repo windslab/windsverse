@@ -68,29 +68,28 @@ const lot = () => {
 };
 
 // ---- the body under it; +z is where she looks
-const SHOULDER = [0.148, 1.108, -0.004],
-  ELBOW = [0.246, 0.885, -0.008],
-  WRIST = [0.307, 0.7, 0.012],
+const SHOULDER = [0.146, 1.078, -0.004],
+  ELBOW = [0.256, 0.872, -0.008],
+  WRIST = [0.323, 0.7, 0.012],
   torso = curve([
-    [0.5, 0.15, 0.1, 0],
-    [0.62, 0.148, 0.1, 0],
-    [0.76, 0.124, 0.084, 0],
-    [0.9, 0.128, 0.086, 0],
-    [1.0, 0.134, 0.088, 0],
-    [1.08, 0.13, 0.076, -0.002],
-    [1.14, 0.095, 0.058, -0.004],
+    [0.5, 0.218, 0.14, 0],
+    [0.62, 0.206, 0.132, 0],
+    [0.76, 0.182, 0.115, 0],
+    [0.9, 0.16, 0.101, 0],
+    [1.0, 0.146, 0.092, 0],
+    [1.07, 0.13, 0.078, -0.002],
+    [1.13, 0.092, 0.058, -0.004],
     [1.17, 0.06, 0.05, -0.004],
   ]),
   body = ([x, y, z]) => {
     const p = [Math.abs(x), y, z],
       [a, b, c] = torso(y);
     let d = Math.max(slab(p[0], z - c, a, b, 2.2), y - 1.175, 0.48 - y);
-    d = join(d, stick(p, [0.04, 1.136, -0.004], SHOULDER, 0.036, 0.042), 0.04);
+    d = join(d, stick(p, [0.04, 1.126, -0.004], SHOULDER, 0.036, 0.04), 0.04);
     d = join(d, stick(p, [0, 1.12, -0.004], [0, 1.26, 0], 0.05, 0.047), 0.035);
     d = join(d, stick(p, SHOULDER, ELBOW, 0.04, 0.034), 0.02);
     d = join(d, stick(p, ELBOW, WRIST, 0.034, 0.026), 0.01);
-    // The trousers around the hips.
-    return Math.min(d, Math.max(slab(p[0], z, 0.172, 0.108, 2.3), y - 0.66, 0.48 - y));
+    return d;
   };
 
 // ---- the net
@@ -380,29 +379,29 @@ function hemmed(mesh, thick) {
 }
 
 // ---- the shirt: wide and straight, a round ribbed collar, sleeves set in at the shoulder
-const TIP = [0.156, 1.1, -0.003],
-  BEND = [0.252, 0.884, -0.008],
-  END = [0.316, 0.69, 0.014],
+const TIP = [0.152, 1.072, -0.003],
+  BEND = [0.264, 0.87, -0.008],
+  END = [0.331, 0.69, 0.014],
   shirtCut = curve([
-    [0.55, 0.193, 0.127, 0],
-    [0.7, 0.19, 0.124, 0],
-    [0.85, 0.187, 0.12, 0],
-    [0.97, 0.186, 0.117, 0],
-    [1.05, 0.18, 0.108, 0],
-    [1.1, 0.162, 0.094, -0.002],
-    [1.14, 0.122, 0.08, -0.004],
-    [1.17, 0.088, 0.072, -0.004],
-    [1.2, 0.071, 0.066, -0.004],
-    [1.26, 0.066, 0.062, -0.004],
+    [0.55, 0.243, 0.162, 0],
+    [0.7, 0.22, 0.146, 0],
+    [0.85, 0.194, 0.127, 0],
+    [0.96, 0.184, 0.117, 0],
+    [1.03, 0.176, 0.107, 0],
+    [1.08, 0.156, 0.093, -0.002],
+    [1.12, 0.124, 0.082, -0.004],
+    [1.15, 0.099, 0.078, -0.004],
+    [1.18, 0.078, 0.069, -0.004],
+    [1.26, 0.07, 0.064, -0.004],
   ]),
   sleeveSize = curve([
     [-0.2, 0.028],
-    [0, 0.047],
-    [0.3, 0.06],
-    [0.6, 0.06],
-    [1, 0.055],
-    [1.5, 0.048],
-    [1.76, 0.0425],
+    [0, 0.042],
+    [0.3, 0.058],
+    [0.6, 0.062],
+    [1, 0.063],
+    [1.45, 0.062],
+    [1.74, 0.047],
     [1.8, 0.0365],
     [2.2, 0.0345],
   ]),
@@ -430,14 +429,14 @@ const TIP = [0.156, 1.1, -0.003],
     const [a, b, c] = shirtCut(p[1]);
     return join(
       Math.max(slab(p[0], p[2] - c, a, b, 2.35), 0.54 - p[1], p[1] - 1.26),
-      stick([Math.abs(p[0]), p[1], p[2]], [0.04, 1.132, -0.004], TIP, 0.05, 0.051),
+      stick([Math.abs(p[0]), p[1], p[2]], [0.04, 1.12, -0.004], TIP, 0.048, 0.046),
       0.04,
     );
   },
-  neckLine = (p) => p[1] + 0.36 * p[2] - 1.207,
+  neckLine = (p) => p[1] + 0.42 * p[2] - 1.179,
   shirtShape = (p) => {
     const q = [Math.abs(p[0]), p[1], p[2]];
-    let d = join(bodyOf(q), sleeveOf(q), mix(0.008, 0.045, smooth(0.92, 1.05, p[1])));
+    let d = join(bodyOf(q), sleeveOf(q), mix(0.008, 0.045, smooth(0.9, 1.03, p[1])));
     // The collar is a doubled band, standing a little proud of the cloth.
     d -= 0.0022 * smooth(-0.0245, -0.022, neckLine(p));
     return d;
@@ -445,17 +444,20 @@ const TIP = [0.156, 1.1, -0.003],
   HEM = 0.6,
   CUFF = 1.985,
   armhole = curve([
-    [0.85, 0.196],
-    [0.915, 0.192],
-    [0.955, 0.18],
-    [1.01, 0.171],
-    [1.07, 0.173],
-    [1.13, 0.186],
-    [1.2, 0.192],
+    [0.54, 0.27],
+    [0.7, 0.24],
+    [0.79, 0.215],
+    [0.84, 0.203],
+    [0.9, 0.194],
+    [0.94, 0.181],
+    [0.99, 0.169],
+    [1.05, 0.167],
+    [1.11, 0.176],
+    [1.2, 0.188],
   ]),
   intoSleeve = (p) => Math.abs(p[0]) - armhole(p[1])[0];
 console.time('shirt');
-const shirt = net(shirtShape, [-0.42, 0.53, -0.16], [0.42, 1.28, 0.16], 0.0082);
+const shirt = net(shirtShape, [-0.42, 0.53, -0.18], [0.42, 1.28, 0.18], 0.0082);
 let over = cutAlong(shirt, (p) => neckLine(p));
 trim(shirt, (i) => over[i]);
 over = cutAlong(shirt, (p) => HEM - p[1] - (intoSleeve(p) > 0 ? 1 : 0));
@@ -497,6 +499,26 @@ drape(shirt, {
   bend: 0.34,
 });
 iron(shirt, 2);
+/** Her arms, held away while the cloth fell, come to hang at her sides, a little bent. */
+const hang = (p, s) => {
+  const side = Math.sign(p[0]) || 1,
+    turn = (q, at, a, i, j, w) => {
+      const [c, d] = [Math.cos(a * w), Math.sin(a * w)],
+        [x, y] = [q[i] - at[i], q[j] - at[j]],
+        r = [...q];
+      r[i] = at[i] + x * c - y * d;
+      r[j] = at[j] + x * d + y * c;
+      return r;
+    };
+  let q = [Math.abs(p[0]), p[1], p[2]];
+  q = turn(q, ELBOW, -0.16, 1, 2, smooth(0.6, 1.4, s));
+  q = turn(q, SHOULDER, -0.1, 0, 1, smooth(0.05, 0.9, s));
+  return [side * q[0], q[1], q[2]];
+};
+shirt.points = shirt.points.map((p, i) =>
+  intoSleeve(cutShirt[i]) > 0 ? hang(p, alongArm([Math.abs(cutShirt[i][0]), cutShirt[i][1], cutShirt[i][2]]).s) : p,
+);
+console.log('wrist', hang(WRIST, 2).map((q) => q.toFixed(3)).join(' '));
 console.timeEnd('drape');
 
 // ---- how the cloth runs, and how far the nearest seam is, for the picture of the knit

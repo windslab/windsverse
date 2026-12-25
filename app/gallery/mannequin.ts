@@ -111,7 +111,13 @@ const TWILL = `
 
 export function mannequin(still: boolean) {
   const group = new THREE.Group(),
-    twill = cloth(0x2a2a2f, TWILL, false);
+    twill = cloth(0x2a2a2f, TWILL, false),
+    // White and without a face, as shop mannequins are.
+    white = new THREE.MeshStandardMaterial({
+      color: 0xf6f8fc,
+      emissive: 0x1e2026,
+      roughness: 0.55,
+    });
   let asked = false,
     gone = false,
     by = 0,
@@ -141,10 +147,20 @@ export function mannequin(still: boolean) {
       // Her hands go where the wider sleeves end.
       hand = (side: number) =>
         new THREE.Matrix4()
-          .makeTranslation(side * 0.311, 0.703, 0.012)
-          .multiply(new THREE.Matrix4().makeRotationZ(side * 0.09))
+          .makeTranslation(side * 0.285, 0.69, 0.04)
+          .multiply(new THREE.Matrix4().makeRotationZ(side * 0.14))
           .multiply(large)
           .multiply(new THREE.Matrix4().makeTranslation(-side * 0.162, -0.486, 0)),
+      about = (x: number, y: number, m: THREE.Matrix4) =>
+        new THREE.Matrix4()
+          .makeTranslation(x, y, 0)
+          .multiply(m)
+          .multiply(new THREE.Matrix4().makeTranslation(-x, -y, 0))
+          .multiply(large),
+      // She stands as on her reference sheet: the head a little to one side, the toes a little out.
+      head = about(0, 1.2, new THREE.Matrix4().makeRotationZ(0.1)),
+      leg = (side: number) =>
+        about(side * 0.075, 0, new THREE.Matrix4().makeRotationY(side * 0.12)),
       v = new THREE.Vector3();
     luna.traverse((o) => {
       const from = o as THREE.Mesh;
@@ -153,10 +169,17 @@ export function mannequin(still: boolean) {
         cargo = /body_hips|leg_[lr]_(pants|shin|cargo_pocket)/i.test(name),
         held = /wrist_([lr])_hand/i.exec(name);
       if (!cargo && !held && !/luna_head|body_neck|leg_[lr]_(sole|sneaker)/i.test(name)) return;
-      const place = new THREE.Matrix4().multiplyMatrices(
-        held ? hand(held[1].toLowerCase() === 'l' ? 1 : -1) : large,
-        from.matrixWorld,
-      );
+      const left = /_l_/i.test(name),
+        place = new THREE.Matrix4().multiplyMatrices(
+          held
+            ? hand(left ? 1 : -1)
+            : /leg_[lr]_/i.test(name)
+              ? leg(left ? 1 : -1)
+              : /luna_head/i.test(name)
+                ? head
+                : large,
+          from.matrixWorld,
+        );
       if (cargo) {
         // The waist is drawn in, so that the shirt falls over it.
         const g = new THREE.BufferGeometry(),
@@ -178,11 +201,14 @@ export function mannequin(still: boolean) {
         put(g, twill);
         return;
       }
-      const one = put(from.geometry, from.material);
+      const one = put(
+        from.geometry,
+        held || /head_(face|skull|ear)|body_neck/i.test(name) ? white : from.material,
+      );
       one.matrixAutoUpdate = false;
       one.matrix.copy(place);
-      // The strands of her hair would shade each other in stripes.
-      one.receiveShadow = !/luna_head/i.test(name);
+      // The strands of her hair, and her fingers, would shade each other in stripes.
+      one.receiveShadow = !held && !/luna_head/i.test(name);
     });
   };
   return {
