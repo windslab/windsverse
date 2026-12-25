@@ -104,7 +104,7 @@ const JERSEY = `
   float turn = vKnit.x / .0031, seen = 1. - smoothstep(.22, .6, fwidth(turn)), rib = cos(turn * 6.2832) * seen;
   float seam = vKnit.z, groove = 1. - smoothstep(.0004, .0019, seam);
   float worn = cloud(vCloth.xy * 34. + vCloth.z * 20.) - .5, fleck = cloud(vec2(vKnit.x * 900., vKnit.y * 160.)) - .5;
-  shade = (1. + .13 * rib - .42 * groove + .1 * worn + .16 * fleck) * mix(.38, 1.5, smoothstep(.08, .92, vFold));
+  shade = (1. + .13 * rib - .42 * groove + .1 * worn + .16 * fleck) * mix(.62, 1.3, smoothstep(.1, .9, vFold));
   return .00026 * rib - .0011 * groove;`;
 /** Black cotton twill. */
 const TWILL = `
@@ -112,6 +112,28 @@ const TWILL = `
   float worn = cloud(vCloth.xy * 26. + vCloth.z * 31.) - .5;
   shade = 1. + .16 * line + .3 * worn;
   return .0001 * line;`;
+
+/**
+ * Her face from the side: set back at the bridge of the nose and a little at the mouth, so that nose and
+ * chin stand out clearly; the light still falls on it as on a smooth egg. Heights and depths count from the tip of the nose.
+ */
+function profile(from: THREE.BufferGeometry) {
+  const g = from.clone(),
+    at = g.attributes.position.clone(),
+    { smoothstep } = THREE.MathUtils;
+  let nose = 0;
+  for (let i = 1; i < at.count; i++) if (at.getZ(i) > at.getZ(nose)) nose = i;
+  const tip = at.getY(nose);
+  for (let i = 0; i < at.count; i++) {
+    const up = (at.getY(i) - tip) * LARGE,
+      middle = 1 - smoothstep(Math.abs(at.getX(i)) * LARGE, 0.05, 0.13),
+      bridge = smoothstep(up, 0.004, 0.024) * (1 - smoothstep(up, 0.05, 0.12)),
+      mouth = smoothstep(-up, 0.026, 0.045) * (1 - smoothstep(-up, 0.07, 0.095));
+    at.setZ(i, at.getZ(i) - ((0.0095 * bridge + 0.004 * mouth) * middle) / LARGE);
+  }
+  g.setAttribute('position', at);
+  return g;
+}
 
 export function mannequin(still: boolean) {
   const group = new THREE.Group(),
@@ -210,16 +232,22 @@ export function mannequin(still: boolean) {
         const g = from.geometry.clone().applyMatrix4(place),
           at = g.attributes.position;
         for (let i = 0; i < at.count; i++) {
-          const wide = 1 + 0.3 * (1 - THREE.MathUtils.smoothstep(at.getY(i), 1.17, 1.25));
-          at.setXYZ(i, at.getX(i) * wide, at.getY(i), at.getZ(i) * wide);
+          const x = at.getX(i),
+            z = at.getZ(i),
+            wide = 1 + 0.75 * (1 - THREE.MathUtils.smoothstep(at.getY(i), 1.12, 1.24)),
+            // Down in the shirt it stays under the cloth.
+            fit = Math.min(wide, Math.max(1, 0.084 / Math.max(1e-4, Math.hypot(x, z))));
+          at.setXYZ(i, x * fit, at.getY(i), z * fit);
         }
         put(g, white);
+        // Where it ends, the top of her chest carries on under the collar.
+        const chest = put(new THREE.SphereGeometry(1, 32, 24), white);
+        chest.scale.set(0.082, 0.075, 0.074);
+        chest.position.set(0, 1.135, 0);
         return;
       }
-      const one = put(
-        from.geometry,
-        held || /head_(face|skull|ear)/i.test(name) ? white : from.material,
-      );
+      const shape = /head_face/i.test(name) ? profile(from.geometry) : from.geometry;
+      const one = put(shape, held || /head_(face|skull|ear)/i.test(name) ? white : from.material);
       one.matrixAutoUpdate = false;
       one.matrix.copy(place);
       // The strands of her hair, and her fingers, would shade each other in stripes.
