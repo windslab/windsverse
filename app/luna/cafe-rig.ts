@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 /**
- * Luna's legs are one piece; grown-ups sitting on a chair need a knee. The trouser leg is split
- * in two and everything below the knee (shin, cuff, shoes) hangs from a new knee joint.
+ * Luna's own model has knees; an older one whose legs are one piece gets them here: the trouser
+ * leg is split in two and everything below (shin, cuff, shoes) hangs from a new knee joint.
  */
 function addKnees(model: THREE.Object3D) {
   const KNEE = 0.065;
@@ -41,7 +41,7 @@ function addKnees(model: THREE.Object3D) {
   return knees;
 }
 
-/** Fit the articulated PS1 Luna (scripts/luna-ps1/model.js) to café scale, standing on y = 0. */
+/** Fit the articulated Luna (scripts/luna/model.js) to café scale, standing on y = 0. */
 export function lunaCafeRig(model: THREE.Group, height: number) {
   const knees = addKnees(model);
   const root = new THREE.Group(),

@@ -17,7 +17,7 @@ import { addCafeWalkSurfaces } from '@/lib/cafe-walk-surfaces';
 import { placeCafePeople } from './scene-people';
 import { EMPTY_CAFE_ACTIVITY, type CafeActivity, type CafeVisitor } from '@/lib/cafe-activity';
 import ExploreMode, { type ExploreApi } from './explore-mode';
-import { createToonOutline, TOON_OUTLINE_COLOR, toonGradient, toonify } from '@/lib/toon';
+import { createSoftLook, plainSurface, toonGradient, toonify } from '@/lib/toon';
 import { retextureCafe } from '@/lib/cafe-retexture';
 import { createCafeSky, SKY_PHASES, type SkyPhase } from '@/lib/cafe-sky';
 import { createCafeWorld } from '@/lib/cafe-world';
@@ -673,7 +673,7 @@ export default function CafeScene({
       pointer = new THREE.Vector2(),
       markerPosition = new THREE.Vector3();
     try {
-      // No canvas MSAA: the outline pass antialiases its own render target and only draws a
+      // No canvas MSAA: the soft-look pass antialiases its own render target and only draws a
       // full-screen quad here.
       renderer = new THREE.WebGLRenderer({
         antialias: false,
@@ -712,8 +712,8 @@ export default function CafeScene({
     );
     renderer.domElement.tabIndex = 0;
     container.appendChild(renderer.domElement);
-    // Toon look: cel-shaded materials (see toonify below) and thin outlines drawn in one pass.
-    const toonOutline = createToonOutline(renderer);
+    // Soft toon look: gently shaded materials (see toonify below), contact shade and a little glow.
+    const look = createSoftLook(renderer, { taps: compact ? 7 : 10 });
     const ambient = new THREE.HemisphereLight('#fff5e5', '#9b8572', 1.8);
     scene.add(ambient);
     const sun = new THREE.DirectionalLight('#ffe5bb', 2.1);
@@ -725,6 +725,9 @@ export default function CafeScene({
     sun.shadow.camera.top = 12;
     sun.shadow.camera.bottom = -12;
     sun.shadow.radius = 4;
+    // Keeps a surface from shading itself in fine stripes.
+    sun.shadow.normalBias = 0.022;
+    sun.shadow.bias = -0.0004;
     scene.add(sun);
     const fill = new THREE.DirectionalLight('#fff4e6', 0.7);
     fill.position.set(-8, 7, -6);
@@ -861,7 +864,9 @@ export default function CafeScene({
         if (!r.ok) throw new Error('Navigation unavailable');
         return r.json() as Promise<CafePathData>;
       }),
-      loader.loadAsync('/models/luna-ps1.glb?v=6'),
+      loader.loadAsync('/models/luna-ps1.glb?v=7'),
+      // The guests' body: Luna's, without her apron, and lighter.
+      loader.loadAsync('/models/luna-guest.glb?v=1').catch(() => null),
     ]);
     characters.catch(() => {});
     void loader
@@ -887,8 +892,12 @@ export default function CafeScene({
           });
           glass.name = 'WS_Bar_Glass';
           addedMaterials.push(glass);
-          // A thin dark edge round each pane, like the outlines on everything else.
-          const edge = new THREE.LineBasicMaterial({ color: TOON_OUTLINE_COLOR });
+          // A thin, faint edge round each pane.
+          const edge = new THREE.LineBasicMaterial({
+            color: '#8d7d6c',
+            transparent: true,
+            opacity: 0.55,
+          });
           addedMaterials.push(edge);
           const pane = (x0: number, x1: number, z0: number, z1: number, y0 = 1.27, y1 = 1.95) => {
             const width = Math.hypot(x1 - x0, z1 - z0),
@@ -1593,7 +1602,7 @@ export default function CafeScene({
             objectByModelName(model, name)?.traverse((n) => {
               if ((n as THREE.Mesh).isMesh) holeMeshes.push(n as THREE.Mesh);
             });
-          let holeMask: { texture: THREE.Texture; rect: THREE.Vector4 } | undefined;
+          let holeMask: Parameters<typeof createCafeWorld>[0]['holeMask'];
           if (holeMeshes.length) {
             const area = new THREE.Box3();
             holeMeshes.forEach((m) => area.union(new THREE.Box3().setFromObject(m)));
@@ -1624,11 +1633,22 @@ export default function CafeScene({
             renderer!.setRenderTarget(maskTarget);
             renderer!.render(maskScene, top);
             renderer!.setRenderTarget(previousTarget);
+            // Read back once, so nothing is planted through the café's floors.
+            const { width: mw, height: mh } = maskTarget,
+              covered = new Uint8Array(mw * mh * 4);
+            renderer!.readRenderTargetPixels(maskTarget, 0, 0, mw, mh, covered);
             white.dispose();
             addedTargets.push(maskTarget);
             holeMask = {
               texture: maskTarget.texture,
               rect: new THREE.Vector4(area.min.x, area.min.z, area.max.x, area.max.z),
+              covers: (x, z) => {
+                const px = Math.floor(((x - area.min.x) / w) * mw),
+                  py = Math.floor(((area.max.z - z) / d) * mh);
+                return (
+                  px >= 0 && py >= 0 && px < mw && py < mh && covered[(py * mw + px) * 4] > 127
+                );
+              },
             };
           }
           siteBox = site.clone();
@@ -1823,12 +1843,12 @@ export default function CafeScene({
           lastInteractionAt = performance.now();
         };
         try {
-          const [navData, luna] = await characters;
+          const [navData, luna, guestBody] = await characters;
           if (disposed) return;
           prepareCafeBarWorkspace(model);
           addCafeWalkSurfaces(model);
           const nav = cafePaths(model, navData);
-          people = placeCafePeople(model, nav, luna.scene);
+          people = placeCafePeople(model, nav, luna.scene, guestBody?.scene);
           {
             // Footsteps: what Luna walks on decides the sound (grass, sand, wood, stone, tiles…).
             const crew = people,
@@ -2187,7 +2207,6 @@ export default function CafeScene({
                     lens.position.set(0, 1.1, 0.045);
                     t.add(column, cam, lens);
                     addedMaterials.push(...toonify(t));
-                    toonOutline.addHull(t);
                     scene.add(t);
                     tripod.model = t;
                   }
@@ -2258,38 +2277,7 @@ export default function CafeScene({
               },
             });
           }
-          addedMaterials.push(...toonify(people.root));
-          // Luna's vest: her left half light grey, the right half as before.
-          luna.scene.traverse((node) => {
-            const mesh = node as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            let vest = false;
-            for (let up: THREE.Object3D | null = mesh; up; up = up.parent)
-              if (/Luna_Body_vest/i.test(up.name)) vest = true;
-            if (!vest) return;
-            const m = (mesh.material as THREE.Material).clone();
-            m.onBeforeCompile = (shader) => {
-              shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nvarying float vVestX;')
-                .replace(
-                  '#include <begin_vertex>',
-                  '#include <begin_vertex>\nvVestX = position.x;',
-                );
-              shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', '#include <common>\nvarying float vVestX;')
-                .replace(
-                  '#include <color_fragment>',
-                  `#include <color_fragment>
-                  float vestLeft = smoothstep(-0.002, 0.004, vVestX);
-                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.79, 0.81) * (0.82 + 0.18 * dot(diffuseColor.rgb, vec3(0.6))), vestLeft);`,
-                );
-            };
-            m.customProgramCacheKey = () => 'luna-vest-' + mesh.name;
-            addedMaterials.push(m);
-            mesh.material = m;
-          });
-          toonOutline.addHull(luna.scene);
-          for (const guestModel of people?.guestModels() ?? []) toonOutline.addHull(guestModel);
+          addedMaterials.push(...toonify(people.root).map(plainSurface));
           assetRoot!.add(people.root);
           assetRoot!.updateMatrixWorld(true);
           people.updateActivity(viewRef.current.activity);
@@ -2337,7 +2325,6 @@ export default function CafeScene({
               scale: s,
             });
             addedMaterials.push(...toonify(cat.root));
-            toonOutline.addHull(cat.root);
             scene.add(cat.root);
           }
         } catch (error) {
@@ -2654,7 +2641,7 @@ export default function CafeScene({
             .set(0.03, 0.035, 0.04)
             .lerp(new THREE.Vector3(0.05, 0.03, 0.035), sk.warm)
             .lerp(new THREE.Vector3(0.012, 0.02, 0.045), sk.night);
-          toonOutline.setGrade(gradeTint, gradeLift, 1.08 - 0.2 * sk.night);
+          look.setGrade(gradeTint, gradeLift, 1.08 - 0.2 * sk.night);
           // Shadows are baked once per sun position; refresh when the sun has moved.
           if (
             sunUp > 0.01 &&
@@ -3491,7 +3478,7 @@ export default function CafeScene({
             }
             if (visibleTV) cssRenderer.render(cssScene, camera);
           }
-          toonOutline.render(scene, camera);
+          look.render(scene, camera);
           if (debugPerf) {
             perfFrames++;
             perfCpu += performance.now() - perfStart;
@@ -3612,7 +3599,7 @@ export default function CafeScene({
       (floor.material as THREE.Material).dispose();
       addedMaterials.forEach((m) => m.dispose());
       addedTextures.forEach((t) => t.dispose());
-      toonOutline.dispose();
+      look.dispose();
       sky.dispose();
       world?.dispose();
       bar?.dispose();

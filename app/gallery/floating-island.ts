@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createLunaAnimation } from '../luna/animation';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { lunaCafeRig } from '../luna/cafe-rig';
 
 // The island of the game as a diorama: every hill, tree, house and car has the size, the place and
@@ -228,7 +229,10 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
     read(),
     pictures.loadAsync('/gallery/windstopia/land.webp?v=1'),
     pictures.loadAsync('/gallery/windstopia/near.webp?v=1'),
-    new GLTFLoader().loadAsync('/models/luna-ps1.glb?v=6').catch(() => null),
+    new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync('/models/luna-ps1.glb?v=7')
+      .catch(() => null),
   ]);
   let from = 0;
   const take = <T extends ArrayBufferView>(

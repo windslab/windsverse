@@ -1523,3 +1523,12 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Geser ke samping untuk mengelilingi pulau, geser ke bawah untuk melihat langit. Tekan pulau (`#windstopia/luna`) untuk mendekati Luna.
 - "Masuk ke pulaunya" atau "Main sebagai Luna": kamera turun ke Luna, awan menutup, lalu game terbuka. Tombol Kembali membawa tamu ke ruangan lagi.
 - Diperbaiki: fitur yang dibuka dari tampilan dekat (misalnya `#camera/fujifilm`) sekarang selalu tertutup saat menekan Kembali.
+
+## 85. Grafik game Windstopia lebih lembut dan Luna baru (25 Des 2026)
+
+- Garis tepi kartun dihapus. Gambar akhir diolah di `lib/toon.ts` (`createSoftLook`): bayangan halus di sudut, cahaya lembut, dan warna. Gramofon tetap memakai garis tepi.
+- Semua permukaan punya butiran halus dari satu gambar bersama (`lib/surface-detail.ts`). Wajah, kulit, dan layar tidak (`plainSurface`).
+- Tekstur kafe lebih halus (`lib/cafe-retexture.ts`). Rumput berumpun di sekitar kamera, pohon berdaun, air beriak, dan tanah bertekstur (`lib/cafe-world.ts`). Jumlahnya lebih sedikit di HP.
+- Luna dibuat ulang mengikuti gambar referensi: `scripts/luna/` (`model.js`, `workbench.js`, `pack.mjs`). Hasilnya `luna-ps1.glb?v=7` (2,3 MB) dan preview `?v=7`.
+- Tamu memakai tubuh dari model yang sama (`luna-guest.glb?v=1`), dengan rambut dan kerudung yang mengikuti bentuk kepala (`app/luna/guest-look.ts`).
+- Skrip lama `scripts/luna-ps1/` dan `scripts/build-luna-ps1.mjs` dihapus; masih ada di riwayat git.

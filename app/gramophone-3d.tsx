@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createToonOutline, toonGradient } from '@/lib/toon';
+import { createToonOutline, plainSurface, toonGradient } from '@/lib/toon';
 
 const NOTE_GLYPHS = ['♪', '♫', '♬', '♩'],
   NOTE_COLORS = ['#ffd27a', '#ff9fb2', '#fff4dc', '#9fd6c9'];
@@ -139,7 +139,9 @@ export default function Gramophone3D({ playing }: { playing: boolean }) {
       materials: THREE.Material[] = [],
       textures: THREE.Texture[] = [];
     const toon = (color: string, extra: THREE.MeshToonMaterialParameters = {}) => {
-      const m = new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), ...extra });
+      const m = plainSurface(
+        new THREE.MeshToonMaterial({ color, gradientMap: toonGradient('hard'), ...extra }),
+      );
       materials.push(m);
       return m;
     };

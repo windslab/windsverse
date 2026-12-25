@@ -33,7 +33,13 @@ const CROSS_SHIN = [-1, 1].map((side, i) =>
 /** Seconds for one rest–sip–rest cycle of a seated guest's drink. */
 const DRINK_CYCLE = 11;
 
-export function placeCafePeople(cafe: THREE.Object3D, paths: CafePaths, luna?: THREE.Group) {
+export function placeCafePeople(
+  cafe: THREE.Object3D,
+  paths: CafePaths,
+  luna?: THREE.Group,
+  /** What the guests are made of; Luna's own model when left out. */
+  guestBody?: THREE.Group,
+) {
   const root = new THREE.Group();
   root.name = 'Cafe_People';
   const scale = cafe.getWorldScale(new THREE.Vector3()).x,
@@ -240,7 +246,7 @@ export function placeCafePeople(cafe: THREE.Object3D, paths: CafePaths, luna?: T
       visual.add(serving);
     }
     // Guests in Luna's art style: her model, recoloured per guest (see luna/guest-look.ts).
-    const guest = index > 0 && luna ? guestRig(luna, 1.42 * scale) : null;
+    const guest = index > 0 && luna ? guestRig(guestBody ?? luna, 1.42 * scale) : null;
     if (guest) {
       materials.push(...guest.materials);
       geometries.push(...guest.geometries);
@@ -1527,8 +1533,6 @@ export function placeCafePeople(cafe: THREE.Object3D, paths: CafePaths, luna?: T
       // Handle them like newly arrived visitors on the next update.
       signature = '';
     },
-    /** Guest models (for their outline hulls). */
-    guestModels: () => people.flatMap((p) => (p.guest ? [p.guest.rig.root] : [])),
     /** Hidden while the camera looks through her eyes at the bar. */
     setBaristaVisible(on: boolean) {
       barista.visual.visible = on;

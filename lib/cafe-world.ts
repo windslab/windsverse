@@ -3,8 +3,8 @@
 // tower on its hill. Flat-shaded toon colours so it reads like the illustration, and cheap enough
 // for phones (one terrain mesh, merged mountains, instanced trees).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { markSurface, toonGradient } from './toon';
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { plainSurface, markSurface, toonGradient } from './toon';
 
 /** Small deterministic value noise so the world looks the same on every visit. */
 function makeNoise(seed = 7) {
@@ -46,7 +46,12 @@ export type WorldLayout = {
    * Top-down mask of the café's floors, pond and sidewalk (white = cut the ground away there),
    * covering `rect` = (minX, minZ, maxX, maxZ) in world units, image up = −Z.
    */
-  holeMask?: { texture: THREE.Texture; rect: THREE.Vector4 };
+  holeMask?: {
+    texture: THREE.Texture;
+    rect: THREE.Vector4;
+    /** Whether a spot lies under one of those floors. */
+    covers?: (x: number, z: number) => boolean;
+  };
   /** Road through the scene: a point on its centre line, direction, half width. */
   road?: {
     origin: THREE.Vector3;
@@ -638,6 +643,37 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
     terrainMaterial.customProgramCacheKey = () => 'world-terrain-mask';
   }
   materials.push(terrainMaterial);
+  {
+    // Meadow, earth, sand and rock each get their own grain (from the shared detail picture),
+    // told apart by the colour the ground has there.
+    const before = terrainMaterial.onBeforeCompile,
+      key = terrainMaterial.customProgramCacheKey.bind(terrainMaterial);
+    terrainMaterial.onBeforeCompile = (shader, renderer) => {
+      before.call(terrainMaterial, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec3 own = diffuseColor.rgb;
+          float grassy = smoothstep(0.0, 0.05, own.g - own.r) * smoothstep(0.03, 0.1, own.g - own.b),
+            rocky = (1.0 - grassy) * (1.0 - smoothstep(0.03, 0.08, own.r - own.b));
+          highp vec2 at = vDetailAt.xz;
+          float wide = texture2D(detailMap, at * 0.031).g - 0.5,
+            patchy = texture2D(detailMap, at * 0.13 + 0.37).g - 0.5,
+            blades = texture2D(detailMap, vec2(at.x * 1.9 + at.y * 0.6, at.y * 0.8 - at.x * 0.2)).r - 0.5,
+            near = 1.0 - smoothstep(12.0, 60.0, length(vViewPosition));
+          vec3 meadow = own * (1.0 + wide * 0.5 + patchy * 0.38 + blades * 0.55 * near);
+          meadow += vec3(0.06, 0.035, -0.012) * (wide + patchy * 0.6);
+          vec3 earth = own * (1.0 + patchy * 0.3 + blades * 0.4 * near);
+          float layers = texture2D(detailMap, vec2((at.x + at.y) * 0.05, vDetailAt.y * 0.3)).r - 0.5,
+            cracks = texture2D(detailMap, vec2((at.x - at.y) * 0.22, vDetailAt.y * 0.16)).g - 0.5;
+          vec3 rock = own * (1.0 + layers * 0.6 + cracks * 0.55 + wide * 0.3);
+          diffuseColor.rgb = max(vec3(0.0), mix(mix(earth, meadow, grassy), rock, rocky));
+        }`,
+      );
+    };
+    terrainMaterial.customProgramCacheKey = () => key() + '-grain';
+  }
   islandFade(terrainMaterial);
   markSurface(terrainMaterial, 'ground');
   const terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
@@ -710,7 +746,7 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
   riverGeometry.computeVertexNormals();
   geometries.push(riverGeometry);
   const riverMaterial = new THREE.MeshToonMaterial({
-    color: '#8fc3cb',
+    color: '#7fb7c1',
     gradientMap: toonGradient(),
   });
   riverMaterial.onBeforeCompile = (shader) => {
@@ -726,13 +762,18 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float flow = vRiverUv.y * 3.0 - windTime * 0.6;
-        float streak = smoothstep(0.82, 0.98, sin(flow + sin(vRiverUv.x * 9.0 + vRiverUv.y) * 0.8));
+        highp vec2 runs = vec2(vRiverUv.x * 0.9, vRiverUv.y * 0.42);
+        float ripple = texture2D(detailMap, runs + vec2(0.02, -0.05) * windTime).r
+            + texture2D(detailMap, runs * 1.7 + vec2(-0.03, -0.08) * windTime).g - 1.0,
+          streak = smoothstep(0.2, 0.42, ripple);
+        diffuseColor.rgb *= 1.0 + ripple * 0.35;
         float bank = smoothstep(0.0, 0.12, vRiverUv.x) * smoothstep(1.0, 0.88, vRiverUv.x);
-        diffuseColor.rgb = mix(diffuseColor.rgb * 0.88, diffuseColor.rgb, bank);
-        diffuseColor.rgb += streak * 0.22 * bank;`,
+        // Greener and clearer over the shallows, deeper in the middle.
+        diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.0, 1.02, 0.86), diffuseColor.rgb * vec3(0.76, 0.9, 0.97), bank);
+        diffuseColor.rgb += streak * 0.2 * bank;`,
       );
   };
+  plainSurface(riverMaterial);
   riverMaterial.customProgramCacheKey = () => 'world-river';
   islandFade(riverMaterial);
   markSurface(riverMaterial, 'water');
@@ -761,10 +802,16 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
         '#include <color_fragment>',
         `#include <color_fragment>
         float wave = sin(vSea.x * 0.35 + windTime * 0.7) * sin(vSea.z * 0.31 - windTime * 0.5);
-        float glint = smoothstep(0.86, 0.98, sin(vSea.x * 0.9 + vSea.z * 0.6 + wave * 2.0 + windTime));
-        diffuseColor.rgb += wave * 0.025 + glint * 0.16;`,
+        float swell = texture2D(detailMap, vSea.xz * 0.021 + vec2(0.004, 0.006) * windTime).g
+            + texture2D(detailMap, vSea.zx * 0.053 - vec2(0.007, 0.004) * windTime).g - 1.0,
+          chop = texture2D(detailMap, vSea.xz * 0.16 + vec2(-0.018, 0.012) * windTime).r
+            + texture2D(detailMap, vSea.zx * 0.23 + vec2(0.013, 0.016) * windTime).r - 1.0,
+          close = 1.0 - smoothstep(20.0, 120.0, length(vViewPosition));
+        diffuseColor.rgb *= 1.0 + swell * 0.4 + chop * 0.3 * close;
+        diffuseColor.rgb += wave * 0.02 + smoothstep(0.24, 0.5, chop + swell * 0.4) * 0.2 * close;`,
       );
   };
+  plainSurface(seaMaterial);
   seaMaterial.customProgramCacheKey = () => 'world-sea';
   materials.push(seaMaterial);
   islandFade(seaMaterial);
@@ -1167,18 +1214,123 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
   }
 
   // --- Trees (instanced) -----------------------------------------------------------------------
-  const trunkGeometry = new THREE.CylinderGeometry(0.12, 0.18, 1.4, 6);
-  trunkGeometry.translate(0, 0.7, 0);
-  const canopyGeometry = new THREE.IcosahedronGeometry(1, 1);
-  canopyGeometry.scale(1, 0.85, 1);
-  canopyGeometry.translate(0, 2.1, 0);
+  const trunkGeometry = (() => {
+    // A trunk that spreads at the foot, and three boughs up into the leaves.
+    const stem = new THREE.CylinderGeometry(0.1, 0.17, 1.7, 9, 5, true);
+    stem.translate(0, 0.85, 0);
+    const q = stem.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const y = q.getY(i),
+        k = 1 + 0.55 * Math.exp(-y * 6);
+      q.setXYZ(
+        i,
+        q.getX(i) * k + Math.sin(y * 2.4) * 0.035,
+        y,
+        q.getZ(i) * k + Math.cos(y * 2) * 0.02,
+      );
+    }
+    const boughs = [0.4, 2.5, 4.6].map((turn, i) => {
+      const g = new THREE.CylinderGeometry(0.03, 0.065, 0.8, 6, 1, true);
+      g.translate(0, 0.4, 0);
+      g.rotateZ(-0.75);
+      g.rotateY(turn);
+      g.translate(0, 1.15 + i * 0.12, 0);
+      return g;
+    });
+    const all = mergeGeometries([stem, ...boughs])!;
+    all.computeVertexNormals();
+    return all;
+  })();
+  const canopyGeometry = (() => {
+    const phone = matchMedia('(pointer: coarse)').matches,
+      sprigs = phone ? 60 : 150;
+    // The round crown, bulging in clumps of leaves; darker underneath and between the clumps.
+    const round = new THREE.IcosahedronGeometry(1, phone ? 3 : 5);
+    round.deleteAttribute('uv');
+    round.deleteAttribute('normal');
+    const g = mergeVertices(round),
+      q = g.attributes.position,
+      tone = new Float32Array(q.count * 3),
+      v = new THREE.Vector3(),
+      clumps = Array.from({ length: 26 }, (_, i) => {
+        const y = 1 - ((i + 0.5) / 26) * 2,
+          a = i * 2.399963;
+        return new THREE.Vector3(
+          Math.cos(a) * Math.sqrt(1 - y * y),
+          y,
+          Math.sin(a) * Math.sqrt(1 - y * y),
+        );
+      });
+    for (let i = 0; i < q.count; i++) {
+      v.fromBufferAttribute(q, i).normalize();
+      // Distance to the nearest clump's middle.
+      const d = clumps.reduce(
+          (least, c, k) => Math.min(least, c.distanceTo(v) * (0.9 + ((k * 7) % 5) * 0.06)),
+          9,
+        ),
+        bulge = Math.sqrt(Math.max(0, 1 - (d / 0.52) ** 2)),
+        shade = (0.5 + 0.52 * bulge) * (0.72 + 0.34 * THREE.MathUtils.smoothstep(v.y, -0.8, 0.7));
+      v.multiplyScalar(0.8 + bulge * 0.27);
+      q.setXYZ(i, v.x, v.y, v.z);
+      tone.fill(shade * 1.12, i * 3, i * 3 + 3);
+    }
+    round.dispose();
+    g.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+    g.computeVertexNormals();
+    // Sprigs of leaves standing out of it, so the outline is leafy and not a ball's.
+    const spots: number[] = [],
+      ups: number[] = [],
+      tones: number[] = [],
+      side = new THREE.Vector3(),
+      tip = new THREE.Vector3();
+    for (let i = 0; i < sprigs; i++) {
+      const y = 1 - ((i + 0.5) / sprigs) * 1.75,
+        a = i * 2.399963 + 0.7;
+      v.set(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
+      side
+        .set(Math.sin(i * 4.1), Math.cos(i * 2.7), Math.sin(i * 1.3 + 2))
+        .cross(v)
+        .normalize();
+      tip.crossVectors(v, side);
+      const k =
+        (0.8 + 0.3 * THREE.MathUtils.smoothstep(y, -0.7, 0.7)) * (0.85 + ((i * 7) % 10) * 0.035);
+      for (const turn of phone ? [-0.6, 0.6] : [-0.9, 0, 0.9]) {
+        const out = tip
+            .clone()
+            .multiplyScalar(Math.sin(turn))
+            .addScaledVector(v, Math.cos(turn) * 0.75),
+          at = v.clone().multiplyScalar(0.9),
+          wide = side.clone().multiplyScalar(0.045);
+        const end = at.clone().addScaledVector(out, 0.24),
+          mid = at.clone().addScaledVector(out, 0.12);
+        // A leaf: a slim diamond.
+        for (const p of [at, mid.clone().add(wide), end, at, end, mid.clone().sub(wide)]) {
+          spots.push(p.x, p.y, p.z);
+          ups.push(v.x, v.y, v.z);
+          tones.push(k, k, k);
+        }
+      }
+    }
+    const leaves = new THREE.BufferGeometry();
+    leaves.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
+    leaves.setAttribute('normal', new THREE.Float32BufferAttribute(ups, 3));
+    leaves.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+    const solid = g.toNonIndexed(),
+      all = mergeGeometries([solid, leaves])!;
+    [g, solid, leaves].forEach((n) => n.dispose());
+    all.scale(1, 0.85, 1);
+    all.translate(0, 2.1, 0);
+    return all;
+  })();
   geometries.push(trunkGeometry, canopyGeometry);
   const trunkMaterial = new THREE.MeshToonMaterial({
-    color: '#6b4a32',
+    color: '#6d5a45',
     gradientMap: toonGradient(),
   });
   const canopyMaterial = new THREE.MeshToonMaterial({
     color: '#ffffff',
+    vertexColors: true,
+    side: THREE.DoubleSide,
     gradientMap: toonGradient(),
   });
   canopyMaterial.onBeforeCompile = (shader) => {
@@ -1197,6 +1349,22 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
         transformed.x += treeSway * 0.09 * max(0.0, transformed.y - 1.2);
         transformed.z += cos(windTime * 1.1 + treeBase.z * 0.31) * 0.05 * max(0.0, transformed.y - 1.2);`,
       );
+    // Both sides of a leaf are lit like the crown it grows on.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+    );
+    // Leaves: light and dark flecks, more of them than the grain other things have.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      highp vec3 leafUv = vDetailAt * 1.45;
+      float leaf = (texture2D(detailMap, leafUv.zy).r - 0.5) * detailSide.x
+        + (texture2D(detailMap, leafUv.xz).r - 0.5) * detailSide.y
+        + (texture2D(detailMap, leafUv.xy).r - 0.5) * detailSide.z;
+      diffuseColor.rgb *= 1.0 + leaf * 1.1;
+      diffuseColor.rgb += vec3(0.05, 0.055, 0.0) * max(0.0, leaf);`,
+    );
   };
   canopyMaterial.customProgramCacheKey = () => 'world-tree-wind';
   islandFade(canopyMaterial);
@@ -1244,6 +1412,58 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
   trunks.name = 'World_TreeTrunks';
   canopies.name = 'World_TreeCanopies';
   group.add(trunks, canopies);
+  {
+    // The soft shade each tree throws on the grass (the sun's own shadows only reach so far).
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d')!,
+      fade = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, 'rgba(28,38,20,.5)');
+    fade.addColorStop(0.55, 'rgba(28,38,20,.32)');
+    fade.addColorStop(1, 'rgba(28,38,20,0)');
+    x.fillStyle = fade;
+    x.fillRect(0, 0, 64, 64);
+    const picture = new THREE.CanvasTexture(c);
+    picture.colorSpace = THREE.SRGBColorSpace;
+    const pool = new THREE.PlaneGeometry(3.2, 3.2);
+    pool.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+      map: picture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    islandFade(material);
+    geometries.push(pool);
+    materials.push(material);
+    textures.push(picture);
+    const pools = new THREE.InstancedMesh(pool, material, treeSpots.length),
+      at = new THREE.Vector3(),
+      size = new THREE.Vector3(),
+      turn = new THREE.Quaternion(),
+      slope = new THREE.Vector3();
+    treeSpots.forEach((m, i) => {
+      m.decompose(at, turn, size);
+      const e = 0.8;
+      slope
+        .set(
+          height(at.x - e, at.z) - height(at.x + e, at.z),
+          2 * e,
+          height(at.x, at.z - e) - height(at.x, at.z + e),
+        )
+        .normalize();
+      at.y += 0.16;
+      pools.setMatrixAt(
+        i,
+        new THREE.Matrix4().compose(at, turn.setFromUnitVectors(up, slope), size),
+      );
+    });
+    pools.name = 'World_TreeShade';
+    pools.renderOrder = 1;
+    group.add(pools);
+  }
 
   // --- Observatory tower (the panorama landmark) ----------------------------------------------
   // After the painted reference, narrowing a little toward the top like a lighthouse. Stone steps
@@ -2308,6 +2528,182 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
       ? a + (b - a) * tx + (c - a) * tz
       : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
   };
+  // --- Grass: tufts on the meadow round whoever is looking, laid cell by cell as they move --------
+  const grass = (() => {
+    const phone = matchMedia('(pointer: coarse)').matches,
+      CELL = 2.6,
+      REACH = phone ? 4 : 6,
+      EACH = phone ? 44 : 96,
+      SIDE = REACH * 2 + 1,
+      blades: number[] = [],
+      tones: number[] = [],
+      ups: number[] = [];
+    for (let b = 0; b < 5; b++) {
+      const a = b * 2.4,
+        far = 0.02 + (b % 3) * 0.022,
+        tall = 0.105 + ((b * 7) % 5) * 0.019,
+        x = Math.cos(a) * far,
+        z = Math.sin(a) * far,
+        wx = Math.cos(a + 1.3) * 0.011,
+        wz = Math.sin(a + 1.3) * 0.011,
+        lx = Math.cos(a) * 0.045,
+        lz = Math.sin(a) * 0.045,
+        mid = tall * 0.55;
+      const low = [x - wx, 0, z - wz, x + wx, 0, z + wz],
+        bend = [
+          x - wx * 0.8 + lx * 0.3,
+          mid,
+          z - wz * 0.8 + lz * 0.3,
+          x + wx * 0.8 + lx * 0.3,
+          mid,
+          z + wz * 0.8 + lz * 0.3,
+        ],
+        tip = [x + lx, tall, z + lz];
+      blades.push(
+        ...low,
+        ...bend.slice(0, 3),
+        ...low.slice(3),
+        ...bend.slice(3),
+        ...bend.slice(0, 3),
+        ...bend,
+        ...tip,
+      );
+      for (const k of [0.72, 0.72, 1.02, 0.72, 1.02, 1.02, 1.02, 1.02, 1.42])
+        tones.push(k * 1.04, k, k * 0.8);
+      for (let i = 0; i < 9; i++) ups.push(0, 1, 0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(ups, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+    const m = plainSurface(
+      new THREE.MeshToonMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        gradientMap: toonGradient(),
+      }),
+    );
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.windTime = windTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float windTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vec3 root = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+          // They grow out of the ground towards the edge of the ring, instead of popping up.
+          transformed.y *= 1.0 - smoothstep(${(REACH * CELL * 0.6).toFixed(1)}, ${(REACH * CELL * 0.98).toFixed(1)}, distance(root.xz, cameraPosition.xz));
+          float gust = sin(windTime * 1.6 + root.x * 0.7 + root.z * 0.5) + 0.5 * sin(windTime * 3.1 + root.x * 1.9);
+          transformed.xz += vec2(0.8, 0.5) * gust * transformed.y * transformed.y * 0.9;`,
+        );
+      // Lit like the ground they stand on, from either side.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_begin>',
+        'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+      );
+    };
+    m.customProgramCacheKey = () => 'world-grass';
+    islandFade(m);
+    markSurface(m, 'ground');
+    geometries.push(g);
+    materials.push(m);
+    const mesh = new THREE.InstancedMesh(g, m, SIDE * SIDE * EACH);
+    mesh.name = 'World_Grass';
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.setColorAt(0, new THREE.Color());
+    group.add(mesh);
+    const held: string[] = [],
+      cell = size / segments,
+      row = segments + 1,
+      x0 = islandCentre.x - size / 2,
+      z0 = islandCentre.z - size / 2,
+      matrix = new THREE.Matrix4(),
+      gone = new THREE.Matrix4().makeScale(0, 0, 0),
+      at = new THREE.Vector3(),
+      turn = new THREE.Quaternion(),
+      big = new THREE.Vector3(),
+      tint = new THREE.Color(),
+      apron = 0.14;
+    const lay = (slot: number, cx: number, cz: number) => {
+      for (let k = 0; k < EACH; k++) {
+        const seed = cx * 157.31 + cz * 311.7 + k * 17.13,
+          x = (cx + scatter(seed)) * CELL,
+          z = (cz + scatter(seed + 5.7)) * CELL,
+          fx = (x - x0) / cell,
+          fz = (z - z0) / cell,
+          ix = Math.floor(fx),
+          iz = Math.floor(fz),
+          id = slot * EACH + k;
+        mesh.setMatrixAt(id, gone);
+        if (ix < 0 || iz < 0 || ix >= segments || iz >= segments) continue;
+        const covers = layout.holeMask?.covers;
+        if (
+          covers
+            ? covers(x, z) ||
+              covers(x + apron, z) ||
+              covers(x - apron, z) ||
+              covers(x, z + apron) ||
+              covers(x, z - apron)
+            : bounds.containsPoint(at.set(x, bounds.min.y, z))
+        )
+          continue;
+        const tx = fx - ix,
+          tz = fz - iz,
+          a = iz * row + ix,
+          // The triangle of the ground it stands in.
+          [o, p, q, u, v] =
+            tx + tz < 1
+              ? [a, a + 1, a + row, tx, tz]
+              : [a + row + 1, a + row, a + 1, 1 - tx, 1 - tz],
+          of = (list: ArrayLike<number>, n: number) =>
+            list[o * 3 + n] +
+            (list[p * 3 + n] - list[o * 3 + n]) * u +
+            (list[q * 3 + n] - list[o * 3 + n]) * v,
+          red = of(colors, 0),
+          green = of(colors, 1),
+          blue = of(colors, 2);
+        // Only where the ground is grass.
+        const lush = Math.min((green - red) / 0.05, (green - blue - 0.03) / 0.07);
+        if (lush < 0.2 + scatter(seed + 9.1) * 0.35) continue;
+        if (pathDistance(x, z) < 1.1 || trailDistance(x, z) < 1.1) continue;
+        const { roadGap } = flatZone(x, z);
+        if (roadGap < 0.7) continue;
+        const s = (0.7 + scatter(seed + 2.2) * 0.75) * (0.8 + noise(x * 0.3, z * 0.3) * 0.5);
+        matrix.compose(
+          at.set(x, of(pos.array, 1) - 0.01, z),
+          turn.setFromAxisAngle(up, scatter(seed + 3.3) * 6.28),
+          big.set(s * 1.15, s, s * 1.15),
+        );
+        mesh.setMatrixAt(id, matrix);
+        const light = 0.98 + scatter(seed + 4.4) * 0.3;
+        mesh.setColorAt(id, tint.setRGB(red * light * 1.05, green * light, blue * light));
+      }
+    };
+    return (eye: THREE.Vector3) => {
+      const ex = Math.floor(eye.x / CELL),
+        ez = Math.floor(eye.z / CELL),
+        ground = groundY + 26;
+      mesh.visible = eye.y < ground;
+      if (!mesh.visible) return;
+      let left = held.length ? 10 : SIDE * SIDE;
+      for (let ring = 0; ring <= REACH && left > 0; ring++)
+        for (let dx = -ring; dx <= ring && left > 0; dx++)
+          for (let dz = -ring; dz <= ring && left > 0; dz++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+            const cx = ex + dx,
+              cz = ez + dz,
+              slot = (((cx % SIDE) + SIDE) % SIDE) * SIDE + (((cz % SIDE) + SIDE) % SIDE),
+              name = cx + ',' + cz;
+            if (held[slot] === name) continue;
+            held[slot] = name;
+            lay(slot, cx, cz);
+            left--;
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.instanceColor!.needsUpdate = true;
+          }
+    };
+  })();
   const plantY = (x: number, z: number) => Math.min(height(x, z), groundShown(x, z)) - 0.04;
 
   // --- Along the mountain trail: the faint path itself, lanterns, viewpoint benches, a
@@ -3637,6 +4033,7 @@ export function createCafeWorld(layout: WorldLayout, windTime: { value: number }
     },
     /** Hide the flower and grass patches far from the camera (call every few frames). */
     cull(eye: THREE.Vector3) {
+      grass(eye);
       for (const p of patches) p.mesh.visible = p.centre.distanceTo(eye) - p.radius < PATCH_VIEW;
     },
     dispose() {
