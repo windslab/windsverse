@@ -2,22 +2,38 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice } from './bookcase';
 import { bar, CLOTH, finished, Kit, WOOD_X, WOOD_Y, type Finish } from './cameras';
-import { acoustic, cajon, CHROME, cord, cushion, INK, MATT, pot, STEEL } from './instruments';
+import {
+  acoustic,
+  cajon,
+  CHROME,
+  cord,
+  cushion,
+  digitalPiano,
+  INK,
+  MATT,
+  pot,
+  STEEL,
+} from './instruments';
 import { carpet } from './photo-studio';
 import { roomMirror } from './room-mirror';
+import { askew, laid, mirrorMarks, plyMarks, shaped, sheet, wallMarks, wob } from './wear';
 
 // Noisegasm: the corner for live acoustics at the café, as a small square room. A bench under a mirror
 // framed in wood, a guitar, a cajon, a lamp. Over the mirror a sheet of plywood slopes up from the wall
 // with a second mirror in it, just as wide, and where that one ends the ceiling runs on level. Beside
 // the mirror somebody has drawn the solar system on the wall with a marker. Seen from the doorway
-// (z = 0) it lies along -z.
+// (z = 0) it lies along -z. All of it stands on a low stage of concrete; before that the floor of the
+// hall runs on.
 
 const HALF = 1.98,
   FRONT = -0.36,
   /** The wall with the mirror, and how high it is up to the plywood. */
-  WALL = { z: -5.2, high: 2.5 },
+  WALL = { z: -5.2, high: 2.68 },
+  /** The table stands in the middle before the bench; the stage ends half a metre in front of it. */
+  T = { x: 0, z: WALL.z + 1.16, h: 0.44, r: 0.322 },
+  STAGE = { h: 0.18, deep: 1.16 + 0.322 + 0.5 },
   /** The mirror over the bench; its frame is `rim` wide. The one in the slope is as wide as both. */
-  LOOK = { x: 0, y: 1.42, w: 1.6, h: 1.12 },
+  LOOK = { x: 0, y: 1.6, w: 1.6, h: 1.12 },
   rim = 0.088,
   WIDE = LOOK.w + rim * 2,
   /** The sloping sheet: a strip of wood, the mirror, and a narrow strip again. */
@@ -27,8 +43,15 @@ const HALF = 1.98,
   ROOF = { deep: RL * Math.cos(SLOPE), rise: RL * Math.sin(SLOPE) },
   HIGH = WALL.high + ROOF.rise;
 /** What one looks at from the door, and how far one stands from it. */
-export const SCENE = { x: 0, y: 1.58, z: WALL.z + 1.05, far: 3.65 };
-export const MURAL_SPOT = { x: 1.42, y: 1.42, z: WALL.z, w: 0.84, h: 1.82 };
+export const SCENE = { x: 0, y: 1.5, z: WALL.z + 1.05, far: 3.65 };
+export const MURAL_SPOT = {
+  x: 1.42,
+  // Its first letters begin at the height of the mirror's frame.
+  y: LOOK.y + LOOK.h / 2 + rim + 0.052 - 0.91,
+  z: WALL.z,
+  w: 0.84,
+  h: 1.82,
+};
 
 const PINE: Finish = [0x9c6a35, 0.55, 0, WOOD_Y],
   PINE_X: Finish = [0x9c6a35, 0.55, 0, WOOD_X],
@@ -574,7 +597,7 @@ export function acousticStage(
     fine = coarse ? 16 : 24,
     k = new Kit(fine, coarse ? 1 : 2),
     { z: Z } = WALL,
-    TOP = 0;
+    TOP = STAGE.h;
   const put = <M extends THREE.Material>(g: THREE.BufferGeometry, m: M, x = 0, y = 0, z = 0) => {
     const one = new THREE.Mesh(g, m);
     one.position.set(x, y, z);
@@ -624,6 +647,87 @@ export function acousticStage(
   );
   put(new THREE.ShapeGeometry(doorway).rotateY(Math.PI), white, 0, 0, FRONT);
 
+  // Years of use on them.
+  const sharp = coarse ? 2 : 4,
+    marks = [wallMarks(HALF * 2, WALL.high, sharp, 71), wallMarks(long, HIGH, sharp, 72)];
+  put(new THREE.PlaneGeometry(HALF * 2, WALL.high), laid(marks[0]), 0, WALL.high / 2, Z + 0.0015);
+  for (const s of [-1, 1])
+    put(
+      new THREE.PlaneGeometry(long, HIGH).rotateY((-s * Math.PI) / 2),
+      laid(marks[1]),
+      s * (HALF - 0.0015),
+      HIGH / 2,
+      (Z + FRONT) / 2,
+    );
+
+  // ——— The stage: a slab cast by hand. Its edge is worn round and has lost a few chips.
+  const concrete = plaster(0x8b8880),
+    chips = [
+      [-1.62, 0.05, 0.03],
+      [-0.94, 0.03, 0.014],
+      [-0.21, 0.07, 0.022],
+      [0.38, 0.025, 0.02],
+      [0.86, 0.09, 0.016],
+      [1.57, 0.04, 0.034],
+    ],
+    front = Z + STAGE.deep,
+    nose = 0.03;
+  put(
+    metres(HALF * 2, STAGE.deep - nose).rotateX(-Math.PI / 2),
+    concrete,
+    0,
+    TOP,
+    Z + (STAGE.deep - nose) / 2,
+  );
+  {
+    const N = coarse ? 150 : 330,
+      line = [
+        [-nose, 0],
+        [-nose * 0.55, -0.0025],
+        [-nose * 0.22, -0.009],
+        [-0.002, -0.021],
+        [0, -0.04],
+        [0, -0.09],
+        [0, -TOP],
+      ],
+      at: number[] = [],
+      uv: number[] = [],
+      index: number[] = [];
+    for (let i = 0; i <= N; i++) {
+      const x = -HALF + (i / N) * HALF * 2;
+      let gone = 0;
+      for (const [cx, wide, deep] of chips)
+        gone += deep * Math.exp(-(((x - cx) / wide) ** 2)) * (0.8 + 0.35 * wob(x * 60, cx));
+      line.forEach(([dz, dy], q) => {
+        const hit = [0, 0.5, 0.9, 1, 0.55, 0.05, 0][q],
+          rough = q ? 0.0022 * wob(x * 16, q * 1.3) + 0.0014 * wob(x * 60, q * 3) : 0;
+        at.push(x, TOP + dy - gone * hit * 0.7, front + dz - gone * hit + rough);
+        uv.push(x, dy - dz);
+        if (i && q) {
+          const n = line.length,
+            a = (i - 1) * n + q - 1,
+            b = i * n + q - 1;
+          index.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+      });
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    put(g, concrete).castShadow = true;
+  }
+  const trodden = wallMarks(HALF * 2, STAGE.deep, sharp, 73);
+  marks.push(trodden);
+  put(
+    new THREE.PlaneGeometry(HALF * 2, STAGE.deep - nose).rotateX(-Math.PI / 2),
+    laid(trodden),
+    0,
+    TOP + 0.001,
+    Z + (STAGE.deep - nose) / 2,
+  );
+
   // ——— The plywood: the sloping sheets first, `x` along the wall and `y` up the slope.
   const PLY = (i: number): Finish => [[0xa87438, 0xb07b3d, 0xa27036][i % 3], 0.5, 0, WOOD_X],
     nails = (kit: Kit, x: number, y: number, w: number, h: number) => {
@@ -643,7 +747,8 @@ export function acousticStage(
     [0, -HALF, 0.94],
     [1, -HALF + 0.94, HALF * 2 - 0.94],
   ]) {
-    roof.box(PLY(i), w - 0.004, RL, 0.014, x + w / 2, 0, -0.007, 0);
+    roof.box(PLY(i), w - 0.005, RL - 0.003, 0.014, x + w / 2, 0, -0.007 - i * 0.002, 0);
+    roof.parts.push(askew(roof.parts.pop()!, 0, 0, i ? -0.0006 : 0.0011));
     nails(roof, x, 0, w, RL);
   }
   // Level from where the mirror ends: three rows of sheets, their joints staggered.
@@ -656,7 +761,10 @@ export function acousticStage(
       [r + 2, -HALF, split + HALF],
       [r, split, HALF - split],
     ]) {
-      flat.box(PLY(i), w - 0.004, row - 0.004, 0.014, x + w / 2, r * row, -0.007, 0);
+      flat.box(PLY(i), w - 0.005, row - 0.008, 0.014, x + w / 2, r * row, -0.007, 0);
+      flat.parts.push(
+        askew(flat.parts.pop()!, 0.0016 * wob(r, w), 0.0016 * wob(w, r, 2), 0.0028 * wob(r * 3, w)),
+      );
       nails(flat, x, r * row, w, row);
     }
   }
@@ -686,6 +794,7 @@ export function acousticStage(
       0.012,
       0.004,
     );
+  roof.parts.push(...roof.parts.splice(-6).map((g, i) => askew(g, 0, 0, 0.09 * wob(i * 2.1, i))));
   roof.box(
     [0x8fa39a, 0.2, 0.3],
     HOLE.w + 0.012,
@@ -722,6 +831,30 @@ export function acousticStage(
     tilt.clone().multiply(new THREE.Matrix4().makeTranslation(above, HOLE.y, 0.0135)),
   );
   group.add(behind, over);
+  // Marks on the plywood and on the glass.
+  const old = [
+    plyMarks(HALF * 2, RL, sharp, 81),
+    plyMarks(HALF * 2, FRONT - far, sharp * 0.8, 82),
+    mirrorMarks(LOOK.w, LOOK.h, sharp, 83),
+    mirrorMarks(HOLE.w, HOLE.h, sharp, 84),
+  ];
+  marks.push(...old);
+  const film = (map: THREE.Texture) =>
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  put(new THREE.PlaneGeometry(HALF * 2, RL), laid(old[0])).applyMatrix4(
+    tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, RL / 2, 0.0022)),
+  );
+  put(
+    new THREE.PlaneGeometry(HALF * 2, FRONT - far).rotateX(Math.PI / 2),
+    laid(old[1]),
+    0,
+    HIGH - 0.003,
+    (FRONT + far) / 2,
+  );
+  put(new THREE.PlaneGeometry(LOOK.w, LOOK.h), film(old[2]), LOOK.x, LOOK.y, Z + 0.024);
+  put(new THREE.PlaneGeometry(HOLE.w, HOLE.h), film(old[3])).applyMatrix4(
+    tilt.clone().multiply(new THREE.Matrix4().makeTranslation(above, HOLE.y, 0.0152)),
+  );
   // Its frame: four boards, the upright ones between the other two.
   for (const s of [-1, 1]) {
     k.box(
@@ -754,6 +887,12 @@ export function acousticStage(
           Z + 0.0425,
         );
   }
+  // Sawn and nailed by hand: no corner closes perfectly, no board has the colour of the next.
+  k.parts.push(
+    ...k.parts
+      .splice(-12)
+      .map((g, i) => (i % 6 > 1 ? g : askew(g, 0, 0, 0.0036 * wob(i * 1.9, i)))),
+  );
   // ——— What hangs on the wall. The speaker, and its wire up to the plywood.
   const box1 = new Kit(fine, 2),
     shell = new THREE.Shape(
@@ -779,19 +918,20 @@ export function acousticStage(
     box1
       .make()
       .rotateX(0.2)
-      .rotateY(0.1)
-      .translate(0.08, 2.17, Z + 0.17),
+      .rotateY(0.13)
+      .rotateZ(-0.035)
+      .translate(0.08, 2.35, Z + 0.17),
   );
-  k.box(MATT, 0.05, 0.07, 0.04, 0.07, 2.21, Z + 0.02, 0.006);
+  k.box(MATT, 0.05, 0.07, 0.04, 0.07, 2.39, Z + 0.02, 0.006);
   cord(
     k,
     INK,
     [
-      [0.05, 2.27, Z + 0.03],
-      [-0.05, 2.31, Z + 0.008],
-      [-0.1, 2.4, Z + 0.006],
-      [-0.24, 2.46, Z + 0.008],
-      [-0.3, 2.51, Z + 0.02],
+      [0.05, 2.45, Z + 0.03],
+      [-0.05, 2.49, Z + 0.008],
+      [-0.1, 2.58, Z + 0.006],
+      [-0.24, 2.64, Z + 0.008],
+      [-0.3, 2.69, Z + 0.02],
     ],
     0.0032,
   );
@@ -799,13 +939,15 @@ export function acousticStage(
     k,
     INK,
     [
-      [-0.3, 2.49, Z + 0.012],
-      [-0.5, 2.44, Z + 0.006],
-      [-0.8, 2.46, Z + 0.006],
-      [-0.95, 2.5, Z + 0.012],
+      [-0.3, 2.67, Z + 0.012],
+      [-0.5, 2.62, Z + 0.006],
+      [-0.8, 2.64, Z + 0.006],
+      [-0.95, 2.68, Z + 0.012],
     ],
     0.0032,
   );
+  /** Halfway between the frame of the mirror and the corner on the left. */
+  const BETWEEN = -(HALF + WIDE / 2) / 2;
   // A small print, half behind the lamp.
   put(
     new THREE.PlaneGeometry(0.2, 0.27),
@@ -827,10 +969,21 @@ export function acousticStage(
         }
       }),
     }),
-    -1.43,
-    1.6,
-    Z + 0.004,
-  );
+    -1.83,
+    1.87,
+    Z + 0.006,
+  ).rotation.set(-0.02, 0, 0.045);
+  for (const [x, y, turn] of [
+    [-1.92, 2.0, 0.7],
+    [-1.74, 2.01, -0.6],
+  ])
+    k.parts.push(
+      new Kit(8, 0)
+        .add(new THREE.PlaneGeometry(0.05, 0.018), [0xb9a878, 0.8, 0])
+        .make()
+        .rotateZ(turn)
+        .translate(x, y, Z + 0.0085),
+    );
   // The telephone: the handset on its left, a curly cord down and up again.
   const phone = new Kit(fine, 2);
   phone.box(BEIGE, 0.215, 0.235, 0.034, 0, 0, 0.017, 0.012);
@@ -885,7 +1038,7 @@ export function acousticStage(
     curl.push(p.add(new THREE.Vector3(Math.cos(a) * 0.0075, 0, Math.sin(a) * 0.0075)));
   }
   phone.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl), TURNS * 7, 0.0021, 4), BEIGE);
-  k.parts.push(phone.make().scale(1.18, 1.18, 1.18).translate(-1.1, 1.4, Z));
+  k.parts.push(phone.make().scale(1.18, 1.18, 1.18).rotateZ(0.022).translate(BETWEEN, 1.56, Z));
 
   // ——— The bench: a frame of black square tube, white drawers, a dark cushion, a white back.
   const BENCH = { x: 0, z: Z + 0.34, w: WIDE, d: 0.62, seat: 0.37 },
@@ -903,7 +1056,38 @@ export function acousticStage(
   b.box(FRAME, BENCH.w - tube * 2, tube, tube, 0, 0.72 - tube, -bd, 0.003);
   b.box(WHITE, BENCH.w - tube * 2, 0.3, 0.02, 0, bs, -bd, 0);
   b.box(WHITE, BENCH.w - 0.01, 0.016, BENCH.d - 0.01, 0, bs, 0, 0.004);
-  b.add(cushion(BENCH.w - 0.03, 0.062, BENCH.d - 0.07, 0.028, 0.004), GREEN, 0, bs + 0.047, 0.018);
+  // The seat has kept the shape of those who sat on it.
+  const dent = (x: number, z: number) =>
+    0.013 * Math.exp(-(((x + 0.12) / 0.2) ** 2) - ((z - 0.02) / 0.17) ** 2) +
+    0.01 * Math.exp(-(((x - 0.5) / 0.17) ** 2) - ((z - 0.03) / 0.16) ** 2);
+  b.add(
+    shaped(cushion(BENCH.w - 0.03, 0.066, BENCH.d - 0.07, 0.028, 0.006), (p) => {
+      if (p.y > 0) p.y -= dent(p.x, p.z) - 0.0016 * wob(p.x * 9, p.z * 11);
+      p.z += 0.003 * wob(p.x * 5, p.y * 20, 3);
+    }),
+    GREEN,
+    0,
+    bs + 0.049,
+    0.018,
+  );
+  // Its piping.
+  const pipe = (y: number) => {
+    const [a, c] = [(BENCH.w - 0.036) / 2, (BENCH.d - 0.076) / 2],
+      points: number[][] = [];
+    for (const [sx, sz] of [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ])
+      for (const t of sx * sz > 0 ? [0.02, 0.5, 0.98] : [0.06, 0.5, 0.94]) {
+        const [x, z] =
+          sx * sz > 0 ? [sx * a * (1 - 2 * t), sz * c] : [sx * a, sz * c * (1 - 2 * t)];
+        points.push([x * 0.997, y + 0.0015 * wob(x * 6, z * 6), 0.018 + z * 0.99]);
+      }
+    cord(b, [0x1a2822, 0.85, 0, CLOTH], points, 0.0036, true);
+  };
+  pipe(bs + 0.069);
   // Under the seat a white chest with two drawers, both shut, side by side.
   const low = 0.068,
     tall = bs - tube - low - 0.006,
@@ -912,27 +1096,90 @@ export function acousticStage(
   b.box([0xb9b6ad, 0.6, 0], BENCH.w - tube * 2, tall, BENCH.d - 0.05, 0, low, -0.012, 0);
   for (const s of [-1, 1])
     b.box(WHITE, cell - 0.008, tall - 0.012, 0.018, (s * cell) / 2, low, face, 0.003);
+  // One of them closes a hair less well; a slot in each for the fingers.
+  b.parts.push(askew(b.parts.pop()!, 0, 0, 0.0028));
+  for (const s of [-1, 1])
+    b.box(
+      [0x2a2825, 0.9, 0],
+      0.1,
+      0.012,
+      0.003,
+      (s * cell) / 2,
+      low + tall - 0.028,
+      face + 0.0088,
+      0,
+    );
   b.box(FRAME, BENCH.w - tube * 2, 0.016, tube, 0, 0.055, bd, 0.002);
-  // A cushion at one end.
+  // A cushion at one end, a throw over the back at the other, and a small cushion against it.
   b.add(
-    cushion(0.4, 0.34, 0.13, 0.05, 0.04).rotateX(-0.3).rotateY(0.25),
+    shaped(cushion(0.4, 0.34, 0.13, 0.05, 0.04), (p) => {
+      p.y -= 0.03 * Math.exp(-((p.x / 0.07) ** 2)) * Math.max(0, p.y / 0.17);
+      p.z += 0.006 * wob(p.x * 14, p.y * 14);
+    })
+      .rotateX(-0.3)
+      .rotateZ(0.06)
+      .rotateY(0.25),
     [0x57564f, 0.95, 0, CLOTH],
     -0.63,
-    bs + 0.24,
+    bs + 0.235,
     -0.13,
   );
+  b.add(
+    shaped(cushion(0.32, 0.28, 0.1, 0.04, 0.034), (p) => {
+      p.z += 0.005 * wob(p.x * 16, p.y * 13, 4);
+    })
+      .rotateZ(-0.17)
+      .rotateX(-0.42)
+      .rotateY(-0.2),
+    [0x4a1d15, 0.95, 0, CLOTH],
+    0.52,
+    bs + 0.2,
+    -0.11,
+  );
+  const fall = new THREE.CatmullRomCurve3(
+      [
+        [0.09, -bd + 0.19],
+        [0.092, -bd + 0.1],
+        [0.13, -bd + 0.045],
+        [0.25, -bd + 0.034],
+        [0.35, -bd + 0.028],
+        [0.366, 0.002 - bd],
+        [0.35, -bd - 0.026],
+        [0.3, -bd - 0.027],
+      ].map(([y, z]) => new THREE.Vector3(0, bs + y, z)),
+    ),
+    cloth = new THREE.PlaneGeometry(1, 1, 26, 34);
+  for (let i = 0; i < cloth.attributes.position.count; i++) {
+    const u = cloth.attributes.position.getX(i),
+      v = cloth.attributes.position.getY(i) + 0.5,
+      p = fall.getPointAt(v),
+      fold = Math.sin(u * 34 + v * 2.2) * 0.0042 + 0.005 * wob(u * 9, v * 5);
+    cloth.attributes.position.setXYZ(
+      i,
+      0.55 + u * (0.4 + 0.03 * wob(v * 4, 1)) + (1 - v) * 0.05,
+      p.y + (v < 0.3 ? Math.abs(fold) : 0) + (v < 0.02 ? 0.01 * wob(u * 20, 3) : 0),
+      p.z + (v > 0.2 && v < 0.75 ? Math.abs(fold) * 1.3 : 0) + (v < 0.02 ? 0.02 * u : 0),
+    );
+  }
+  cloth.computeVertexNormals();
+  const throwOver = new THREE.Mesh(
+    cloth.deleteAttribute('uv').translate(BENCH.x, TOP, BENCH.z),
+    new THREE.MeshStandardMaterial({ color: 0x8a6a3c, roughness: 1, side: THREE.DoubleSide }),
+  );
+  throwOver.castShadow = throwOver.receiveShadow = true;
+  group.add(throwOver);
   placed(b.make(), BENCH.x, TOP, BENCH.z);
-  // The guitar lies on it, leaning against the back.
+  // The guitar stands behind the cajon, its neck against the wall.
   k.parts.push(
     acoustic(fine)
-      .rotateZ(-Math.PI / 2)
-      .rotateX(-0.98)
-      .rotateY(0.05)
-      .translate(BENCH.x - 0.36, TOP + bs + 0.215, BENCH.z + 0.09),
+      .rotateX(-0.2)
+      .rotateZ(-0.03)
+      .rotateY(0.1)
+      .translate(-1.13, TOP + 0.016, Z + 0.262),
   );
 
   // ——— Lamp, cajon, table with the microphone.
-  const LAMP = { x: -1.72, z: Z + 0.3, y: TOP + 1.42 };
+  const LAMP = { x: -1.755, z: Z + 0.3, y: TOP + 1.42 };
   pot(
     k,
     FRAME,
@@ -971,21 +1218,121 @@ export function acousticStage(
       }),
     );
   shade.position.set(LAMP.x, LAMP.y, LAMP.z);
+  shade.rotation.set(0.02, 0.4, -0.045);
   group.add(shade);
+  const wire = new Kit(fine, 1);
   for (const [r, y] of [
     [0.205, -0.16],
     [0.13, 0.17],
   ])
-    k.add(
+    wire.add(
       new THREE.TorusGeometry(r, 0.003, 6, 48).rotateX(Math.PI / 2),
       [0xb99a64, 0.6, 0],
-      LAMP.x,
-      LAMP.y + y,
-      LAMP.z,
+      0,
+      y,
+      0,
     );
-  placed(cajon(fine), -1.09, TOP + 0.014, Z + 0.46, 0.06);
+  // The seam of the shade.
+  bar(wire, [0xa87c42, 0.7, 0], [0, -0.16, 0.206], [0, 0.17, 0.131], 0.0022);
+  k.parts.push(
+    wire
+      .make()
+      .applyMatrix4(
+        new THREE.Matrix4().compose(shade.position, shade.quaternion, new THREE.Vector3(1, 1, 1)),
+      ),
+  );
+  // Its chain, and its flex to the socket by the skirting.
+  cord(
+    k,
+    [0xa8894e, 0.35, 0.8],
+    [
+      [LAMP.x + 0.04, LAMP.y - 0.02, LAMP.z + 0.03],
+      [LAMP.x + 0.045, LAMP.y - 0.15, LAMP.z + 0.032],
+      [LAMP.x + 0.044, LAMP.y - 0.235, LAMP.z + 0.032],
+    ],
+    0.0012,
+  );
+  k.add(
+    new THREE.SphereGeometry(0.006, 10, 8),
+    [0xa8894e, 0.35, 0.8],
+    LAMP.x + 0.044,
+    LAMP.y - 0.24,
+    LAMP.z + 0.032,
+  );
+  cord(
+    k,
+    INK,
+    [
+      [LAMP.x + 0.1, TOP + 0.014, LAMP.z - 0.05],
+      [LAMP.x + 0.19, TOP + 0.005, LAMP.z - 0.1],
+      [LAMP.x + 0.16, TOP + 0.005, LAMP.z - 0.2],
+      [LAMP.x + 0.27, TOP + 0.03, Z + 0.035],
+      [LAMP.x + 0.28, TOP + 0.17, Z + 0.03],
+    ],
+    0.0034,
+  );
+  const socket = (x: number, y: number, turn: number) =>
+    k.parts.push(
+      askew(
+        new Kit(fine, 2)
+          .box([0xc9c2b0, 0.4, 0], 0.082, 0.082, 0.012, 0, 0, 0.006, 0.006)
+          .box([0xb5ad9a, 0.5, 0], 0.052, 0.052, 0.004, 0, 0.015, 0.012, 0.012)
+          .box(MATT, 0.036, 0.036, 0.034, 0, 0.023, 0.028, 0.012)
+          .make(),
+        0,
+        0,
+        turn,
+      ).translate(x, y, Z),
+    );
+  socket(LAMP.x + 0.28, TOP + 0.16, 0.03);
+  const BOX = { x: -1.24, z: Z + 1.12, turn: 0.3 };
+  placed(cajon(fine), BOX.x, TOP + 0.014, BOX.z, BOX.turn);
+  // Where the hands hit it the varnish has gone.
+  const slapped = sheet(0.29, 0.45, coarse ? 6 : 10, (x, w, h) => {
+    for (const [px, py, r, a] of [
+      [5, 5, 7, 0.4],
+      [24, 5, 7.5, 0.42],
+      [14.5, 9, 8, 0.26],
+      [15, 20, 9, 0.12],
+    ]) {
+      const g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, `rgba(232,190,130,${a})`);
+      g.addColorStop(1, 'rgba(232,190,130,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 46; i++) {
+      const [px, py] = [w * Math.abs((i * 0.618) % 1), h * Math.abs((i * 0.377) % 1)];
+      x.strokeStyle = i % 3 ? 'rgba(48,24,10,.35)' : 'rgba(240,206,150,.4)';
+      x.lineWidth = 0.05 + (i % 4) * 0.03;
+      x.beginPath();
+      x.moveTo(px, py);
+      x.lineTo(px + 2.4 * wob(i, 1), py + 1.4 * wob(1, i));
+      x.stroke();
+    }
+    // A round sticker, half scraped off.
+    x.fillStyle = 'rgba(225,215,190,.85)';
+    x.beginPath();
+    x.arc(22, 37, 3, 0.4, 5.6);
+    x.lineTo(21, 36.6);
+    x.fill();
+    x.fillStyle = 'rgba(30,52,38,.9)';
+    x.beginPath();
+    x.arc(22, 37, 2.2, 0.7, 5.3);
+    x.lineTo(21.4, 36.7);
+    x.fill();
+  });
+  marks.push(slapped);
+  const palm = put(new THREE.PlaneGeometry(0.29, 0.45), laid(slapped));
+  palm.geometry.translate(0, 0.252, 0.1462).rotateY(BOX.turn);
+  palm.position.set(BOX.x, TOP + 0.014, BOX.z);
+  // The piano, with its back to the wall on the right.
+  k.parts.push(
+    digitalPiano(fine)
+      .rotateY(-Math.PI / 2 + 0.012)
+      .translate(1.775, TOP + 0.012, Z + 1.25),
+  );
 
-  const T = { x: 0, z: Z + 1.16, h: 0.44 };
   pot(
     k,
     [0x17171a, 0.35, 0.5],
@@ -1110,24 +1457,232 @@ export function acousticStage(
       [T.x - 0.1, TOP + 0.022, T.z + 0.42],
       [T.x - 0.02, TOP + 0.022, T.z + 0.24],
       [T.x + 0.4, TOP + 0.022, T.z + 0.2],
-      [1.2, TOP + 0.018, T.z - 0.1],
-      [1.7, TOP + 0.018, Z + 0.45],
-      [1.92, TOP + 0.018, Z + 0.06],
+      [0.72, TOP + 0.02, T.z - 0.22],
+      [1.02, TOP + 0.02, T.z - 0.42],
+      [1.2, TOP + 0.02, T.z - 0.3],
+      [1.08, TOP + 0.022, T.z - 0.16],
+      [0.93, TOP + 0.024, T.z - 0.36],
+      [1.1, TOP + 0.02, Z + 0.62],
+      [1.2, TOP + 0.02, Z + 0.3],
+      [1.16, TOP + 0.03, Z + 0.12],
     ],
     0.0036,
   );
 
-  // ——— The carpet, deep red and worn, from wall to wall.
-  const RUG = { x: 0, z: (Z + FRONT) / 2, w: HALF * 2, d: long },
-    rug = carpet(RUG.w * 1.62, RUG.d * 1.62, coarse ? 1.7 : 3),
+  // The strip it ends at, with the lead of the piano, and tape over the cable.
+  const strip = new Kit(fine, 1);
+  strip.box([0xbdb6a4, 0.45, 0], 0.3, 0.03, 0.05, 0, 0, 0, 0.008);
+  for (let i = 0; i < 4; i++)
+    strip.add(
+      new THREE.CircleGeometry(0.017, 20).rotateX(-Math.PI / 2),
+      [0x8b8576, 0.6, 0],
+      -0.1 + i * 0.066,
+      0.0304,
+      0,
+    );
+  for (const i of [0, 2]) strip.box(MATT, 0.03, 0.034, 0.03, -0.1 + i * 0.066, 0.03, 0, 0.008);
+  strip.box([0xb5351f, 0.35, 0], 0.012, 0.007, 0.018, 0.138, 0.029, 0, 0.002);
+  k.parts.push(
+    strip
+      .make()
+      .rotateY(0.08)
+      .translate(1.26, TOP + 0.001, Z + 0.09),
+  );
+  cord(
+    k,
+    INK,
+    [
+      [1.29, TOP + 0.05, Z + 0.09],
+      [1.32, TOP + 0.03, Z + 0.17],
+      [1.5, TOP + 0.006, Z + 0.2],
+      [1.72, TOP + 0.006, Z + 0.28],
+      [1.87, TOP + 0.02, Z + 0.55],
+      [1.9, TOP + 0.4, Z + 0.72],
+    ],
+    0.0034,
+  );
+  for (const [x, z, turn] of [
+    [0.87, T.z - 0.315, 1.05],
+    [1.17, Z + 0.45, 0.2],
+  ])
+    k.parts.push(
+      askew(
+        new Kit(8, 1).box([0x101012, 0.7, 0], 0.13, 0.0024, 0.048, 0, 0, 0, 0.0012).make(),
+        0,
+        turn,
+        0.02,
+      ).translate(x, TOP + 0.024, z),
+    );
+  // On the table: rings of old cups, and tonight's songs on a creased sheet.
+  const rings = sheet(0.6, 0.6, coarse ? 5 : 9, (x) => {
+    for (const [px, py, r] of [
+      [19, 22, 3.7],
+      [24, 38, 3.6],
+      [43, 41, 3.8],
+    ])
+      for (let q = 0; q < 26; q++) {
+        x.strokeStyle = `rgba(196,150,96,${0.12 + 0.22 * Math.abs(wob(q, px))})`;
+        x.lineWidth = 0.14 + 0.2 * Math.abs(wob(px, q));
+        x.beginPath();
+        x.arc(px, py, r + 0.06 * wob(q * 2, py), (q / 26) * 6.3, ((q + 1.2) / 26) * 6.3);
+        x.stroke();
+      }
+    for (let i = 0; i < 50; i++) {
+      const a = i * 2.4,
+        r = 25 * Math.sqrt(i / 50);
+      x.strokeStyle = 'rgba(200,196,190,.13)';
+      x.lineWidth = 0.05;
+      x.beginPath();
+      x.moveTo(30 + Math.cos(a) * r, 30 + Math.sin(a) * r);
+      x.lineTo(30 + Math.cos(a) * r + 4 * wob(i, 2), 30 + Math.sin(a) * r + 4 * wob(2, i));
+      x.stroke();
+    }
+  });
+  put(
+    new THREE.CircleGeometry(0.29, 40).rotateX(-Math.PI / 2),
+    laid(rings),
+    T.x,
+    TOP + T.h + 0.0092,
+    T.z,
+  );
+  const list = sheet(0.15, 0.21, coarse ? 14 : 24, (x) => {
+    x.fillStyle = '#d9d0ba';
+    x.fillRect(0, 0, 15, 21);
+    x.fillStyle = '#26211e';
+    x.font = "italic 2.1px 'Crimson Marker', Georgia, serif";
+    x.fillText('Setlist', 1.4, 2.9);
+    x.strokeStyle = '#2c2723';
+    for (let i = 0; i < 9; i++) {
+      const y = 5.4 + i * 1.65,
+        to = 7 + 5 * Math.abs(wob(i, 5));
+      x.lineWidth = 0.14;
+      x.beginPath();
+      for (let q = 1.6; q < to; q += 0.13)
+        x.lineTo(q, y - 0.42 * Math.abs(Math.sin(q * 5.1 + i)) * (0.5 + Math.abs(wob(q * 3, i))));
+      x.stroke();
+      if (i === 2 || i === 5) {
+        x.lineWidth = 0.2;
+        x.beginPath();
+        x.moveTo(1.2, y - 0.1);
+        x.lineTo(to + 0.4, y - 0.5);
+        x.stroke();
+      }
+    }
+    x.fillStyle = 'rgba(120,96,60,.25)';
+    x.fillRect(0, 10.4, 15, 0.12);
+    x.fillStyle = 'rgba(110,64,24,.2)';
+    x.beginPath();
+    x.arc(12.4, 18.4, 2.2, 0, 7);
+    x.fill();
+  });
+  marks.push(rings, list);
+  const page = shaped(new THREE.PlaneGeometry(0.15, 0.21, 10, 16).rotateX(-Math.PI / 2), (p) => {
+    p.y +=
+      0.004 +
+      0.0045 * Math.abs(p.z / 0.1) +
+      0.012 * Math.max(0, p.x / 0.075 - 0.4) ** 2 * (p.z > 0 ? 1 : 0.3);
+  });
+  const paper = put(
+    page.rotateY(0.42),
+    new THREE.MeshStandardMaterial({ map: list, roughness: 0.95, side: THREE.DoubleSide }),
+    T.x - 0.12,
+    TOP + T.h + 0.008,
+    T.z - 0.12,
+  );
+  paper.castShadow = true;
+
+  // ——— The carpet, deep red and worn, on the stage only. It has slid a little out of line.
+  const RUG = { x: 0.01, z: Z + 0.2 + 0.83, w: 3.62, d: 1.66 },
+    rug = carpet(RUG.w * 1.62, RUG.d * 1.62, coarse ? 1.7 : 3);
+  {
+    // Trodden pale where people pass, and never washed.
+    const c = rug.image as HTMLCanvasElement,
+      x = c.getContext('2d')!,
+      roll = dice(1978);
+    x.setTransform(c.width / 362, 0, 0, c.height / 166, 0, 0);
+    for (let i = 0; i < 90; i++) {
+      const worn = i < 46,
+        [px, py] = worn
+          ? [181 + (roll() - 0.5) * 250, 128 + (roll() - 0.5) * 60]
+          : [roll() * 362, roll() * 166],
+        r = 5 + roll() * 24,
+        g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, `rgba(${worn ? '196,158,122' : '26,12,8'},${0.05 + roll() * 0.08})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g;
+      x.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 1500; i++) {
+      x.fillStyle = `rgba(${roll() < 0.5 ? '214,180,140' : '20,8,6'},${0.05 + roll() * 0.12})`;
+      x.fillRect(roll() * 362, roll() * 166, 0.3 + roll() * 2, 0.25);
+    }
+    rug.needsUpdate = true;
+  }
+  const lift = (x: number, z: number) => {
+      const ex = Math.max(0, (x + RUG.w / 2 - 3.42) / 0.2),
+        ez = Math.max(0, (z - RUG.d / 2 + 0.2) / 0.2);
+      return (
+        0.0085 +
+        0.0035 * wob(x * 3, z * 4) +
+        // Ripples towards the front, and one corner that will not lie flat.
+        0.007 * Math.max(0, wob(x * 2.2, 0.4)) * Math.max(0, z / RUG.d + 0.1) +
+        0.03 * (ex * ez) ** 1.2
+      );
+    },
     pile = new THREE.MeshStandardMaterial({
       map: rug,
       bumpMap: rug,
       bumpScale: 1.2,
       roughness: 1,
       color: 0xd6a99c,
-    });
-  put(new THREE.BoxGeometry(RUG.w, 0.012, RUG.d), pile, RUG.x, TOP + 0.007, RUG.z);
+      side: THREE.DoubleSide,
+    }),
+    lay = (one: THREE.BufferGeometry, m: THREE.Material) => {
+      put(one, m, RUG.x, TOP, RUG.z).rotation.y = 0.009;
+    };
+  lay(
+    shaped(
+      new THREE.PlaneGeometry(RUG.w, RUG.d, coarse ? 50 : 110, coarse ? 24 : 50).rotateX(
+        -Math.PI / 2,
+      ),
+      (p) => {
+        p.y = lift(p.x, p.z);
+        p.z += 0.006 * wob(p.x * 2.4, 2) * (p.z / RUG.d) * 2;
+      },
+    ),
+    pile,
+  );
+  const fringe: number[] = [],
+    loose = dice(1979);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 190; i++) {
+      if (loose() < 0.06) continue;
+      const z = -RUG.d / 2 + (i + 0.5) * (RUG.d / 190),
+        x = (s * RUG.w) / 2,
+        reach = 0.035 + loose() * 0.045,
+        bend = (loose() - 0.5) * 0.045,
+        up = lift(x, z);
+      for (const [a, y, c] of [
+        [x, up, z - 0.0034],
+        [x, up, z + 0.0034],
+        [x + s * reach, Math.max(0.003, up - 0.008), z + bend],
+      ])
+        fringe.push(a, y, c);
+    }
+  const threads = new THREE.BufferGeometry();
+  threads.setAttribute('position', new THREE.Float32BufferAttribute(fringe, 3));
+  threads.setAttribute(
+    'normal',
+    new THREE.Float32BufferAttribute(
+      fringe.map((_, i) => +(i % 3 === 1)),
+      3,
+    ),
+  );
+  lay(
+    threads,
+    new THREE.MeshStandardMaterial({ color: 0xa8967a, roughness: 1, side: THREE.DoubleSide }),
+  );
+
   // ——— Drawings on the wall: the solar system, and the words by the door side.
   const drawn = mural(coarse),
     wallInk = (map: THREE.Texture, opacity: number) =>
@@ -1153,7 +1708,41 @@ export function acousticStage(
     x.fillText('WINDS SPACE IS A HYPER REALISTIC PAINTING', 8, 46, 1000);
     x.fillText('PROJECT THAT USES SPACE AND TIME AS THE MEDIUM', 8, 104, 1000);
   });
-  put(new THREE.PlaneGeometry(0.6, 0.075), wallInk(words, 0.7), -1.21, 1.93, Z + 0.003);
+  put(new THREE.PlaneGeometry(0.6, 0.075), wallInk(words, 0.7), BETWEEN, 2.08, Z + 0.003);
+  // Under the sun the name of the house, in the same marker.
+  const name = paint(coarse ? 512 : 1024, coarse ? 188 : 376, () => {}),
+    logo = new Image();
+  logo.onload = () => {
+    const { width, height } = name.image as HTMLCanvasElement,
+      x = (name.image as HTMLCanvasElement).getContext('2d')!;
+    x.drawImage(logo, 0, 0, width, height);
+    const all = x.getImageData(0, 0, width, height),
+      d = all.data;
+    for (let i = 0; i < d.length; i += 4) {
+      // Filled in with strokes: thinner here and there, and skipping over the rough wall.
+      const [px, py] = [(i / 4) % width, Math.floor(i / 4 / width)],
+        stroke =
+          0.8 +
+          0.2 *
+            Math.sin((px * 0.9 + py * 1.25) * (1024 / width) * 0.42 + wob(px / 70, py / 40) * 2),
+        grain = Math.abs((Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 1);
+      d[i + 3] = d[i] * stroke * (grain < 0.07 ? 0.35 : 1);
+      d[i] = 26;
+      d[i + 1] = 23;
+      d[i + 2] = 25;
+    }
+    x.putImageData(all, 0, 0);
+    name.needsUpdate = true;
+  };
+  logo.src = '/gallery/logo-engraved.webp?v=1';
+  marks.push(name);
+  put(
+    new THREE.PlaneGeometry(0.62, 0.226),
+    wallInk(name, 0.9),
+    MURAL_SPOT.x - 0.09,
+    MURAL_SPOT.y - MURAL_SPOT.h / 2 - 0.135,
+    Z + 0.003,
+  ).rotation.z = 0.008;
 
   // ——— Bulbs on black cord on either side of the mirrors.
   const soft = paint(128, 128, (x) => {
@@ -1187,8 +1776,8 @@ export function acousticStage(
     }),
     glows: THREE.BufferGeometry[] = [],
     bulbs = [
-      [-1.36, 2.66, Z + 1.5],
-      [1.36, 2.74, Z + 1.5],
+      [-1.36, 2.8, Z + 1.5],
+      [1.36, 2.95, Z + 1.5],
     ];
   bulbs.forEach(([x, y, z]) => {
     pot(
@@ -1269,10 +1858,12 @@ export function acousticStage(
   const dark: THREE.BufferGeometry[] = [],
     under = (w: number, d: number, x: number, y: number, z: number) =>
       dark.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z));
-  under(2.5, 1.15, BENCH.x, TOP + 0.0145, BENCH.z);
-  under(0.6, 0.6, -1.09, TOP + 0.0147, Z + 0.46);
-  under(0.95, 0.95, T.x, TOP + 0.0149, T.z);
-  under(0.5, 0.5, LAMP.x, TOP + 0.0143, LAMP.z);
+  under(2.5, 1.15, BENCH.x, TOP + 0.016, BENCH.z);
+  under(0.62, 1.7, 1.75, TOP + 0.0162, Z + 1.2);
+  under(0.6, 0.4, -1.13, TOP + 0.0163, Z + 0.24);
+  under(0.6, 0.6, BOX.x, TOP + 0.0165, BOX.z);
+  under(0.95, 0.95, T.x, TOP + 0.0168, T.z);
+  under(0.5, 0.5, LAMP.x, TOP + 0.016, LAMP.z);
   put(
     mergeGeometries(dark)!,
     new THREE.MeshBasicMaterial({
@@ -1304,13 +1895,13 @@ export function acousticStage(
     lamps: {
       /** Inside the shade, under the bulbs, and the strong one that throws the shadows. */
       shade: new THREE.Vector3(LAMP.x + 0.02, LAMP.y + 0.02, LAMP.z + 0.5),
-      bulbs: new THREE.Vector3(0.3, 2.6, Z + 2.3),
-      key: new THREE.Vector3(0.75, 3, Z + 3.7),
+      bulbs: new THREE.Vector3(0.3, 2.75, Z + 2.3),
+      key: new THREE.Vector3(0.75, 3.15, Z + 3.7),
       aim: new THREE.Vector3(0, 0.75, Z + 0.4),
     },
     dispose() {
       for (const one of [behind, over]) one.dispose();
-      for (const map of [drawn, words, soft, rug]) map.dispose();
+      for (const map of [drawn, words, soft, rug, ...marks]) map.dispose();
     },
   };
 }

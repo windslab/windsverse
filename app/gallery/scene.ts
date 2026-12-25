@@ -500,7 +500,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !dark && i !== LIBRARY && i !== NOISE;
+    floor.visible = !dark && i !== LIBRARY;
     shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS && i !== STUDIO && i !== NOISE;
     const hit = mesh(
       g,
@@ -812,8 +812,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   mirror.onBeforeRender = (...args) => {
     if (reflecting) return;
     // In the studio a carpet covers it; only a strip in the hall is left to see through the door.
-    if ((piece !== null || inside === STUDIO || inside === NOISE) && !glide && ++skipped % 6)
-      return;
+    if ((piece !== null || inside === STUDIO) && !glide && ++skipped % 6) return;
+    // Before the stage a dull strip of it is left: every other time will do.
+    if (inside === NOISE && !glide && ++skipped % 2) return;
     reflecting = true;
     reversed(args[2], () => reflect.apply(mirror, args));
     reflecting = false;
@@ -1149,16 +1150,19 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       if (piece !== null) {
         const tall = 2 * Math.tan((camera.fov * Math.PI) / 360),
           far = Math.max(
-            MURAL_SPOT.h / (tall * (portrait ? 0.62 : 0.86)),
+            (MURAL_SPOT.h + 0.3) / (tall * (portrait ? 0.62 : 0.86)),
             MURAL_SPOT.w / (tall * camera.aspect * 0.86),
           );
-        want.look.set(MURAL_SPOT.x, MURAL_SPOT.y, MURAL_SPOT.z);
-        want.at.set(MURAL_SPOT.x - 0.12, MURAL_SPOT.y + 0.1, MURAL_SPOT.z + far);
+        want.look.set(MURAL_SPOT.x, MURAL_SPOT.y - 0.13, MURAL_SPOT.z);
+        want.at.set(MURAL_SPOT.x - 0.12, MURAL_SPOT.y, MURAL_SPOT.z + far);
         want.shift.set(portrait ? 0 : -0.17, portrait ? 0.17 : 0);
       } else {
         // In front of the stage, a few steps to either side.
         // From the middle one stands back in the doorway, to the sides inside the room.
-        const far = SCENE.far + (portrait ? 1 : 0.5) * Math.max(0, 1 - (around / 0.4) ** 2);
+        const far =
+          SCENE.far +
+          (portrait ? 1.25 : 1.05 * Math.min(1, 1.65 / camera.aspect)) *
+            Math.max(0, 1 - (around / 0.2) ** 2);
         want.at.set(SCENE.x + Math.sin(around) * far, 1.72, SCENE.z + Math.cos(around) * far);
         want.look.set(SCENE.x, SCENE.y + (portrait ? 0.12 : 0) + tilt * 3, SCENE.z);
         want.shift.set(portrait ? 0 : -0.15, portrait ? 0.12 : 0);

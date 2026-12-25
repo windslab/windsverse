@@ -1503,7 +1503,7 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 83. Ruang Noisegasm: panggung akustik kafe
 
-- Isi ruang Noisegasm sekarang replika panggung live acoustic Winds Space sebagai ruangan indoor kotak (`app/gallery/acoustic-stage.ts`): bangku dua laci selebar cermin, cermin berbingkai kayu, cermin kedua selebar itu di tripleks miring yang menyambung ke langit-langit tripleks datar, mural Solar System, speaker, telepon lama, lampu lantai, cajon, gitar, meja bundar dengan mikrofon, dan karpet merah tua selebar ruangan.
+- Isi ruang Noisegasm sekarang replika panggung live acoustic Winds Space sebagai ruangan indoor kotak (`app/gallery/acoustic-stage.ts`): bangku dua laci selebar cermin, cermin berbingkai kayu, cermin kedua selebar itu di tripleks miring yang menyambung ke langit-langit tripleks datar, mural Solar System, speaker, telepon lama, lampu lantai, cajon, gitar, meja bundar dengan mikrofon, piano digital, dan mural logo Winds Space. Semuanya di atas panggung beton setinggi 18 cm yang berakhir 50 cm di depan meja; karpet merah tua hanya di panggung, sisanya lantai lorong. Bekas pakai (noda, retak, gores, tepi gompal) dibuat di `wear.ts`.
 - Alamat: `#radio` dan `#radio/mural`.
 - Cermin ruangan dipakai bersama Story of Winds (`room-mirror.ts`). Versi taman terbuka (pohon, tanaman, batu) ada di commit `ff9397e`.
 - Desain lama (studio musik dan rekaman) disimpan di `music-studio.ts`, tidak dipakai. Versi lengkapnya ada di commit `0563755`, tag lokal `noisegasm-studio`.

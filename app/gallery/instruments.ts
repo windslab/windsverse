@@ -1494,3 +1494,156 @@ export function djTable(round: number) {
   k.box(CHROME, 0.01, 0.012, 0.02, 0.012, H + 0.109, 0.165, 0.002);
   return k.make();
 }
+
+/**
+ * A digital piano on its own stand, with a sheet of music, headphones and a bench half pushed under it.
+ * The player sits at +z; it is .33 deep about z = 0 and 1.34 wide.
+ */
+export function digitalPiano(round: number) {
+  const k = new Kit(round, 1),
+    BODY: Finish = [0x17161a, 0.42, 0.05],
+    SIDE: Finish = [0x1d1a1a, 0.55, 0, WOOD_Y],
+    W = 1.34,
+    y = 0.63;
+  // Stand: two sides on feet, a board across the back, the pedals.
+  for (const s of [-1, 1]) {
+    k.box(SIDE, 0.026, y, 0.24, s * (W / 2 - 0.05), 0.022, -0.02, 0.004);
+    k.box(SIDE, 0.05, 0.03, 0.36, s * (W / 2 - 0.05), 0, 0, 0.008);
+  }
+  k.box(SIDE, W - 0.12, 0.2, 0.016, 0, 0.3, -0.11, 0.002);
+  k.box(SIDE, W - 0.12, 0.05, 0.05, 0, 0.055, -0.08, 0.004);
+  k.box(BODY, 0.27, 0.075, 0.11, 0, 0.03, -0.02, 0.008);
+  for (const x of [-0.07, 0, 0.07]) {
+    k.box(GOLD, 0.02, 0.007, 0.085, x, 0.05, 0.07, 0.003);
+    k.add(new THREE.CylinderGeometry(0.013, 0.013, 0.007, 18), GOLD, x, 0.0535, 0.112);
+  }
+  // Body: keybed, cheeks, and the raised part behind the keys with its loudspeakers.
+  k.box(BODY, W, 0.062, 0.33, 0, y, 0, 0.01);
+  for (const s of [-1, 1])
+    k.box(BODY, 0.024, 0.075, 0.3, s * (W / 2 - 0.013), y + 0.045, 0.01, 0.008);
+  k.box(BODY, W - 0.004, 0.066, 0.128, 0, y + 0.056, -0.1, 0.012);
+  k.box([0x6b1720, 0.95, 0, CLOTH], W - 0.06, 0.004, 0.01, 0, y + 0.0885, -0.0325, 0);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 9; i++)
+      k.box([0x08080a, 0.9, 0], 0.26, 0.0016, 0.0042, s * 0.44, y + 0.1215, -0.142 + i * 0.0092, 0);
+  // Buttons, a dial, a little display that glows.
+  for (let i = 0; i < 9; i++)
+    k.box(
+      i === 2 ? [0xc4552c, 0.5, 0] : [0x3b3a40, 0.5, 0],
+      0.013,
+      0.005,
+      0.008,
+      -0.08 + i * 0.021,
+      y + 0.121,
+      -0.065,
+      0.0015,
+    );
+  k.add(new THREE.CylinderGeometry(0.0125, 0.014, 0.012, 24), STEEL, -0.125, y + 0.127, -0.085);
+  k.box([0x0a1210, 0.15, 0.1], 0.07, 0.0025, 0.026, 0.02, y + 0.1215, -0.1, 0.001);
+  k.box([0x9fd8b0, 0.6, 0], 0.03, 0.001, 0.004, 0.01, y + 0.1238, -0.103, 0);
+  // 88 keys from A to C, a few of them not quite level any more.
+  const pitch = (W - 0.056) / 52;
+  for (let i = 0; i < 52; i++)
+    k.box(
+      [i % 11 === 4 ? 0xcfc6b0 : 0xd9d2c1, 0.3, 0],
+      pitch - 0.0012,
+      0.016,
+      0.146,
+      -W / 2 + 0.028 + (i + 0.5) * pitch,
+      y + 0.07 + Math.sin(i * 7.3) * 0.0005,
+      0.0455,
+      0.0014,
+    );
+  for (let i = 0; i < 51; i++)
+    if ([0, 2, 3, 5, 6].includes(i % 7))
+      k.box(INK, 0.0115, 0.014, 0.094, -W / 2 + 0.028 + (i + 1) * pitch, y + 0.081, 0.0205, 0.0025);
+  // The rest leans back; two sheets on it, one has slid.
+  const rest = new Kit(round, 1);
+  rest.box(BODY, 0.62, 0.21, 0.007, 0, 0, 0, 0.003);
+  rest.box(BODY, 0.62, 0.008, 0.026, 0, 0, 0.014, 0.003);
+  for (const [x, turn] of [
+    [-0.1, 0.035],
+    [0.118, -0.06],
+  ]) {
+    const page = new Kit(round, 0);
+    page.box([0xd8d0bd, 0.95, 0], 0.205, 0.287, 0.0012, 0, 0, 0, 0);
+    for (let row = 0; row < 7; row++) {
+      for (let l = 0; l < 5; l++)
+        page.box(
+          [0x6a655c, 0.95, 0],
+          0.17,
+          0.0005,
+          0.0004,
+          0,
+          0.03 + row * 0.033 + l * 0.0032,
+          0.0008,
+          0,
+        );
+      for (let n = 0; n < 11; n++) {
+        const [nx, ny] = [
+          -0.076 + n * 0.0148,
+          0.031 + row * 0.033 + ((n * 5 + row * 3) % 7) * 0.0017,
+        ];
+        page.box([0x1a1816, 0.95, 0], 0.0036, 0.0026, 0.0005, nx, ny, 0.0008, 0);
+        page.box([0x1a1816, 0.95, 0], 0.0006, 0.0098, 0.0004, nx + 0.0016, ny + 0.001, 0.0008, 0);
+      }
+    }
+    rest.parts.push(
+      page
+        .make()
+        .rotateZ(turn)
+        .translate(x, 0.01, 0.0055 + (x > 0 ? 0.0015 : 0)),
+    );
+  }
+  k.parts.push(
+    rest
+      .make()
+      .rotateX(-0.3)
+      .translate(0.02, y + 0.12, -0.115),
+  );
+  // Headphones left lying on top.
+  const ears = new Kit(round, 1);
+  ears.add(new THREE.TorusGeometry(0.078, 0.0065, 8, 30, Math.PI).scale(1, 1.08, 1.5), MATT);
+  for (const s of [-1, 1]) {
+    ears.add(
+      new THREE.CylinderGeometry(0.038, 0.036, 0.022, 26).rotateZ(Math.PI / 2),
+      MATT,
+      s * 0.079,
+      -0.022,
+      0,
+    );
+    ears.add(
+      cushion(0.02, 0.078, 0.078, 0.009, 0.003),
+      [0x232024, 0.75, 0, LEATHER],
+      s * 0.063,
+      -0.022,
+      0,
+    );
+  }
+  k.parts.push(
+    ears
+      .make()
+      .rotateX(-1.42)
+      .rotateY(0.6)
+      .translate(-0.5, y + 0.146, -0.085),
+  );
+  // The bench stands half under the keys and a little crooked.
+  const seat = new Kit(round, 1);
+  seat.add(cushion(0.56, 0.055, 0.29, 0.02, 0.008), [0x1b1a1c, 0.6, 0, LEATHER], 0, 0.468, 0);
+  seat.box(MATT, 0.5, 0.018, 0.25, 0, 0.425, 0, 0.003);
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1])
+      bar(seat, MATT, [s * 0.215, 0.012, t * 0.15], [s * 0.215, 0.43, -t * 0.11], 0.011);
+    seat.add(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.03, 14).rotateZ(Math.PI / 2),
+      STEEL,
+      s * 0.215,
+      0.244,
+      0,
+    );
+    for (const t of [-1, 1]) seat.box(INK, 0.03, 0.014, 0.034, s * 0.215, 0, t * 0.152, 0.005);
+  }
+  bar(seat, MATT, [-0.215, 0.24, 0], [0.215, 0.24, 0], 0.008);
+  k.parts.push(seat.make().rotateY(0.11).translate(0.09, 0, 0.27));
+  return k.make();
+}
