@@ -30,6 +30,7 @@ import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
 import {
   FUJI,
+  LUNA,
   onStage,
   TABLET,
   BOOK,
@@ -89,6 +90,7 @@ export default function Gallery() {
     [sheet, setSheet] = useState<Sheet>(null),
     [feature, setFeature] = useState<RoomId | null>(null),
     [cafe, setCafe] = useState(CLOSED),
+    [diving, setDiving] = useState(false),
     [music, setMusic] = useState<MusicState | null>(null);
   const remote = useRef<MusicRemote>(null);
   const [books, setBooks] = useState<PublicBook[]>([]),
@@ -111,7 +113,8 @@ export default function Gallery() {
   const now = useRef({ opened, stop, inside, piece });
   now.current = { opened, stop, inside, piece };
 
-  const passing = useRef(0);
+  const passing = useRef(0),
+    sinking = useRef(0);
   useEffect(() => () => window.clearTimeout(passing.current), []);
 
   const open = useCallback((at = 0, atOnce = false) => {
@@ -197,6 +200,8 @@ export default function Gallery() {
     }
   }, [step]);
   const shut = useCallback(() => {
+    clearTimeout(sinking.current);
+    setDiving(false);
     setFeature(null);
     setCafe(CLOSED);
   }, []);
@@ -204,7 +209,8 @@ export default function Gallery() {
     const sync = () => {
       const [id, more] = location.hash.slice(1).split('/'),
         i = ROOMS.findIndex((r) => r.id === id);
-      if (!more) shut();
+      // Back to the room or to one of its pieces: whatever was open closes.
+      if (more !== 'buka') shut();
       if ((i < 0 ? null : i) !== now.current.inside) step(i < 0 ? null : i);
       show(pieceAt(id, more));
     };
@@ -440,8 +446,14 @@ export default function Gallery() {
   const start = (id: RoomId) => {
     history.pushState(mark(), '', '#' + id + '/buka');
     if (id === 'memoirs') setCafe({ open: true, tv: 1, explore: 0 });
-    else if (id === 'windstopia') setCafe({ open: true, tv: 0, explore: 1 });
-    else setFeature(id);
+    else if (id === 'windstopia') {
+      const play = () => setCafe({ open: true, tv: 0, explore: 1 });
+      if (failed || matchMedia('(prefers-reduced-motion: reduce)').matches) return play();
+      // Down into the island first; the game opens behind the clouds.
+      api.current?.dive();
+      setDiving(true);
+      sinking.current = window.setTimeout(play, 2700);
+    } else setFeature(id);
   };
   /** Closes what is open; a feature opened from inside the café only returns to the café. */
   const close = () => {
@@ -456,6 +468,7 @@ export default function Gallery() {
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const posing = inside !== null && ROOMS[inside].id === 'camera' && piece === FUJI;
+  const meeting = inside !== null && ROOMS[inside].id === 'windstopia' && piece === LUNA;
   const sounding = inside !== null && ROOMS[inside].id === 'radio',
     prop = sounding ? onStage(piece) : undefined,
     tablet = sounding && piece === TABLET;
@@ -474,9 +487,11 @@ export default function Gallery() {
   return (
     <main
       className={styles.gallery}
+      data-diving={diving || undefined}
       data-entering={(entering && !failed) || undefined}
       data-desk={searching || section !== null || undefined}
       data-reading={story ? 'story' : reading || undefined}
+      data-room={ROOMS[stop]?.id}
       data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}
     >
       <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
@@ -725,7 +740,16 @@ export default function Gallery() {
           className={styles.room}
           aria-labelledby="room-name"
           key={
-            room.id + (shown ? shown.id : near ? DISPLAY_ID : posing ? 'fuji' : (prop?.id ?? ''))
+            room.id +
+            (shown
+              ? shown.id
+              : near
+                ? DISPLAY_ID
+                : posing
+                  ? 'fuji'
+                  : meeting
+                    ? 'luna'
+                    : (prop?.id ?? ''))
           }
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
@@ -735,9 +759,11 @@ export default function Gallery() {
                 ? 'Best Seller'
                 : posing
                   ? 'Fujifilm'
-                  : tablet
-                    ? music?.title || 'Noisegasm'
-                    : (prop?.name ?? room.name)}
+                  : meeting
+                    ? 'Luna'
+                    : tablet
+                      ? music?.title || 'Noisegasm'
+                      : (prop?.name ?? room.name)}
           </h2>
           <p>
             {shown
@@ -746,11 +772,13 @@ export default function Gallery() {
                 ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
                 : posing
                   ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
-                  : tablet
-                    ? !music?.has
-                      ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
-                      : music.artist || prop!.line
-                    : (prop?.line ?? room.text)}
+                  : meeting
+                    ? 'Penjaga satu-satunya kafe di pulau ini. Jadilah Luna, lalu jelajahi pulaunya sampai ke puncak gunung.'
+                    : tablet
+                      ? !music?.has
+                        ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
+                        : music.artist || prop!.line
+                      : (prop?.line ?? room.text)}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -893,18 +921,18 @@ export default function Gallery() {
                             : start(room.id)
                     }
                   >
-                    {room.action}
+                    {meeting ? 'Main sebagai Luna' : room.action}
                   </button>
                 )}
                 <button
                   type="button"
                   className={styles.quiet}
-                  onClick={() => (posing || prop ? look(null) : leave())}
+                  onClick={() => (posing || prop || meeting ? look(null) : leave())}
                 >
                   <ArrowLeft size={18} />{' '}
                   {failed
                     ? 'Semua ruangan'
-                    : posing || prop
+                    : posing || prop || meeting
                       ? 'Kembali ke ruangan'
                       : 'Kembali ke lorong'}
                 </button>
@@ -954,6 +982,7 @@ export default function Gallery() {
         </DialogContent>
       </Dialog>
 
+      {diving && <div className={styles.clouds} aria-hidden />}
       {cafe.open && (
         <div className={styles.cafe}>
           <CafeScene

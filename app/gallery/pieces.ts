@@ -47,6 +47,8 @@ export const MONITOR = 100;
 export const HISTORY = 101;
 /** In the photo studio: the camera on the table. */
 export const FUJI = 102;
+/** On the floating island: Luna, in front of her café. */
+export const LUNA = 103;
 /** On the acoustic stage: what one can step up to, by the address it has. */
 export const STAGE = [
   {
@@ -104,11 +106,13 @@ export const pieceId = (i: number) =>
               ? 'sejarah'
               : i === FUJI
                 ? 'fujifilm'
-                : onStage(i)
-                  ? onStage(i)!.id
-                  : isShelf(i)
-                    ? 'rak-' + SECTIONS[i - SHELF].id
-                    : PIECES[i].id;
+                : i === LUNA
+                  ? 'luna'
+                  : onStage(i)
+                    ? onStage(i)!.id
+                    : isShelf(i)
+                      ? 'rak-' + SECTIONS[i - SHELF].id
+                      : PIECES[i].id;
 export const pieceAt = (room: string, id: string | undefined): number | null => {
   if (room === 'memoirs') {
     const [, kind, n] = /^(tv|lukisan)-(\d{1,2})$/.exec(id || '') || [];
@@ -121,9 +125,11 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
           ? [MONITOR, HISTORY, ...SECTIONS.map((_, i) => SHELF + i)]
           : room === 'camera'
             ? [FUJI]
-            : room === 'radio'
-              ? STAGE.map((_, i) => ON_STAGE + i)
-              : [],
+            : room === 'windstopia'
+              ? [LUNA]
+              : room === 'radio'
+                ? STAGE.map((_, i) => ON_STAGE + i)
+                : [],
     at = all.find((i) => pieceId(i) === id);
   return at ?? null;
 };

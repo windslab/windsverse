@@ -92,6 +92,23 @@
     ),
     linear-gradient(to top, #0b0c0be6 3%, #0b0c0b66 16%, #0b0c0b1a 27%, transparent 36%);
 }
+/* The meadow is a bright day: a softer shade, the colour of deep grass. */
+.gallery[data-room='windstopia']::before {
+  background:
+    linear-gradient(
+      to right,
+      #0f2a1fd9 0,
+      #0f2a1fc4 16%,
+      #0f2a1f8f 32%,
+      #0f2a1f47 45%,
+      #0f2a1f14 56%,
+      transparent 66%
+    ),
+    linear-gradient(to top, #0f2a1fb3 2%, #0f2a1f4d 13%, transparent 27%);
+}
+.gallery[data-room='windstopia'][data-stage='room'] .top::before {
+  background: linear-gradient(#0f2a1f73, #0f2a1f33 42%, transparent);
+}
 .top::before {
   content: '';
   position: absolute;
@@ -650,6 +667,27 @@
   padding: 0 clamp(20px, 6vw, 90px);
 }
 
+/* On the way down to the island the clouds close, and the game opens behind them. */
+.clouds {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: radial-gradient(circle at 60% 45%, #fff 0, #dff0f6 45%, #a9d6ec 100%);
+  animation: sink 0.95s 1.75s ease-in both;
+}
+@keyframes sink {
+  from {
+    opacity: 0;
+  }
+}
+.gallery[data-diving] .room {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+.gallery[data-diving] .cafe {
+  animation: sink 0.7s ease both;
+}
 .cafe {
   position: fixed;
   inset: 0;

@@ -1512,3 +1512,13 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Pintu kaca tebal tanpa bingkai, dua daun, di Noisegasm (`glass-door.ts`): membuka saat tamu masuk, menutup setelah keluar.
 - Cermin ruangan dipakai bersama Story of Winds (`room-mirror.ts`). Versi taman terbuka (pohon, tanaman, batu) ada di commit `ff9397e`.
 - Desain lama (studio musik dan rekaman) disimpan di `music-studio.ts`, tidak dipakai. Versi lengkapnya ada di commit `0563755`, tag lokal `noisegasm-studio`.
+
+## 84. Ruangan Windstopia: padang bukit dan pulau melayang (25 Des 2026)
+
+- Isi ruangan: `app/gallery/meadow.ts` (bukit, rumput, bunga, langit) dan `app/gallery/floating-island.ts` (pulau, air terjun, awan, Luna). Keduanya memakai cahaya yang sudah dilukis, jadi lampu galeri tidak ikut dipakai.
+- Pulau diambil dari game asli (`lib/cafe-world.ts`): tanah, kafe, menara, dermaga, sungai, danau hati, jalur gunung. Hasilnya disimpan di `public/gallery/windstopia/` (`island.bin`, `land.webp`, `sky.webp`, semuanya `?v=1`). Kalau pulau di game berubah, buat ulang dengan `scripts/windstopia-diorama/` lalu naikkan `?v=`.
+- Gunung dan bangunan sengaja sedikit lebih besar dari aslinya supaya terlihat dari jauh; sebagian pohon di kaki gunung adalah tambahan.
+- Data pulau baru diunduh saat tamu mendekati ruangannya.
+- Geser untuk mengelilingi pulau. Tekan pulau (`#windstopia/luna`) untuk mendekati Luna, yang berhenti dan melambai.
+- "Masuk ke pulaunya" atau "Main sebagai Luna": kamera turun ke Luna, awan menutup, lalu game terbuka. Tombol Kembali membawa tamu ke ruangan lagi.
+- Diperbaiki: fitur yang dibuka dari tampilan dekat (misalnya `#camera/fujifilm`) sekarang selalu tertutup saat menekan Kembali.

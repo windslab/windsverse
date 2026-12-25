@@ -9,6 +9,7 @@ import { yard } from './yard';
 import { engraving } from './engrave';
 import { BANNER, bannerSpot, library, SCREEN, screenSpot, SEAT, WALK } from './library';
 import { CENTRE, photoStudio, ROUND } from './photo-studio';
+import { AFLOAT, HILLS, meadow, STEPS } from './meadow';
 import { memoirs, MIDDLE, MOONLIGHT, STROLL } from './memoirs';
 import type { Memoir } from '@/lib/memoir-types';
 import { menuBook } from './menu-book';
@@ -16,6 +17,7 @@ import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
 import {
   FUJI,
+  LUNA,
   onStage,
   ON_STAGE,
   STAGE,
@@ -77,6 +79,7 @@ const HALF = 3.4,
   MEMOIRS = ROOMS.findIndex((room) => room.id === 'memoirs'),
   STUDIO = ROOMS.findIndex((room) => room.id === 'camera'),
   NOISE = ROOMS.findIndex((room) => room.id === 'radio'),
+  ISLAND = ROOMS.findIndex((room) => room.id === 'windstopia'),
   PIVOT = -0.17,
   // Where a guest slips past the turning bookcase, and where one looks around from inside.
   GAP = 0.7,
@@ -473,7 +476,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     g.rotation.y = (-side * Math.PI) / 2;
     scene.add(g);
     const none = new THREE.MeshBasicMaterial({ visible: false }),
-      tint = dark ? 0x0d0f15 : room.id === 'windstopia' ? 0xcfdcdf : 0xe6e2d9,
+      tint = dark ? 0x0d0f15 : 0xe6e2d9,
       shellCoat = plasterOf(tint);
     shellCoat.vertexColors = true;
     const shell = mesh(g, roomShell(dark ? 6 : 5, 5.5, 4), shellCoat, 0, 0, -0.3);
@@ -504,8 +507,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !dark && i !== LIBRARY && i !== NOISE;
-    shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS && i !== STUDIO && i !== NOISE;
+    floor.visible = !dark && i !== LIBRARY && i !== NOISE && i !== ISLAND;
+    shell.visible = lid.visible = ![LIBRARY, MEMOIRS, STUDIO, NOISE, ISLAND].includes(i);
     const hit = mesh(
       g,
       new THREE.PlaneGeometry((dark ? ARCH : DOOR).w + 0.5, HEIGHT - 0.4),
@@ -717,6 +720,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const gig = acousticStage(plasterOf, air, coarse),
     booth = rooms[NOISE].g;
   booth.add(gig.group);
+  // The meadow of Windstopia, with the island of the game floating above it.
+  const isle = meadow(coarse, (one) => renderer.compileAsync(one, camera, scene)),
+    vale = rooms[ISLAND].g;
+  vale.add(isle.group);
   const panes = glassDoor(DOOR.w, DOOR.h, coarse);
   // Behind the wooden frame, so that the leaves clear it as they turn.
   panes.group.position.z = -0.38;
@@ -838,7 +845,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   mirror.onBeforeRender = (...args) => {
     if (reflecting) return;
     // In the studio a carpet covers it; only a strip in the hall is left to see through the door.
-    if ((piece !== null || inside === STUDIO) && !glide && ++skipped % 6) return;
+    if ((piece !== null || inside === STUDIO || inside === ISLAND) && !glide && ++skipped % 6)
+      return;
     // Before the stage a dull strip of it is left: every other time will do.
     if (inside === NOISE && !glide && ++skipped % 2) return;
     reflecting = true;
@@ -1027,6 +1035,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     walk = 0,
     pace = 0,
     stop = 0,
+    // How far a guest has gone down into the island, on the way to the game.
+    diving = false,
+    dive = 0,
     ajar = 0,
     openness = 0,
     since = 0,
@@ -1251,6 +1262,26 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
       booth.localToWorld(want.at);
       booth.localToWorld(want.look);
+    } else if (inside === ISLAND) {
+      if (piece !== null || diving) {
+        // Down to the island, over Luna's shoulder of land; into it when the game begins.
+        const far = THREE.MathUtils.lerp(portrait ? 0.52 : 0.4, 0.11, dive);
+        want.look.copy(isle.luna);
+        want.at.set(
+          isle.luna.x + Math.sin(0.55 - around) * -far,
+          isle.luna.y + far * (0.3 - 0.14 * dive + tilt * 0.5),
+          isle.luna.z - Math.cos(0.55 - around) * far,
+        );
+        want.shift.set((portrait ? 0 : -0.17) * (1 - dive), (portrait ? 0.17 : 0) * (1 - dive));
+      } else {
+        // All the way around it, a little above its mountains.
+        const far = STEPS + (portrait ? 0.75 : 0);
+        want.at.set(Math.sin(around) * far, 2.75 + tilt * 1.6, HILLS + Math.cos(around) * far);
+        want.look.set(0, AFLOAT + (portrait ? 0.05 : 0.02), HILLS);
+        want.shift.set(portrait ? 0 : -0.13, portrait ? 0.12 : 0);
+      }
+      vale.localToWorld(want.at);
+      vale.localToWorld(want.look);
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
@@ -1431,6 +1462,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     if (inside === STUDIO && !glide && piece === null && ray.intersectObject(atelier.hit).length)
       touched = FUJI;
+    if (inside === ISLAND && !glide && piece === null && ray.intersectObject(isle.hit).length)
+      touched = LUNA;
     if (inside === NOISE && !glide) {
       const hit = ray.intersectObjects(gig.hits)[0]?.object.name,
         spot = ON_STAGE + STAGE.findIndex(({ id }) => id === hit);
@@ -1475,7 +1508,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     canvas.style.cursor =
       hovered !== null || touched !== null || (!grab?.moved && leafAt())
         ? 'pointer'
-        : opened && (inside === null || [MENU, LIBRARY, MEMOIRS, STUDIO, NOISE].includes(inside))
+        : opened &&
+            (inside === null || [MENU, LIBRARY, MEMOIRS, STUDIO, NOISE, ISLAND].includes(inside))
           ? 'grab'
           : 'default';
     if (!grab || grab.id !== e.pointerId) return;
@@ -1517,6 +1551,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       const speed = portrait ? 0.0052 : 0.0034;
       aroundTo -= (e.clientX - grab.last) * speed;
       tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.28, 1.25);
+      grab.last = e.clientX;
+      grab.lastY = e.clientY;
+    }
+    if (inside === ISLAND) {
+      const speed = portrait ? 0.0056 : 0.0036;
+      aroundTo -= (e.clientX - grab.last) * speed;
+      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.6, -0.42, 0.95);
+      if (piece !== null) aroundTo = THREE.MathUtils.clamp(aroundTo, -1.1, 1.1);
       grab.last = e.clientX;
       grab.lastY = e.clientY;
     }
@@ -1855,6 +1897,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       candle.intensity = 2.6 * playing;
       bulbs.intensity = (3.3 + 2.5 * (1 - dusk)) * playing;
     }
+    // The meadow is only there for whoever can see it.
+    isle.group.visible = !within && (inside === null || inside === ISLAND || !!glide);
+    if (opened && Math.abs((inside ?? walk) - ISLAND) < 2.6) {
+      isle.wake();
+      isle.run(dt, time, still, inside === ISLAND && (piece !== null || diving) ? around : null);
+    }
+    dive += ((diving ? 1 : 0) - dive) * ease(diving ? 2.4 : 9);
     sky.intensity *= 1 - 0.75 * dusk;
     atelier.turn(-0.32 + turned);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
@@ -1862,7 +1911,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (within && !still) tower.move(time);
     if (within) tower.pull(ease(3));
     const lensTo =
-      inside === LIBRARY || ((inside === MEMOIRS || inside === STUDIO) && piece === null) ? 1 : 0;
+      inside === LIBRARY ||
+      ((inside === MEMOIRS || inside === STUDIO || inside === ISLAND) && piece === null)
+        ? 1
+        : 0;
     if (Math.abs(lensTo - lens) > 0.0005) {
       lens = still ? lensTo : lens + (lensTo - lens) * ease(glide ? 1.1 : 3);
       camera.fov = field();
@@ -1953,8 +2005,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const sway =
       still || (inside === MENU && piece === BOOK)
         ? 0
-        : (inside === LIBRARY || inside === MEMOIRS || inside === STUDIO || inside === NOISE) &&
-            piece !== null
+        : inside !== null && inside !== MENU && piece !== null
           ? 0.15
           : inside === MENU
             ? piece === null || piece === DISPLAY
@@ -1974,6 +2025,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     renderer.toneMappingExposure = 1.05 * seen;
+    // Next to Luna everything is small and close.
+    camera.near = inside === ISLAND && (piece !== null || diving) ? 0.012 : 0.1;
     camera.setViewOffset(w, h, pose.shift.x * w, pose.shift.y * h, w, h);
 
     const here = inside ?? walk;
@@ -2016,6 +2069,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           booth.localToWorld(lamp.target.position.copy(gig.lamps.aim));
           lamp.color.setHex(0xffc084);
           lamp.intensity = 7 * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
+          return;
+        }
+        // The meadow has a light of its own.
+        if (i === ISLAND) {
+          lamp.intensity = 0;
           return;
         }
         if (i === LIBRARY) {
@@ -2139,6 +2197,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
       if (i !== inside) setOff(i === null ? 4.2 : 5, i ?? inside);
       inside = i;
+      diving = false;
       hovered = touched = piece = null;
       past.approach(null);
       book.turn(0);
@@ -2172,11 +2231,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           if (book) tiltTo = THREE.MathUtils.clamp(book.y - b.y, -0.5, 0.5);
         }
       }
-      if (i !== piece) {
+      if (i !== piece || diving) {
         turned = turnedTo = 0;
         // Only a step within the room: on the way in the glide has begun already.
         if (inside === MENU && !glide?.via) setOff(2.4);
-        if ((inside === MEMOIRS || inside === STUDIO || inside === NOISE) && !glide?.via)
+        if (
+          (inside === MEMOIRS || inside === STUDIO || inside === NOISE || inside === ISLAND) &&
+          !glide?.via
+        )
           setOff(2.6);
       }
       if (inside === MEMOIRS && i === null && piece !== null) {
@@ -2194,7 +2256,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
       touched = null;
       if (i !== BOOK) book.turn(0);
+      diving = false;
+      if (inside === ISLAND) tiltTo = around = aroundTo = 0;
       if (i !== null) aroundTo = 0;
+    },
+    /** Down to Luna, just before the game opens; `look` lets go again. */
+    dive() {
+      if (piece === null) {
+        setOff(2.6);
+        tiltTo = aroundTo = around = 0;
+      }
+      diving = true;
     },
     /** One page on (1) or back (-1) in the menu book. */
     read,
@@ -2247,6 +2319,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         past.dispose();
         atelier.dispose();
         gig.dispose();
+        isle.dispose();
         for (const one of panorama) one.dispose();
         environment.dispose();
         sheen.dispose();

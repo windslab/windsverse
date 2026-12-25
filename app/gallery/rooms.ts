@@ -50,8 +50,8 @@ export const ROOMS: Room[] = [
     id: 'windstopia',
     name: 'Windstopia',
     line: 'Game kecil bersama Luna',
-    text: 'Jalan-jalan di pulau yang tenang bersama Luna, penjaga satu-satunya kafe di sana.',
-    action: 'Mulai main',
+    text: 'Pulau kecil tempat Luna hidup dan menjaga satu-satunya kafe di sana. Geser untuk berkeliling, atau tekan pulaunya untuk mendekat.',
+    action: 'Masuk ke pulaunya',
   },
   {
     id: 'member',
