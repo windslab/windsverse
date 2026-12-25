@@ -28,7 +28,7 @@ import {
   MONITOR,
   SHELF,
 } from './pieces';
-import { acousticStage, BEHIND, MURAL_SPOT, SCENE } from './acoustic-stage';
+import { acousticStage, MURAL_SPOT, SCENE } from './acoustic-stage';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -500,7 +500,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       (OUTWARD - INWARD) / 2,
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.visible = !dark && i !== LIBRARY;
+    floor.visible = !dark && i !== LIBRARY && i !== NOISE;
     shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS && i !== STUDIO && i !== NOISE;
     const hit = mesh(
       g,
@@ -710,12 +710,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMapIntensity = shine;
   }
   // The acoustic stage of the café.
-  const gig = acousticStage(plasterOf, air, coarse),
+  const gig = acousticStage(plasterOf, coarse),
     booth = rooms[NOISE].g;
   booth.add(gig.group);
-  gig.metal.envMap = gig.foliage.envMap = environment;
+  gig.metal.envMap = environment;
   gig.metal.envMapIntensity = 0.34;
-  gig.foliage.envMapIntensity = 0.12;
   /** A place in the Memoirs room as the library's lamps see it. */
   const lend = (to: THREE.Vector3, x: number, y: number, z: number, room = memory) =>
     hallway.worldToLocal(room.localToWorld(to.set(x, y, z)));
@@ -833,7 +832,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     { room: STUDIO, g: parlour, set: atelier },
     { room: NOISE, g: booth, set: gig },
   ];
-  for (const one of spin) one.children.forEach((side) => side.layers.enable(BEHIND));
   let seenIn = glazed[0];
   const survey = () => {
     const now = glazed.find(({ room }) => Math.abs((inside ?? walk) - room) < 0.5);
@@ -1159,7 +1157,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         want.shift.set(portrait ? 0 : -0.17, portrait ? 0.17 : 0);
       } else {
         // In front of the stage, a few steps to either side.
-        const far = SCENE.far + (portrait ? 0.95 : 0);
+        // From the middle one stands back in the doorway, to the sides inside the room.
+        const far = SCENE.far + (portrait ? 1 : 0.5) * Math.max(0, 1 - (around / 0.4) ** 2);
         want.at.set(SCENE.x + Math.sin(around) * far, 1.72, SCENE.z + Math.cos(around) * far);
         want.look.set(SCENE.x, SCENE.y + (portrait ? 0.12 : 0) + tilt * 3, SCENE.z);
         want.shift.set(portrait ? 0 : -0.15, portrait ? 0.12 : 0);
@@ -1429,7 +1428,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     if (inside === NOISE && piece === null) {
       const speed = portrait ? 0.0036 : 0.0022;
-      aroundTo = THREE.MathUtils.clamp(aroundTo - (e.clientX - grab.last) * speed, -0.62, 0.62);
+      aroundTo = THREE.MathUtils.clamp(aroundTo - (e.clientX - grab.last) * speed, -0.4, 0.4);
       tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.12, 0.5);
       grab.last = e.clientX;
       grab.lastY = e.clientY;

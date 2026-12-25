@@ -1,37 +1,36 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice } from './bookcase';
-import { noise } from './building';
 import { bar, CLOTH, finished, Kit, WOOD_X, WOOD_Y, type Finish } from './cameras';
 import { acoustic, cajon, CHROME, cord, cushion, INK, MATT, pot, STEEL } from './instruments';
-import { limb } from './organic';
 import { carpet } from './photo-studio';
-import { foliage, plant, type Kind } from './plants';
 import { roomMirror } from './room-mirror';
-import { leafColor, leafMaterial, leafShape } from './tree';
 
-// Noisegasm: the small stage for live acoustics at the café, by night. A low platform of concrete in
-// a garden; on it a bench under a mirror framed in wood, a guitar, a cajon, a lamp. A sheet of
-// plywood slopes up from the wall over it, with a second mirror, and beside the mirror somebody has
-// drawn the solar system on the wall with a marker. Seen from the doorway (z = 0) it lies along -z.
+// Noisegasm: the corner for live acoustics at the café, as a small square room. A bench under a mirror
+// framed in wood, a guitar, a cajon, a lamp. Over the mirror a sheet of plywood slopes up from the wall
+// with a second mirror in it, just as wide, and where that one ends the ceiling runs on level. Beside
+// the mirror somebody has drawn the solar system on the wall with a marker. Seen from the doorway
+// (z = 0) it lies along -z.
 
-const HALF = 3.6,
+const HALF = 1.98,
   FRONT = -0.36,
-  /** The wall behind the stage, and where it ends on the right. */
-  WALL = { z: -6.3, end: 1.95, high: 2.86 },
-  STAGE = { left: -2.72, right: 1.95, deep: 2.45, h: 0.28 },
-  /** The plywood: how far it comes forward and how much it climbs on the way. */
-  ROOF = { deep: 2.35, rise: 1.46 },
-  HIGH = 5.4,
-  SLOPE = Math.atan2(ROOF.rise, ROOF.deep);
-/** What one looks at from the garden, and how far one stands from it. */
-export const SCENE = { x: -0.05, y: 1.42, z: WALL.z + 1.05, far: 4.5 };
-/** Only the mirrors of this room see what is on this layer. */
-export const BEHIND = 2;
-export const MURAL_SPOT = { x: 1.4, y: 1.42, z: WALL.z, w: 0.84, h: 1.82 };
+  /** The wall with the mirror, and how high it is up to the plywood. */
+  WALL = { z: -5.2, high: 2.5 },
+  /** The mirror over the bench; its frame is `rim` wide. The one in the slope is as wide as both. */
+  LOOK = { x: 0, y: 1.42, w: 1.6, h: 1.12 },
+  rim = 0.088,
+  WIDE = LOOK.w + rim * 2,
+  /** The sloping sheet: a strip of wood, the mirror, and a narrow strip again. */
+  SLOPE = 0.56,
+  HOLE = { w: WIDE, h: 1.12, x: 0, y: 0.12 + 0.56 },
+  RL = 0.12 + HOLE.h + 0.06,
+  ROOF = { deep: RL * Math.cos(SLOPE), rise: RL * Math.sin(SLOPE) },
+  HIGH = WALL.high + ROOF.rise;
+/** What one looks at from the door, and how far one stands from it. */
+export const SCENE = { x: 0, y: 1.58, z: WALL.z + 1.05, far: 3.65 };
+export const MURAL_SPOT = { x: 1.42, y: 1.42, z: WALL.z, w: 0.84, h: 1.82 };
 
-const CONCRETE: Finish = [0x8d8a83, 0.95, 0],
-  PINE: Finish = [0x9c6a35, 0.55, 0, WOOD_Y],
+const PINE: Finish = [0x9c6a35, 0.55, 0, WOOD_Y],
   PINE_X: Finish = [0x9c6a35, 0.55, 0, WOOD_X],
   FRAME: Finish = [0x151517, 0.45, 0.3],
   WHITE: Finish = [0xcdcac2, 0.5, 0],
@@ -568,18 +567,14 @@ function mural(coarse: boolean) {
 
 export function acousticStage(
   plaster: (color: number) => THREE.MeshStandardMaterial,
-  time: { value: number },
   coarse: boolean,
 ) {
   const group = new THREE.Group(),
     metal = finished(),
     fine = coarse ? 16 : 24,
-    roll = dice(2512),
     k = new Kit(fine, coarse ? 1 : 2),
-    o = new THREE.Object3D(),
-    tint = new THREE.Color(),
     { z: Z } = WALL,
-    TOP = STAGE.h;
+    TOP = 0;
   const put = <M extends THREE.Material>(g: THREE.BufferGeometry, m: M, x = 0, y = 0, z = 0) => {
     const one = new THREE.Mesh(g, m);
     one.position.set(x, y, z);
@@ -597,147 +592,81 @@ export function acousticStage(
   const placed = (g: THREE.BufferGeometry, x: number, y: number, z: number, turn = 0) =>
     k.parts.push(g.rotateY(turn).translate(x, y, z));
 
-  // ——— Walls, ground, platform.
-  const white = plaster(0xbdb5a8);
-  put(metres(HALF + WALL.end, WALL.high), white, (WALL.end - HALF) / 2, WALL.high / 2, Z);
-  put(metres(0.24, WALL.high, 1).rotateY(Math.PI / 2), white, WALL.end, WALL.high / 2, Z - 0.12);
-  put(metres(6.4, WALL.high, 2).rotateY(Math.PI / 2), white, -HALF, WALL.high / 2, Z / 2 - 0.2);
-  // The night beyond: deep blue above, black among the bushes.
-  const night = new THREE.MeshBasicMaterial({
-    side: THREE.DoubleSide,
-    fog: false,
-    map: paint(256, 256, (x) => {
-      const g = x.createLinearGradient(0, 0, 0, 256);
-      for (const [at, color] of [
-        [0, '#0b1420'],
-        [0.4, '#0d1a24'],
-        [0.62, '#0a120f'],
-        [1, '#050705'],
-      ] as [number, string][])
-        g.addColorStop(at, color);
-      x.fillStyle = g;
-      x.fillRect(0, 0, 256, 256);
-      // Bushes out of focus.
-      for (let i = 0; i < 260; i++) {
-        const y = 92 + roll() * 164;
-        x.fillStyle = `rgba(${16 + roll() * 22},${28 + roll() * 34},${14 + roll() * 16},.34)`;
-        x.beginPath();
-        x.ellipse(roll() * 256, y, 3 + roll() * 10, 2 + roll() * 6, roll() * 3, 0, 7);
-        x.fill();
-      }
-      for (let i = 0; i < 46; i++) {
-        x.fillStyle = `rgba(220,232,255,${0.2 + roll() * 0.6})`;
-        x.fillRect(roll() * 256, roll() * 80, 1, 1);
-      }
-    }),
-  });
-  for (const [w, x, z, turn] of [
-    [6, WALL.end + 2.4, Z - 1.1, 0],
-    [8, HALF, Z / 2 - 0.8, -Math.PI / 2],
-  ])
-    put(new THREE.PlaneGeometry(w, HIGH).rotateY(turn), night, x, HIGH / 2, z);
-  put(
-    new THREE.PlaneGeometry(HALF * 2 + 2.4, 8.4).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x0a121c, fog: false }),
-    1,
-    HIGH,
-    Z / 2 - 0.9,
-  );
-  for (const [w, x, z, turn] of [
-    [HALF + WALL.end, (WALL.end - HALF) / 2, Z - 0.02, 0],
-    [6.4, -HALF - 0.02, Z / 2 - 0.2, Math.PI / 2],
-  ])
+  // ——— Four walls, the one in front with the door.
+  const white = plaster(0xbdb5a8),
+    long = FRONT - Z;
+  put(metres(HALF * 2, WALL.high + 0.05), white, 0, (WALL.high + 0.05) / 2, Z);
+  for (const s of [-1, 1])
     put(
-      new THREE.PlaneGeometry(w, HIGH - WALL.high).rotateY(turn),
-      night,
-      x,
-      (HIGH + WALL.high) / 2,
-      z,
+      metres(long, HIGH, 5 + s).rotateY((-s * Math.PI) / 2),
+      white,
+      s * HALF,
+      HIGH / 2,
+      (Z + FRONT) / 2,
     );
-
-  const concrete = plaster(0x8b8880),
-    earth = new THREE.MeshStandardMaterial({ color: 0x1b1611, roughness: 1 });
-  put(
-    new THREE.PlaneGeometry(HALF * 2 + 2.4, 7).rotateX(-Math.PI / 2),
-    earth,
-    1.2,
-    0.012,
-    Z / 2 - 0.5,
+  const doorway = new THREE.Shape(
+    [
+      [-HALF, 0],
+      [HALF, 0],
+      [HALF, HIGH],
+      [-HALF, HIGH],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
   );
-  // Slabs from the door to the stage.
-  for (const [x, z, w, d] of [
-    [0, -1.03, 2.5, 1.28],
-    [-0.42, -2.38, 1.66, 1.3],
-    [1.14, -2.38, 1.36, 1.3],
-    [-2.18, -1.62, 1.76, 2.4],
-  ])
-    k.box([0x6c6962, 0.95, 0], w, 0.05, d, x, 0.002, z, 0.012);
-  const wide = STAGE.right - STAGE.left,
-    mid = (STAGE.left + STAGE.right) / 2,
-    edge = Z + STAGE.deep;
-  put(metres(wide, STAGE.deep).rotateX(-Math.PI / 2), concrete, mid, TOP, Z + STAGE.deep / 2);
-  put(metres(wide, TOP, 0.6), concrete, mid, TOP / 2, edge);
-  for (const [x, turn] of [
-    [STAGE.right, 1],
-    [STAGE.left, -1],
-  ])
-    put(
-      metres(STAGE.deep, TOP).rotateY((turn * Math.PI) / 2),
-      concrete,
-      x,
-      TOP / 2,
-      Z + STAGE.deep / 2,
-    );
-  k.box([0x7d7a72, 0.95, 0], wide + 0.03, 0.035, 0.05, mid, TOP - 0.033, edge - 0.012, 0.012);
-  // Left of the stage a seat of blocks along the wall, with a long cushion.
-  for (let i = 0; i < 6; i++)
-    for (const y of [0, 0.215])
-      k.box(
-        CONCRETE,
-        0.66,
-        0.21,
-        0.44 - (y ? 0.004 : 0),
-        -HALF + 0.34,
-        y + 0.004,
-        Z + 0.3 + i * 0.448 + (y ? 0.1 : 0),
-        0.012,
-      );
-  k.add(cushion(0.62, 0.07, 2.7, 0.03, 0.004), GREEN, -HALF + 0.35, 0.468, Z + 1.55);
+  doorway.holes.push(
+    new THREE.Path(
+      [
+        [-1.2, 0],
+        [-1.2, 2.72],
+        [1.2, 2.72],
+        [1.2, 0],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+    ),
+  );
+  put(new THREE.ShapeGeometry(doorway).rotateY(Math.PI), white, 0, 0, FRONT);
 
-  // ——— The ceiling of plywood, its mirror, and the beam that carries it.
-  const roof = new Kit(fine, 1),
-    RL = Math.hypot(ROOF.deep, ROOF.rise),
-    RW = HALF + WALL.end + 0.5,
-    PLY: Finish = [0xa87438, 0.5, 0, WOOD_X],
-    HOLE = { w: 1.72, h: 1.12, x: 1.22, y: RL * 0.52 };
-  // Sheets with a joint between them; `x` runs along the wall, `y` up the slope.
-  const RX = (WALL.end + 0.5 - HALF) / 2;
-  let from = -RW / 2;
-  for (const w of [1.36, 2.44, RW - 3.8]) {
-    roof.box(
-      [[0xa87438, 0xb07b3d, 0xa27036][Math.round(w * 7) % 3], 0.5, 0, WOOD_X],
-      w - 0.006,
-      RL,
-      0.014,
-      from + w / 2,
-      0,
-      -0.007,
-      0,
-    );
-    for (let i = 0; i < 12; i++)
-      for (const s of [0.03, w - 0.03])
-        roof.add(
-          new THREE.CircleGeometry(0.0045, 8),
-          [0x3a2a18, 0.6, 0.4],
-          from + s,
-          0.12 + (i / 11) * (RL - 0.24),
-          0.0006,
-        );
-    from += w;
+  // ——— The plywood: the sloping sheets first, `x` along the wall and `y` up the slope.
+  const PLY = (i: number): Finish => [[0xa87438, 0xb07b3d, 0xa27036][i % 3], 0.5, 0, WOOD_X],
+    nails = (kit: Kit, x: number, y: number, w: number, h: number) => {
+      const n = Math.max(2, Math.round(h / 0.24));
+      for (let i = 0; i <= n; i++)
+        for (const s of [0.03, w - 0.03])
+          kit.add(
+            new THREE.CircleGeometry(0.0045, 8),
+            [0x3a2a18, 0.6, 0.4],
+            x + s,
+            y + 0.05 + (i / n) * (h - 0.1),
+            0.0006,
+          );
+    },
+    roof = new Kit(fine, 1);
+  for (const [i, x, w] of [
+    [0, -HALF, 0.94],
+    [1, -HALF + 0.94, HALF * 2 - 0.94],
+  ]) {
+    roof.box(PLY(i), w - 0.004, RL, 0.014, x + w / 2, 0, -0.007, 0);
+    nails(roof, x, 0, w, RL);
   }
-  roof.box(PLY, RW, 0.05, 0.06, 0, RL - 0.05, -0.044, 0);
-  roof.box(FRAME, RW, 0.05, 0.05, 0, RL - 0.02, -0.03, 0.004);
-  const above = HOLE.x - RX;
+  // Level from where the mirror ends: three rows of sheets, their joints staggered.
+  const flat = new Kit(fine, 1),
+    far = Z + ROOF.deep,
+    row = (FRONT - far) / 3;
+  for (let r = 0; r < 3; r++) {
+    const split = [0.4, -0.7, 0.2][r];
+    for (const [i, x, w] of [
+      [r + 2, -HALF, split + HALF],
+      [r, split, HALF - split],
+    ]) {
+      flat.box(PLY(i), w - 0.004, row - 0.004, 0.014, x + w / 2, r * row, -0.007, 0);
+      nails(flat, x, r * row, w, row);
+    }
+  }
+  k.parts.push(
+    flat
+      .make()
+      .rotateX(Math.PI / 2)
+      .translate(0, HIGH, far),
+  );
+  const above = HOLE.x;
   // Clips of black iron hold the glass.
   for (const [x, y, lying] of [
     [-0.5, -1, 0],
@@ -769,17 +698,16 @@ export function acousticStage(
   );
   // Lying in the wall's plane first, then leaned forward about its lower edge.
   const tilt = new THREE.Matrix4()
-    .makeTranslation(RX, WALL.high - 0.02, Z + 0.004)
+    .makeTranslation(0, WALL.high, Z)
     .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2 - SLOPE));
   k.parts.push(roof.make().applyMatrix4(tilt));
 
-  const middle = new THREE.Vector3(0.1, 1.7, Z + 2.9),
+  const middle = new THREE.Vector3(0, 1.6, Z + 2.6),
     box = {
       low: new THREE.Vector3(-HALF, 0, Z),
       top: new THREE.Vector3(HALF, HIGH, FRONT),
       middle,
     },
-    LOOK = { x: -0.06, y: TOP + 1.42, w: 1.6, h: 1.12 },
     behind = roomMirror(LOOK.w, LOOK.h, [1, 1], new THREE.Vector3(0, 0, 1), box, coarse),
     over = roomMirror(
       HOLE.w,
@@ -795,7 +723,6 @@ export function acousticStage(
   );
   group.add(behind, over);
   // Its frame: four boards, the upright ones between the other two.
-  const rim = 0.088;
   for (const s of [-1, 1]) {
     k.box(
       PINE_X,
@@ -853,18 +780,18 @@ export function acousticStage(
       .make()
       .rotateX(0.2)
       .rotateY(0.1)
-      .translate(0.08, 2.52, Z + 0.17),
+      .translate(0.08, 2.17, Z + 0.17),
   );
-  k.box(MATT, 0.05, 0.07, 0.04, 0.07, 2.56, Z + 0.02, 0.006);
+  k.box(MATT, 0.05, 0.07, 0.04, 0.07, 2.21, Z + 0.02, 0.006);
   cord(
     k,
     INK,
     [
-      [0.05, 2.62, Z + 0.03],
-      [-0.05, 2.66, Z + 0.008],
-      [-0.1, 2.75, Z + 0.006],
-      [-0.24, 2.81, Z + 0.008],
-      [-0.3, 2.86, Z + 0.02],
+      [0.05, 2.27, Z + 0.03],
+      [-0.05, 2.31, Z + 0.008],
+      [-0.1, 2.4, Z + 0.006],
+      [-0.24, 2.46, Z + 0.008],
+      [-0.3, 2.51, Z + 0.02],
     ],
     0.0032,
   );
@@ -872,10 +799,10 @@ export function acousticStage(
     k,
     INK,
     [
-      [-0.3, 2.84, Z + 0.012],
-      [-0.5, 2.79, Z + 0.006],
-      [-0.8, 2.81, Z + 0.006],
-      [-0.95, 2.85, Z + 0.012],
+      [-0.3, 2.49, Z + 0.012],
+      [-0.5, 2.44, Z + 0.006],
+      [-0.8, 2.46, Z + 0.006],
+      [-0.95, 2.5, Z + 0.012],
     ],
     0.0032,
   );
@@ -885,12 +812,12 @@ export function acousticStage(
     new THREE.MeshStandardMaterial({
       roughness: 0.8,
       map: paint(200, 270, (x) => {
-        x.fillStyle = '#c9a27c';
+        x.fillStyle = '#8f5638';
         x.fillRect(0, 0, 200, 270);
         for (const [color, cx, cy, r] of [
-          ['#b8573a', 62, 92, 48],
+          ['#c46a44', 62, 92, 48],
           ['#d9b48c', 128, 150, 66],
-          ['#7d4a35', 84, 214, 40],
+          ['#4a2c22', 84, 214, 40],
           ['#e6cfae', 142, 62, 26],
         ] as [string, number, number, number][]) {
           x.fillStyle = color;
@@ -900,8 +827,8 @@ export function acousticStage(
         }
       }),
     }),
-    -1.86,
-    1.72,
+    -1.43,
+    1.6,
     Z + 0.004,
   );
   // The telephone: the handset on its left, a curly cord down and up again.
@@ -958,10 +885,10 @@ export function acousticStage(
     curl.push(p.add(new THREE.Vector3(Math.cos(a) * 0.0075, 0, Math.sin(a) * 0.0075)));
   }
   phone.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl), TURNS * 7, 0.0021, 4), BEIGE);
-  k.parts.push(phone.make().scale(1.18, 1.18, 1.18).translate(-2.2, 1.42, Z));
+  k.parts.push(phone.make().scale(1.18, 1.18, 1.18).translate(-1.1, 1.4, Z));
 
   // ——— The bench: a frame of black square tube, white drawers, a dark cushion, a white back.
-  const BENCH = { x: 0.02, z: Z + 0.4, w: 2.06, d: 0.62, seat: 0.37 },
+  const BENCH = { x: 0, z: Z + 0.34, w: WIDE, d: 0.62, seat: 0.37 },
     b = new Kit(fine, coarse ? 1 : 2),
     tube = 0.042,
     [bw, bd, bs] = [BENCH.w / 2 - tube / 2, BENCH.d / 2 - tube / 2, BENCH.seat];
@@ -977,72 +904,20 @@ export function acousticStage(
   b.box(WHITE, BENCH.w - tube * 2, 0.3, 0.02, 0, bs, -bd, 0);
   b.box(WHITE, BENCH.w - 0.01, 0.016, BENCH.d - 0.01, 0, bs, 0, 0.004);
   b.add(cushion(BENCH.w - 0.03, 0.062, BENCH.d - 0.07, 0.028, 0.004), GREEN, 0, bs + 0.047, 0.018);
-  // Two drawers on the left, one of them pulled out a little: cables and a chess board live there.
-  const cell = 0.66;
-  for (const [i, out] of [
-    [0, 0],
-    [1, 0.17],
-  ]) {
-    const x = -bw + tube / 2 + 0.006 + (i + 0.5) * cell,
-      z = bd + tube / 2 + 0.004 + out,
-      low = 0.068,
-      tall = bs - tube - low - 0.008;
-    b.box(WHITE, cell - 0.012, tall, 0.018, x, low, z, 0.003);
-    b.box([0x6f6c65, 0.6, 0], cell - 0.012, 0.004, 0.002, x, low + tall / 2, z + 0.0092, 0);
-    b.box([0xb9b6ad, 0.6, 0], cell - 0.05, 0.012, 0.48, x, low + 0.01, z - 0.25, 0);
-    for (const s of [-1, 1])
-      b.box(
-        [0xc4c1b8, 0.6, 0],
-        0.012,
-        tall * 0.8,
-        0.48,
-        x + s * (cell / 2 - 0.03),
-        low + 0.01,
-        z - 0.25,
-        0,
-      );
-    if (out) {
-      for (let q = 0; q < 5; q++)
-        b.add(
-          new THREE.TorusGeometry(0.052 + q * 0.004, 0.0042, 6, 30).rotateX(
-            Math.PI / 2 + (q - 2) * 0.05,
-          ),
-          INK,
-          x - 0.17,
-          low + 0.1 + q * 0.008,
-          z - 0.075,
-        );
-      b.box([0x6d4322, 0.5, 0, WOOD_X], 0.3, 0.03, 0.3, x + 0.12, low + 0.13, z - 0.165, 0.003);
-      for (let q = 0; q < 64; q++)
-        if ((q + (q >> 3)) % 2)
-          b.box(
-            [0xd2b487, 0.5, 0],
-            0.033,
-            0.001,
-            0.033,
-            x + 0.12 + ((q % 8) - 3.5) * 0.034,
-            low + 0.16,
-            z - 0.165 + ((q >> 3) - 3.5) * 0.034,
-            0,
-          );
-    }
-  }
-  b.box(FRAME, tube, bs - tube - 0.055, tube, -bw + tube + cell * 2 + 0.012, 0.055, bd, 0.003);
-  b.box(
-    FRAME,
-    bw * 2 - cell * 2 - tube * 2,
-    tube,
-    tube,
-    bw - (bw * 2 - cell * 2) / 2 + tube / 2,
-    0.055,
-    bd,
-    0.003,
-  );
+  // Under the seat a white chest with two drawers, both shut, side by side.
+  const low = 0.068,
+    tall = bs - tube - low - 0.006,
+    cell = (BENCH.w - tube * 2) / 2,
+    face = bd + tube / 2 - 0.012;
+  b.box([0xb9b6ad, 0.6, 0], BENCH.w - tube * 2, tall, BENCH.d - 0.05, 0, low, -0.012, 0);
+  for (const s of [-1, 1])
+    b.box(WHITE, cell - 0.008, tall - 0.012, 0.018, (s * cell) / 2, low, face, 0.003);
+  b.box(FRAME, BENCH.w - tube * 2, 0.016, tube, 0, 0.055, bd, 0.002);
   // A cushion at one end.
   b.add(
     cushion(0.4, 0.34, 0.13, 0.05, 0.04).rotateX(-0.3).rotateY(0.25),
     [0x57564f, 0.95, 0, CLOTH],
-    -0.76,
+    -0.63,
     bs + 0.24,
     -0.13,
   );
@@ -1053,11 +928,11 @@ export function acousticStage(
       .rotateZ(-Math.PI / 2)
       .rotateX(-0.98)
       .rotateY(0.05)
-      .translate(BENCH.x - 0.42, TOP + bs + 0.215, BENCH.z + 0.09),
+      .translate(BENCH.x - 0.36, TOP + bs + 0.215, BENCH.z + 0.09),
   );
 
   // ——— Lamp, cajon, table with the microphone.
-  const LAMP = { x: -1.62, z: Z + 0.36, y: TOP + 1.3 };
+  const LAMP = { x: -1.72, z: Z + 0.3, y: TOP + 1.42 };
   pot(
     k,
     FRAME,
@@ -1077,7 +952,7 @@ export function acousticStage(
       [0.205, -0.16],
       [0.13, 0.17],
     ].map(([r, y]) => new THREE.Vector2(r, y)),
-    shade = put(
+    shade = new THREE.Mesh(
       new THREE.LatheGeometry(shadeLine, 48),
       new THREE.MeshBasicMaterial({
         side: THREE.DoubleSide,
@@ -1085,8 +960,8 @@ export function acousticStage(
           const g = x.createLinearGradient(0, 128, 0, 0);
           for (const [at, color] of [
             [0, '#b8702a'],
-            [0.4, '#ffbe62'],
-            [0.62, '#ffc873'],
+            [0.4, '#ffb054'],
+            [0.62, '#ffbc62'],
             [1, '#a8662a'],
           ] as [number, string][])
             g.addColorStop(at, color);
@@ -1094,10 +969,9 @@ export function acousticStage(
           x.fillRect(0, 0, 4, 128);
         }),
       }),
-      LAMP.x,
-      LAMP.y,
-      LAMP.z,
     );
+  shade.position.set(LAMP.x, LAMP.y, LAMP.z);
+  group.add(shade);
   for (const [r, y] of [
     [0.205, -0.16],
     [0.13, 0.17],
@@ -1109,9 +983,9 @@ export function acousticStage(
       LAMP.y + y,
       LAMP.z,
     );
-  placed(cajon(fine), -1.42, TOP + 0.014, Z + 1.12, 0.32);
+  placed(cajon(fine), -1.09, TOP + 0.014, Z + 0.46, 0.06);
 
-  const T = { x: 0.52, z: Z + 1.36, h: 0.44 };
+  const T = { x: 0, z: Z + 1.16, h: 0.44 };
   pot(
     k,
     [0x17171a, 0.35, 0.5],
@@ -1236,15 +1110,15 @@ export function acousticStage(
       [T.x - 0.1, TOP + 0.022, T.z + 0.42],
       [T.x - 0.02, TOP + 0.022, T.z + 0.24],
       [T.x + 0.4, TOP + 0.022, T.z + 0.2],
-      [T.x + 1, TOP + 0.008, T.z - 0.1],
-      [1.7, TOP + 0.008, Z + 0.5],
-      [1.86, TOP + 0.008, Z + 0.06],
+      [1.2, TOP + 0.018, T.z - 0.1],
+      [1.7, TOP + 0.018, Z + 0.45],
+      [1.92, TOP + 0.018, Z + 0.06],
     ],
     0.0036,
   );
 
-  // ——— The carpet, deep red and worn, with fringes at its short ends.
-  const RUG = { x: -0.3, z: Z + 1.5, w: 3.36, d: 1.68 },
+  // ——— The carpet, deep red and worn, from wall to wall.
+  const RUG = { x: 0, z: (Z + FRONT) / 2, w: HALF * 2, d: long },
     rug = carpet(RUG.w * 1.62, RUG.d * 1.62, coarse ? 1.7 : 3),
     pile = new THREE.MeshStandardMaterial({
       map: rug,
@@ -1254,34 +1128,6 @@ export function acousticStage(
       color: 0xd6a99c,
     });
   put(new THREE.BoxGeometry(RUG.w, 0.012, RUG.d), pile, RUG.x, TOP + 0.007, RUG.z);
-  const fringe: number[] = [];
-  for (const s of [-1, 1])
-    for (let i = 0; i < 150; i++) {
-      const z = RUG.z - RUG.d / 2 + (i + 0.5) * (RUG.d / 150),
-        x = RUG.x + (s * RUG.w) / 2,
-        long = 0.055 + roll() * 0.03,
-        bend = (roll() - 0.5) * 0.02;
-      for (const [a, c, d] of [
-        [x, z - 0.0035, 0],
-        [x, z + 0.0035, 0],
-        [x + s * long, z + bend, 1],
-      ])
-        fringe.push(a, TOP + (d ? 0.003 : 0.01), c);
-    }
-  const threads = new THREE.BufferGeometry();
-  threads.setAttribute('position', new THREE.Float32BufferAttribute(fringe, 3));
-  threads.setAttribute(
-    'normal',
-    new THREE.Float32BufferAttribute(
-      fringe.map((_, i) => +(i % 3 === 1)),
-      3,
-    ),
-  );
-  put(
-    threads,
-    new THREE.MeshStandardMaterial({ color: 0xa8967a, roughness: 1, side: THREE.DoubleSide }),
-  );
-
   // ——— Drawings on the wall: the solar system, and the words by the door side.
   const drawn = mural(coarse),
     wallInk = (map: THREE.Texture, opacity: number) =>
@@ -1307,242 +1153,9 @@ export function acousticStage(
     x.fillText('WINDS SPACE IS A HYPER REALISTIC PAINTING', 8, 46, 1000);
     x.fillText('PROJECT THAT USES SPACE AND TIME AS THE MEDIUM', 8, 104, 1000);
   });
-  put(new THREE.PlaneGeometry(0.84, 0.105), wallInk(words, 0.62), -2.0, 1.98, Z + 0.003);
+  put(new THREE.PlaneGeometry(0.6, 0.075), wallInk(words, 0.7), -1.21, 1.93, Z + 0.003);
 
-  // ——— The garden. Pebbles before the stage and to the right of it.
-  const stone = mergeVertices(
-      new THREE.IcosahedronGeometry(1, 1).deleteAttribute('uv').deleteAttribute('normal'),
-    ),
-    sp = stone.attributes.position;
-  for (let i = 0; i < sp.count; i++) {
-    const [x, y, z] = [sp.getX(i), sp.getY(i), sp.getZ(i)],
-      q = 1 + 0.1 * Math.sin(x * 2.3 + y) + 0.08 * Math.sin(z * 2.9 + x * 1.7);
-    sp.setXYZ(i, x * q, y * q, z * q);
-  }
-  stone.computeVertexNormals();
-  const N = coarse ? 420 : 760,
-    pebbles = new THREE.InstancedMesh(
-      stone,
-      new THREE.MeshStandardMaterial({ roughness: 0.62 }),
-      N,
-    );
-  for (let i = 0; i < N; i++) {
-    const front = i < N * 0.72,
-      s = 0.026 + roll() ** 2 * 0.044;
-    o.position.set(
-      front ? STAGE.left + roll() * 6.1 : STAGE.right + 0.04 + roll() * 1.5,
-      0.012 + s * 0.3 + (roll() < 0.35 ? 0.03 : 0),
-      front ? edge + 0.05 + roll() * 0.72 : edge - roll() * 1.9,
-    );
-    o.rotation.set((roll() - 0.5) * 0.5, roll() * 7, (roll() - 0.5) * 0.5);
-    o.scale.set(s, s * (0.5 + roll() * 0.2), s * (0.65 + roll() * 0.3));
-    o.updateMatrix();
-    pebbles.setMatrixAt(i, o.matrix);
-    pebbles.setColorAt(
-      i,
-      tint.setHex([0x6e6c69, 0x55534f, 0x7d766b, 0x47474a, 0x8a8478][Math.floor(roll() * 5)]),
-    );
-  }
-  pebbles.receiveShadow = true;
-  pebbles.computeBoundingSphere();
-  group.add(pebbles);
-
-  const spots: Record<Kind, number[][]> = {
-    // x, height of the pot's rim, z, size. On posts in front of the stage.
-    spider: [
-      [-0.28, 0.5, edge + 0.42, 1],
-      [0.98, 0.44, edge + 0.5, 0.92],
-      [1.78, 0.52, edge + 0.4, 1.05],
-      [2.6, 0.46, edge - 0.35, 0.95],
-      [2.95, 0.72, -1.2, 1],
-    ],
-    lily: [
-      [2.4, 0.14, edge - 0.85, 1.05],
-      [2.95, 0.16, edge - 1.5, 1.35],
-      [2.3, 0.14, Z + 0.55, 1.2],
-      [3.2, 0.14, edge + 0.15, 1.1],
-      [-3.1, 0.2, edge + 0.55, 1.15],
-      [-3.15, 0.2, -1.0, 1.2],
-      [1.9, 0.2, -0.85, 1],
-      [2.75, 0.14, Z - 0.35, 1.5],
-    ],
-    aglaonema: [
-      [2.2, 0.1, edge + 0.2, 1.1],
-      [2.62, 0.1, edge + 0.42, 1],
-      [2.35, 0.1, edge - 0.35, 1.05],
-      [3.0, 0.1, edge - 0.2, 1.15],
-      [2.75, 0.1, edge - 0.95, 1],
-      [3.05, 0.1, edge + 0.65, 1.05],
-      [-2.75, 0.14, edge + 0.42, 1],
-      [2.35, 0.2, -0.75, 1],
-    ],
-    anthurium: [
-      [2.26, 0.26, Z + 1.05, 1.15],
-      [3.2, 0.24, edge - 0.75, 1.2],
-      [-2.7, 0.22, -0.85, 1.1],
-    ],
-  };
-  const green = foliage(time, coarse);
-  for (const [kind, all] of Object.entries(spots) as [Kind, number[][]][]) {
-    const bed = new THREE.InstancedMesh(plant(kind, 31 + kind.length, coarse), green, all.length);
-    all.forEach(([x, y, z, s], i) => {
-      o.position.set(x, y - 0.02, z);
-      o.rotation.set(0, i * 1.9 + 0.4, 0);
-      o.scale.setScalar(s);
-      o.updateMatrix();
-      bed.setMatrixAt(i, o.matrix);
-      tint.setScalar(0.72 + roll() * 0.4);
-      // The red ones glow like coals in the light from below.
-      if (kind === 'aglaonema') tint.multiply(new THREE.Color(1.7, 0.8, 0.42));
-      bed.setColorAt(i, tint);
-      const spider = kind === 'spider',
-        r = spider ? 0.082 : 0.1;
-      pot(
-        k,
-        spider ? [0x1a1a1b, 0.55, 0.05] : i % 3 ? [0x4a4742, 0.85, 0] : [0x77695a, 0.85, 0],
-        [
-          [0, 0],
-          [r * 0.7, 0],
-          [r * 0.98, 0.13],
-          [r * 1.06, 0.13],
-          [r * 1.06, 0.15],
-          [r * 0.94, 0.15],
-          [r * 0.92, 0.125],
-        ],
-        x,
-        y - 0.145,
-        z,
-      );
-      pot(
-        k,
-        [0x1d140d, 1, 0],
-        [
-          [r * 0.93, 0.13],
-          [0, 0.135],
-        ],
-        x,
-        y - 0.145,
-        z,
-      );
-      if (y > 0.3)
-        k.add(
-          new THREE.CylinderGeometry(0.034, 0.034, y - 0.145, 18),
-          [0xb9b5aa, 0.55, 0],
-          x,
-          (y - 0.145) / 2,
-          z,
-        );
-    });
-    bed.castShadow = bed.receiveShadow = true;
-    bed.computeBoundingSphere();
-    group.add(bed);
-  }
-  // The tree leans in from the right, over the end of the stage.
-  const lean = new THREE.CatmullRomCurve3(
-      [
-        [2.72, -0.2, edge + 0.22],
-        [2.36, 0.55, edge + 0.22],
-        [1.86, 1.35, edge + 0.24],
-        [1.47, 2.2, edge + 0.3],
-        [1.2, 3.2, edge + 0.42],
-        [0.95, 5.6, edge + 0.6],
-      ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
-    ),
-    trunk = limb(
-      lean,
-      0,
-      (s) => 0.165 - s * 0.009 + 0.09 * Math.exp(-s / 0.35),
-      coarse ? 40 : 72,
-      coarse ? 60 : 130,
-    ),
-    tp = trunk.attributes.position,
-    tn = trunk.attributes.normal,
-    sides = coarse ? 40 : 72;
-  const ring = new Float32Array(tp.count * 3);
-  for (let i = 0; i < tp.count; i++) {
-    // Where a point sits on the trunk, unrolled without a seam: around it, and along it.
-    const a = ((i % sides) / sides) * Math.PI * 2,
-      along = Math.floor(i / sides) / (tp.count / sides),
-      q = noise(along * 9, 0.5 + Math.sin(a) * 0.4, 1e6, 43, 9) * 0.03;
-    ring.set([Math.cos(a), Math.sin(a), along * 6], i * 3);
-    tp.setXYZ(
-      i,
-      tp.getX(i) + tn.getX(i) * q,
-      tp.getY(i) + tn.getY(i) * q,
-      tp.getZ(i) + tn.getZ(i) * q,
-    );
-  }
-  trunk.setAttribute('ring', new THREE.BufferAttribute(ring, 3));
-  // Dark bark with long furrows that run up the trunk, break off and start again.
-  const rough = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
-  rough.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 ring; varying vec3 vRing;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRing = ring;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vRing;
-        float dot3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-        float cloud(vec3 p){
-          vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-          return mix(mix(mix(dot3(i), dot3(i + vec3(1,0,0)), f.x), mix(dot3(i + vec3(0,1,0)), dot3(i + vec3(1,1,0)), f.x), f.y),
-            mix(mix(dot3(i + vec3(0,0,1)), dot3(i + vec3(1,0,1)), f.x), mix(dot3(i + vec3(0,1,1)), dot3(i + vec3(1,1,1)), f.x), f.y), f.z);
-        }
-        float ridges(vec3 vRing){
-          vec3 p = vec3(vRing.xy * 7., vRing.z * 5.5);
-          p.xy += (cloud(vRing * vec3(3., 3., 5.)) - .5) * 2.4;
-          float a = abs(cloud(p) - .5) * 2., b = abs(cloud(p * vec3(2.3, 2.3, 2.1) + 7.) - .5) * 2.;
-          return smoothstep(0., .5, a) * .7 + smoothstep(0., .6, b) * .3;
-        }`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float bulge = ridges(vRing);
-        diffuseColor.rgb *= mix(.3, 1., bulge) * (.75 + .5 * cloud(vRing * vec3(20., 20., 26.)));`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        {
-          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1);
-          normal = normalize(abs(det) * normal - sign(det) * .013 * ((ridges(vRing + dFdx(vRing)) - bulge) * r1 + (ridges(vRing + dFdy(vRing)) - bulge) * r2));
-        }`,
-      );
-  };
-  trunk.computeVertexNormals();
-  const tree = put(trunk, rough);
-  tree.castShadow = true;
-  // Its crown above everything, dark against the sky.
-  const twig = mergeGeometries(
-    Array.from({ length: 7 }, (_, i) =>
-      leafShape(0.15 * (i % 2 ? 0.85 : 1), i % 2 ? 0.7 : 0.3).rotateY((i / 7) * Math.PI * 2),
-    ),
-  )!;
-  twig.computeVertexNormals();
-  const M = coarse ? 260 : 560,
-    crown = new THREE.InstancedMesh(twig, leafMaterial(time), M);
-  for (let i = 0; i < M; i++) {
-    const a = roll() * 7,
-      r = Math.sqrt(roll()) * 2.9;
-    o.position.set(
-      THREE.MathUtils.clamp(1.5 + Math.cos(a) * r * 1.3, -2.6, HALF),
-      4.1 + roll() * 0.95 + r * 0.05,
-      THREE.MathUtils.clamp(edge + 0.9 + Math.sin(a) * r, edge + 0.05, FRONT - 0.3),
-    );
-    o.rotation.set((roll() - 0.5) * 1.2, roll() * 7, (roll() - 0.5) * 1.2);
-    o.scale.setScalar(0.8 + roll() * 0.7);
-    o.updateMatrix();
-    crown.setMatrixAt(i, o.matrix);
-    crown.setColorAt(i, leafColor(roll, 0.03, tint).multiplyScalar(0.6));
-  }
-  crown.computeBoundingSphere();
-  group.add(crown);
-
-  // ——— Bulbs on black cord under the plywood and out in the garden, and two lights in the bed.
+  // ——— Bulbs on black cord on either side of the mirrors.
   const soft = paint(128, 128, (x) => {
       const g = x.createRadialGradient(64, 64, 2, 64, 64, 64);
       for (const [at, a] of [
@@ -1573,23 +1186,29 @@ export function acousticStage(
       blending: THREE.AdditiveBlending,
     }),
     glows: THREE.BufferGeometry[] = [],
-    ceiling = (z: number) => WALL.high + (z - Z) * (ROOF.rise / ROOF.deep) - 0.03,
     bulbs = [
-      [-2.15, 3.02, Z + 1.75],
-      [-0.72, 2.72, Z + 1.75],
-      [0.12, 2.98, Z + 1.75],
-      [1.7, 2.84, Z + 1.75],
-      [2.75, 2.5, edge + 1.35],
-      [-1.5, 2.95, edge + 1.6],
+      [-1.36, 2.66, Z + 1.5],
+      [1.36, 2.74, Z + 1.5],
     ];
-  bulbs.forEach(([x, y, z], i) => {
-    const top = i < 4 ? ceiling(z) : 4.6;
+  bulbs.forEach(([x, y, z]) => {
+    pot(
+      k,
+      MATT,
+      [
+        [0, -0.028],
+        [0.03, -0.024],
+        [0.036, 0],
+      ],
+      x,
+      HIGH,
+      z,
+    );
     cord(
       k,
       INK,
       [
-        [x + 0.03, top, z],
-        [x + 0.008, (top + y) / 2 + 0.1, z],
+        [x, HIGH, z],
+        [x + 0.004, (HIGH + y) / 2 + 0.1, z],
         [x, y + 0.1, z],
       ],
       0.0045,
@@ -1627,45 +1246,6 @@ export function acousticStage(
     s.renderOrder = 5;
     group.add(s);
   });
-  // The cord they share, sagging along the edge of the roof.
-  cord(
-    k,
-    INK,
-    bulbs.slice(0, 4).flatMap(([x, , z], i, all) => {
-      const [nx, , nz] = all[i + 1] ?? [2.6, 0, z],
-        y = ceiling(z);
-      return [
-        [x, y, z],
-        [(x + nx) / 2, (y + ceiling(nz)) / 2 - 0.07, (z + nz) / 2],
-      ];
-    }),
-    0.005,
-  );
-  for (const [x, z] of [
-    [2.5, Z + 1.5],
-    [2.62, edge + 0.02],
-  ]) {
-    pot(
-      k,
-      MATT,
-      [
-        [0, 0],
-        [0.035, 0],
-        [0.045, 0.075],
-        [0.04, 0.075],
-        [0.036, 0.05],
-      ],
-      x,
-      0.02,
-      z,
-    );
-    glows.push(new THREE.CircleGeometry(0.034, 20).rotateX(-Math.PI / 2).translate(x, 0.075, z));
-    const s = new THREE.Sprite(halo);
-    s.position.set(x, 0.18, z - 0.02);
-    s.scale.setScalar(0.95);
-    s.renderOrder = 5;
-    group.add(s);
-  }
   put(
     mergeGeometries(glows)!,
     new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa94e).multiplyScalar(1.7) }),
@@ -1673,131 +1253,26 @@ export function acousticStage(
   // Lamplight on the wall behind the shade, and on the plywood.
   const pool = put(
     new THREE.PlaneGeometry(3.1, 2.9),
-    lit(0xff8630, 0.3),
+    lit(0xff6a1e, 0.28),
     LAMP.x + 0.1,
     LAMP.y + 0.1,
     Z + 0.006,
   );
   pool.renderOrder = 1;
-  const warmth = put(new THREE.PlaneGeometry(4.4, RL * 1.05), lit(0xff9836, 0.16), 0, 0, 0);
+  const warmth = put(new THREE.PlaneGeometry(2, RL * 1.05), lit(0xff9836, 0.16), 0, 0, 0);
   warmth.applyMatrix4(
-    tilt.clone().multiply(new THREE.Matrix4().makeTranslation(-1.7 - RX, RL * 0.42, 0.018)),
+    tilt.clone().multiply(new THREE.Matrix4().makeTranslation(-1.7, RL * 0.42, 0.018)),
   );
   warmth.renderOrder = 1;
-
-  // What only the mirrors see: the front of the garden, an iron fence and the street at dusk.
-  const front = new THREE.Group();
-  const street = new THREE.Mesh(
-    new THREE.PlaneGeometry(HALF * 2, HIGH).rotateY(Math.PI),
-    new THREE.MeshBasicMaterial({
-      fog: false,
-      map: paint(2048, 1536, (x) => {
-        x.scale(2, 2);
-        const g = x.createLinearGradient(0, 0, 0, 768);
-        for (const [at, color] of [
-          [0, '#0a1018'],
-          [0.3, '#16222e'],
-          [0.56, '#34424c'],
-          [0.74, '#1b2322'],
-          [1, '#0a0b08'],
-        ] as [number, string][])
-          g.addColorStop(at, color);
-        x.fillStyle = g;
-        x.fillRect(0, 0, 1024, 768);
-        // Leaves against the last light, and trunks.
-        for (let i = 0; i < 1500; i++) {
-          const y = roll() ** 1.7 * 330;
-          x.fillStyle = `rgba(${6 + roll() * 12},${10 + roll() * 16},${8 + roll() * 8},.7)`;
-          x.beginPath();
-          x.ellipse(roll() * 1024, y, 5 + roll() * 9, 2 + roll() * 4, roll() * 3, 0, 7);
-          x.fill();
-        }
-        for (const [a, b, w] of [
-          [700, 640, 46],
-          [250, 285, 34],
-        ]) {
-          x.strokeStyle = '#0d0b08';
-          x.lineWidth = w;
-          x.beginPath();
-          x.moveTo(a, 768);
-          x.quadraticCurveTo(a, 400, b, 0);
-          x.stroke();
-        }
-        // The iron fence, scrolls between its bars.
-        const m = 1024 / (HALF * 2);
-        x.strokeStyle = '#070605';
-        x.lineWidth = 0.02 * m;
-        for (const y of [0.35, 1.55, 2.05]) x.strokeRect(-9, 768 - y * m, 1050, 0.001);
-        for (let a = 0.06 * m; a < 1024; a += 0.12 * m) {
-          x.lineWidth = 0.013 * m;
-          x.beginPath();
-          x.moveTo(a, 768);
-          x.lineTo(a, 768 - 2.1 * m);
-          x.stroke();
-          x.lineWidth = 0.009 * m;
-          for (const y of [0.95, 1.7, 1.9]) {
-            x.beginPath();
-            x.arc(a + 0.06 * m, 768 - y * m, 0.045 * m, 0, 7);
-            x.stroke();
-          }
-        }
-      }),
-    }),
-  );
-  street.position.set(0, HIGH / 2, FRONT - 0.16);
-  front.add(street);
-  for (const [x, y] of [
-    [-1.7, 2.15],
-    [-0.75, 1.98],
-    [0.3, 2.1],
-    [1.25, 1.95],
-    [2.3, 2.12],
-  ]) {
-    const s = new THREE.Sprite(halo),
-      b = new THREE.Mesh(
-        new THREE.SphereGeometry(0.035, 14, 10),
-        new THREE.MeshBasicMaterial({ color: 0xffd08a }),
-      );
-    s.position.set(x, y, FRONT - 0.5);
-    s.scale.setScalar(0.5);
-    b.position.copy(s.position);
-    front.add(s, b);
-  }
-  const hedge = foliage(time, coarse);
-  hedge.emissive.setHex(0x1c2a10);
-  for (const [kind, row] of [
-    ['lily', [-2.9, -1.95, -0.9, 0.35, 1.5, 2.6]],
-    ['spider', [-2.4, -0.2, 1.05, 2.1]],
-    ['aglaonema', [-1.4, 0.1, 0.8, 3.1]],
-  ] as [Kind, number[]][]) {
-    const bed = new THREE.InstancedMesh(plant(kind, 90 + kind.length, true), hedge, row.length);
-    row.forEach((x, i) => {
-      o.position.set(
-        x,
-        kind === 'spider' ? 1.12 : 0.75 + (i % 2) * 0.15,
-        FRONT - 0.55 - (i % 3) * 0.1,
-      );
-      o.rotation.set(0, i * 2.1, 0);
-      o.scale.setScalar(1.25);
-      o.updateMatrix();
-      bed.setMatrixAt(i, o.matrix);
-    });
-    bed.computeBoundingSphere();
-    front.add(bed);
-  }
-  front.traverse((one) => one.layers.set(BEHIND));
-  group.add(front);
-  for (const one of [behind, over]) one.camera.layers.enable(BEHIND);
 
   // The soft dark under what stands on the floor.
   const dark: THREE.BufferGeometry[] = [],
     under = (w: number, d: number, x: number, y: number, z: number) =>
       dark.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z));
-  under(2.9, 1.15, BENCH.x, TOP + 0.0145, BENCH.z);
-  under(0.7, 0.66, -1.42, TOP + 0.0147, Z + 1.12);
+  under(2.5, 1.15, BENCH.x, TOP + 0.0145, BENCH.z);
+  under(0.6, 0.6, -1.09, TOP + 0.0147, Z + 0.46);
   under(0.95, 0.95, T.x, TOP + 0.0149, T.z);
-  under(0.5, 0.5, LAMP.x, TOP + 0.004, LAMP.z);
-  under(RUG.w * 1.12, RUG.d * 1.2, RUG.x, TOP + 0.0012, RUG.z);
+  under(0.5, 0.5, LAMP.x, TOP + 0.0143, LAMP.z);
   put(
     mergeGeometries(dark)!,
     new THREE.MeshBasicMaterial({
@@ -1822,8 +1297,6 @@ export function acousticStage(
   return {
     group,
     metal,
-    foliage: green,
-    hedge,
     mirrors: [over, behind],
     middle,
     /** The drawing on the wall. */
@@ -1831,9 +1304,9 @@ export function acousticStage(
     lamps: {
       /** Inside the shade, under the bulbs, and the strong one that throws the shadows. */
       shade: new THREE.Vector3(LAMP.x + 0.02, LAMP.y + 0.02, LAMP.z + 0.5),
-      bulbs: new THREE.Vector3(0.35, 2.55, Z + 1.9),
-      key: new THREE.Vector3(0.7, 3.75, edge + 1.2),
-      aim: new THREE.Vector3(-0.15, 0.6, Z + 0.9),
+      bulbs: new THREE.Vector3(0.3, 2.6, Z + 2.3),
+      key: new THREE.Vector3(0.75, 3, Z + 3.7),
+      aim: new THREE.Vector3(0, 0.75, Z + 0.4),
     },
     dispose() {
       for (const one of [behind, over]) one.dispose();
