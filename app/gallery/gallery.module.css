@@ -50,14 +50,37 @@
     transparent
   );
 }
+/* The hall's shade and the room's fade into each other, and only once the guest is through the door. */
+.gallery::before,
+.gallery::after {
+  z-index: 0;
+  transition: opacity 0.9s ease;
+}
+.gallery[data-stage='room']:not([data-entering])::before {
+  opacity: 1;
+  transition-duration: 1.7s;
+}
+.gallery[data-stage='room']:not([data-entering])::after {
+  opacity: 0;
+  transition-duration: 1.7s;
+}
+.gallery[data-entering] :is(.room, .reading) {
+  animation-play-state: paused;
+  pointer-events: none;
+}
 .gallery[data-stage='door']::after {
   height: 130px;
   background: linear-gradient(to top, #0b0c0be6 8%, #0b0c0b73 45%, #0b0c0b1f 76%, transparent);
 }
 /* In a room the words stand on the left, the piece on the right. */
-.gallery[data-stage='room']::after {
+.gallery::before {
+  content: '';
+  position: absolute;
   inset: 0;
-  height: auto;
+  pointer-events: none;
+  /* Over the canvas, which comes after it. */
+  z-index: 1;
+  opacity: 0;
   background:
     linear-gradient(
       to right,
@@ -359,13 +382,13 @@
 }
 
 /* While reading, the light stays on both pages. */
-.gallery[data-stage='room'][data-reading]::after {
+.gallery[data-stage='room'][data-reading]::before {
   inset: auto 0 0;
   height: 140px;
   background: linear-gradient(to top, #0b0c0bf5 40%, #0b0c0bc4 74%, transparent);
 }
 /* The words on the banner end where the buttons begin. */
-.gallery[data-stage='room'][data-reading='story']::after {
+.gallery[data-stage='room'][data-reading='story']::before {
   height: 210px;
   background: linear-gradient(to top, #0b0c0b 60%, #0b0c0bc4 80%, transparent);
 }
@@ -692,7 +715,7 @@
   .reading {
     flex-wrap: wrap;
   }
-  .gallery[data-stage='room'][data-reading]::after {
+  .gallery[data-stage='room'][data-reading]::before {
     height: 250px;
     background: linear-gradient(to top, #0b0c0bf5 42%, #0b0c0bbf 72%, transparent);
   }
@@ -744,16 +767,16 @@
   .actions {
     margin-top: 16px;
   }
-  .gallery[data-stage='room']::after {
+  .gallery[data-stage='room']::before {
     inset: auto 0 0;
     height: 62%;
     background: linear-gradient(to top, #0b0c0b 38%, #0b0c0bc4 64%, #0b0c0b47 84%, transparent);
   }
-  .gallery[data-stage='room'][data-desk]::after {
+  .gallery[data-stage='room'][data-desk]::before {
     height: 68%;
     background: linear-gradient(to top, #0b0c0b 62%, #0b0c0be0 80%, #0b0c0b66 92%, transparent);
   }
-  .gallery[data-stage='room'][data-reading='story']::after {
+  .gallery[data-stage='room'][data-reading='story']::before {
     height: 290px;
     background: linear-gradient(to top, #0b0c0b 66%, #0b0c0bc4 80%, transparent);
   }
@@ -814,6 +837,10 @@
   .reading,
   .room {
     animation: none;
+  }
+  .gallery::before,
+  .gallery::after {
+    transition: none;
   }
   .canvas {
     transition: none;

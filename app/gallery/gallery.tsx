@@ -80,6 +80,8 @@ export default function Gallery() {
     [opened, setOpened] = useState(false),
     [arriving, setArriving] = useState(false),
     [leaving, setLeaving] = useState(false),
+    // On the way through a doorway: the words wait until the hall is out of sight.
+    [entering, setEntering] = useState(false),
     [stop, setStop] = useState(0),
     [inside, setInside] = useState<number | null>(null),
     // What the guest is looking at closely on the menu table.
@@ -108,6 +110,9 @@ export default function Gallery() {
   // What the scene needs to know if it finishes loading after the guest already moved on.
   const now = useRef({ opened, stop, inside, piece });
   now.current = { opened, stop, inside, piece };
+
+  const passing = useRef(0);
+  useEffect(() => () => window.clearTimeout(passing.current), []);
 
   const open = useCallback((at = 0, atOnce = false) => {
     setOpened(true);
@@ -139,6 +144,12 @@ export default function Gallery() {
       if (!now.current.opened) api.current?.open(i);
       setStop(i);
     }
+    if (i !== null && now.current.inside === null && now.current.opened) {
+      setEntering(true);
+      window.clearTimeout(passing.current);
+      passing.current = window.setTimeout(() => setEntering(false), 3300);
+    }
+    if (i === null) setEntering(false);
     setInside(i);
     setPiece(null);
     api.current?.enter(i);
@@ -463,6 +474,7 @@ export default function Gallery() {
   return (
     <main
       className={styles.gallery}
+      data-entering={(entering && !failed) || undefined}
       data-desk={searching || section !== null || undefined}
       data-reading={story ? 'story' : reading || undefined}
       data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}

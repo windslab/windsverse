@@ -31,6 +31,7 @@ import {
   MONITOR,
   SHELF,
 } from './pieces';
+import { glassDoor } from './glass-door';
 import { acousticStage, SCENE } from './acoustic-stage';
 import { ROOMS } from './rooms';
 
@@ -716,6 +717,10 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const gig = acousticStage(plasterOf, air, coarse),
     booth = rooms[NOISE].g;
   booth.add(gig.group);
+  const panes = glassDoor(DOOR.w, DOOR.h, coarse);
+  // Behind the wooden frame, so that the leaves clear it as they turn.
+  panes.group.position.z = -0.38;
+  booth.add(shine(panes.group, 0.35));
   gig.metal.envMap = environment;
   gig.metal.envMapIntensity = 0.13;
   // One Winds Chocolate went to the musicians: the same cup, in its real size, on the table of the stage.
@@ -1244,6 +1249,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   /** On the way from one standpoint to the next; `via` is the doorway in between. */
   /** How far the lights of the hall have gone down for the acoustic stage. */
   let dusk = 0;
+  /** How far its glass door stands open. */
+  let unlatched = 0;
   let glide:
     | (Pose & {
         via: THREE.Vector3 | null;
@@ -1782,13 +1789,21 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       within || !opened
         ? 0
         : THREE.MathUtils.smoothstep(0.5 - Math.abs((inside ?? walk) - NOISE), 0, 0.4);
-    // From the hall the room shows lit, and the hall stays as it is. Only once one steps inside do the
-    // lights behind go down.
-    const deep = inside === NOISE ? 1 : 0;
-    dusk += (deep - dusk) * (still || since < 0.2 ? 1 : ease(1.5));
-    if (Math.abs(deep - dusk) < 0.002) dusk = deep;
+    // From the hall the room shows lit, and the hall stays as it is. Its light goes down only in the
+    // doorway, where nothing of its walls is in sight any more.
+    booth.worldToLocal(a.copy(pose.at));
+    const before = dusk,
+      nearby = Math.abs((inside ?? walk) - NOISE) < 0.5 && Math.abs(a.x) < 1.6;
+    dusk = nearby ? THREE.MathUtils.smoothstep(1.3 - a.z, 0, portrait ? 0.45 : 0.6) : 0;
+    // The glass door opens for whoever comes in, and shuts behind them once they are back outside.
+    const wideOpen = inside === NOISE || (nearby && a.z < 1) ? 1 : 0;
+    unlatched =
+      still || since < 0.2
+        ? wideOpen
+        : THREE.MathUtils.clamp(unlatched + ((wideOpen * 2 - 1) * dt) / 2.4, 0, 1);
+    panes.open(THREE.MathUtils.smootherstep(unlatched, 0, 1));
     if (Math.abs((inside ?? walk) - NOISE) < 0.5) {
-      if (playing < 1 || dusk !== deep) wanted = 18;
+      if (playing < 1 || dusk !== before) wanted = 18;
       const { shade, bulbs: string } = gig.lamps;
       lend(candle.position, shade.x, shade.y, shade.z, booth);
       lend(bulbs.position, string.x, string.y, string.z, booth);
@@ -2174,6 +2189,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           }
         });
         mirror.dispose();
+        panes.dispose();
         past.dispose();
         atelier.dispose();
         gig.dispose();
