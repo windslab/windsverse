@@ -1538,6 +1538,7 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Ruangan "Kartu Member" sekarang bernama Member Room. Pintunya dua daun kayu berukir, warna kayunya sama dengan pintu lain (`app/gallery/member-door.ts`).
 - Gayanya apartemen di malam hari dengan lampu redup hangat, dinding polos tanpa jendela. Disusun di `member-room.ts`, ukurannya di `member-plan.ts`: sofa dan kursi bergelembung, meja kayu, karpet bulu (`member-lounge.ts`); TV, gantungan baju, rak buku, meja belajar, dua lampu jamur, poster (`member-loft.ts`).
 - Hadiah di atas meja display dan manekin Luna yang memakai kaos (`member-gifts.ts`). Semuanya masih mock-up polos: tumbler, stiker, pembatas buku, pin, kaos. Desainnya menunggu ilustrasi dari pemilik.
+- Kaos manekin: lengan panjang cokelat tua, cotton combed 24s, kerah bulat, satu permukaan tanpa sambungan. Bentuknya dibuat `scripts/member-shirt/make.mjs` menjadi `public/gallery/member/shirt.bin` (`?v=1`, naikkan kalau diubah setelah online).
 - Daftar member: tekan tombol di atas meja, lalu proyektor menyorot dinding di atas sofa (`projection.ts`, `join.tsx`). Kartu member digambar dengan cahaya di akhirnya. Memakai `member.signup` yang sama dengan halaman member.
 - Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>` (tumbler, stiker, pembatas-buku, pin, kaos).
 - Versi sebelumnya (karst, akuarium, bar, kertas tinta) ditolak karena terlalu ramai; masih ada di commit 9053a46.

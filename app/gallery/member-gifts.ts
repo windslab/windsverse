@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { dice } from './bookcase';
 import { finished, Kit, WOOD_X, type Finish } from './cameras';
 import { cord, pot as turnedPot } from './instruments';
-import { GOODS, HALF, outward } from './member-plan';
+import { GOODS, HALF, NOISE, outward } from './member-plan';
 
 const pot: typeof turnedPot = (k, f, points, x, y, z) => turnedPot(k, f, outward(points), x, y, z);
 
@@ -25,6 +25,82 @@ const OAK: Finish = [0x8f6240, 0.5, 0, WOOD_X],
   PINE: Finish = [0xb08c63, 0.65, 0, WOOD_X];
 
 export type Spot = { at: THREE.Vector3; w: number; h: number; from: THREE.Vector3 };
+
+/** The shirt made by scripts/member-shirt/make.mjs, one cloth from cuff to cuff. */
+function unpackShirt(data: ArrayBuffer) {
+  const [n, m] = new Uint32Array(data, 0, 2),
+    g = new THREE.BufferGeometry(),
+    places = Float32Array.from(new Int16Array(data, 8, n * 3), (v) => v / 32000),
+    from = 8 + n * 6;
+  g.setAttribute('position', new THREE.BufferAttribute(places, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(data, from, n * 3), 3, true));
+  g.setAttribute(
+    'rib',
+    new THREE.BufferAttribute(new Int8Array(data, from + n * 3, n * 3), 3, true),
+  );
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, from + n * 6, m), 1));
+  return g;
+}
+
+/** Combed cotton, 24s: a smooth matt jersey with fine wales, and ribbing at the collar and cuffs. */
+function combedCotton() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x66503f, roughness: 0.94 });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 rib; varying vec3 vRib, vCloth;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRib = rib; vCloth = position;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vRib, vCloth;
+        ${NOISE}
+        // How high the yarn stands: wales run down the cloth, ribs across the bands.
+        float yarn(out float shade) {
+          float side = abs(normalize(cross(dFdx(vCloth), dFdy(vCloth)) * 1e6 + 1e-9).x), across = mix(vCloth.x, vCloth.z, smoothstep(.55, .85, side));
+          vec2 knit = vec2(across, vCloth.y) * vec2(620., 520.);
+          float seen = 1. - smoothstep(.25, .7, max(fwidth(knit.x), fwidth(knit.y)));
+          float loop = sin(knit.x * 6.2832) * .5 + .3 * sin((knit.y + abs(fract(knit.x) - .5)) * 6.2832);
+          float ribbed = smoothstep(.25, .5, vRib.z);
+          float turns = atan(vRib.x, vRib.y + (vRib.z < .01 ? 1. : 0.)) * 66.;
+          float near = 1. - smoothstep(.9, 2.4, 66. * length(vec2(length(dFdx(vRib.xy)), length(dFdy(vRib.xy)))));
+          float ribs = sin(turns) * near;
+          // Two rows of stitches above the hem.
+          float hem = (1. - smoothstep(.0004, .0011, abs(vCloth.y - .3905)) + 1. - smoothstep(.0004, .0011, abs(vCloth.y - .3945))) * (1. - ribbed);
+          shade = 1. + .07 * loop * seen * (1. - ribbed) + .2 * ribs * ribbed - .2 * hem + .1 * (cloud(vCloth.xy * 90.) - .5) + .08 * (cloud(vCloth.zy * vec2(420., 60.)) - .5);
+          return .00012 * loop * seen * (1. - ribbed) + .00022 * ribs * ribbed - .0003 * hem;
+        }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\nfloat shade; float high = yarn(shade); diffuseColor.rgb *= max(.4, shade);',
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), r1 = cross(b, normal), r2 = cross(normal, a);
+          float det = dot(a, r1);
+          vec3 grad = sign(det) * (dFdx(high) * r1 + dFdy(high) * r2);
+          grad /= max(1., length(grad) / (abs(det) * .45 + 1e-12));
+          normal = normalize(abs(det) * normal - grad);
+        }`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `// A short down on the cloth catches the light at the edges.
+        outgoingLight += diffuseColor.rgb * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * 1.6 * pow(max(0., 1. - abs(dot(normal, normalize(vViewPosition)))), 3.);
+        #include <opaque_fragment>`,
+      );
+  };
+  return m;
+}
 
 export function giftTable(coarse: boolean) {
   const group = new THREE.Group(),
@@ -415,12 +491,12 @@ export function giftTable(coarse: boolean) {
       roughness: 0.85,
       side: THREE.DoubleSide,
     }),
-    shirt = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(PALETTE.maroon).multiplyScalar(1.7),
-      roughness: 0.95,
-      side: THREE.DoubleSide,
-    }),
-    trousers = new THREE.MeshStandardMaterial({ color: 0xb7a88f, roughness: 0.92 });
+    shirt = combedCotton(),
+    trousers = new THREE.MeshStandardMaterial({
+      color: 0xb7a88f,
+      emissive: 0x2c2119,
+      roughness: 0.92,
+    });
   const figure = new THREE.Group();
   figure.position.set(LUNA.x, LUNA.foot, LUNA.z);
   figure.rotation.y = 0.32;
@@ -429,11 +505,14 @@ export function giftTable(coarse: boolean) {
     gone = false;
   const load = async () => {
     const from = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
-      [body, head] = await Promise.all(
-        ['/models/luna-guest.glb?v=1', '/models/luna-ps1.glb?v=7'].map((url) =>
-          from.loadAsync(url),
-        ),
-      );
+      [body, head, sewn] = await Promise.all([
+        from.loadAsync('/models/luna-guest.glb?v=1'),
+        from.loadAsync('/models/luna-ps1.glb?v=7'),
+        fetch('/gallery/member/shirt.bin?v=1').then((r) => {
+          if (!r.ok) throw Error('No shirt');
+          return r.arrayBuffer();
+        }),
+      ]);
     if (gone) return;
     const root = body.scene,
       own = root.getObjectByName('Luna_Head'),
@@ -444,18 +523,27 @@ export function giftTable(coarse: boolean) {
       hers.position.copy(own.position);
       own.removeFromParent();
     }
+    // The arms hang a little away from the body, as far as the sleeves were made for (SWING).
+    for (const [name, way] of [
+      ['Luna_Arm_L', 1],
+      ['Luna_Arm_R', -1],
+    ] as const)
+      root
+        .getObjectByName(name)
+        ?.quaternion.premultiply(
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), way * 0.13),
+        );
     root.updateMatrixWorld(true);
     const parts = new Map<THREE.Material, THREE.BufferGeometry[]>(),
       v = new THREE.Vector3();
     root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || /bow_ribbon|wristband|hair_clips/i.test(m.name)) return;
-      const kind = /shirt|sleeve/i.test(m.name)
-          ? shirt
-          : /pants|hips|shin|pocket/i.test(m.name)
-            ? trousers
-            : plain,
-        loose = /body_shirt/i.test(m.name),
+      if (
+        !m.isMesh ||
+        /bow_ribbon|wristband|hair_clips|body_shirt|sleeve|arm_._upper|forearm/i.test(m.name)
+      )
+        return;
+      const kind = /pants|hips|shin|pocket/i.test(m.name) ? trousers : plain,
         old = m.geometry,
         g = new THREE.BufferGeometry(),
         from = old.attributes.position,
@@ -464,13 +552,13 @@ export function giftTable(coarse: boolean) {
         way = new Float32Array(from.count * 3),
         normal = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
       for (let i = 0; i < from.count; i++) {
-        v.fromBufferAttribute(from, i);
-        if (loose) {
-          // The hem falls outside the trousers, a little longer than on her.
-          const low = THREE.MathUtils.smoothstep(0.34 - v.y, 0, 0.24);
-          v.set(v.x * (1 + 0.24 * low), v.y - 0.02 * low, v.z * (1 + 0.3 * low));
+        v.fromBufferAttribute(from, i).applyMatrix4(m.matrixWorld);
+        if (kind === trousers) {
+          // The waist is drawn in, so that the shirt falls over it.
+          const waist = 1 - 0.19 * THREE.MathUtils.smoothstep(v.y, 0.315, 0.385);
+          v.set(v.x * waist, v.y, v.z * waist);
         }
-        v.applyMatrix4(m.matrixWorld).toArray(at, i * 3);
+        v.toArray(at, i * 3);
         v.fromBufferAttribute(turned, i)
           .applyMatrix3(normal)
           .normalize()
@@ -489,12 +577,13 @@ export function giftTable(coarse: boolean) {
         return new THREE.Mesh(g, m);
       }),
       k = LUNA.tall / (bounds.max.y - bounds.min.y);
+    made.push(new THREE.Mesh(unpackShirt(sewn), shirt));
     for (const one of made) {
       one.scale.setScalar(k);
       one.position.y = -bounds.min.y * k;
       one.castShadow = true;
-      // The strands of her hair would shade each other in stripes.
-      one.receiveShadow = one.material !== plain;
+      // The strands of her hair would shade each other in stripes, and so would the bands of the shirt.
+      one.receiveShadow = one.material === trousers;
       figure.add(one);
     }
   };

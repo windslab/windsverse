@@ -69,7 +69,11 @@ export const GIFTS = [
     line: 'Teman membaca di Library, dengan ilustrasi Winds Space.',
   },
   { id: 'pin', name: 'Pin', line: 'Pin dengan logo dan ilustrasi Winds Space.' },
-  { id: 'kaos', name: 'Kaos', line: 'Kaos T-shirt produksi WINDS LAB.' },
+  {
+    id: 'kaos',
+    name: 'Kaos',
+    line: 'Kaos lengan panjang WINDS LAB, cotton combed 24s, kerah bulat.',
+  },
 ] as const;
 export const GIFT = 60;
 export const giftAt = (i: number | null) => (i !== null && i >= GIFT ? GIFTS[i - GIFT] : undefined);
