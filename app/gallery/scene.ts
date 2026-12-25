@@ -16,6 +16,8 @@ import type { BookPage } from './menu-pages';
 import { menuTable, SCALE, studio } from './menu-table';
 import {
   FUJI,
+  RECORDING,
+  DESKTOP,
   BOOK,
   DISPLAY,
   HISTORY,
@@ -27,6 +29,7 @@ import {
   MONITOR,
   SHELF,
 } from './pieces';
+import { DESK, musicStudio, PASSAGE, STAND_LIVE } from './music-studio';
 import { ROOMS } from './rooms';
 
 // The gallery: a facade with a round door, a long hall, and a room behind every doorway.
@@ -70,6 +73,7 @@ const HALF = 3.4,
   LIBRARY = ROOMS.findIndex((room) => room.id === 'library'),
   MEMOIRS = ROOMS.findIndex((room) => room.id === 'memoirs'),
   STUDIO = ROOMS.findIndex((room) => room.id === 'camera'),
+  NOISE = ROOMS.findIndex((room) => room.id === 'radio'),
   PIVOT = -0.17,
   // Where a guest slips past the turning bookcase, and where one looks around from inside.
   GAP = 0.7,
@@ -498,7 +502,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     );
     floor.rotation.x = -Math.PI / 2;
     floor.visible = !dark && i !== LIBRARY;
-    shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS && i !== STUDIO;
+    shell.visible = lid.visible = i !== LIBRARY && i !== MEMOIRS && i !== STUDIO && i !== NOISE;
     const hit = mesh(
       g,
       new THREE.PlaneGeometry((dark ? ARCH : DOOR).w + 0.5, HEIGHT - 0.4),
@@ -704,6 +708,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMap = environment;
     one.envMapIntensity = shine;
   }
+  // The music studio: the control room and, behind its round window, the room for recording.
+  const sound = musicStudio(wood, coarse, still),
+    booth = rooms[NOISE].g;
+  booth.add(sound.group);
+  sound.metal.envMap = sound.glass.envMap = environment;
+  sound.metal.envMapIntensity = 0.42;
+  sound.glass.envMapIntensity = 1.4;
   /** A place in the Memoirs room as the library's lamps see it. */
   const lend = (to: THREE.Vector3, x: number, y: number, z: number, room = memory) =>
     hallway.worldToLocal(room.localToWorld(to.set(x, y, z)));
@@ -801,7 +812,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   mirror.onBeforeRender = (...args) => {
     if (reflecting) return;
     // In the studio a carpet covers it; only a strip in the hall is left to see through the door.
-    if ((piece !== null || inside === STUDIO) && !glide && ++skipped % 6) return;
+    if ((piece !== null || inside === STUDIO || inside === NOISE) && !glide && ++skipped % 6)
+      return;
     reflecting = true;
     reversed(args[2], () => reflect.apply(mirror, args));
     reflecting = false;
@@ -941,6 +953,9 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     round = 0,
     roundTo = 0,
     lens = 0,
+    // The music studio: which of its rooms the strong lamp lights, and its window rolling aside.
+    stage = 0,
+    rolled = 0,
     settling = 3,
     portrait = false,
     // A phone on its side: the buttons take up the lower half.
@@ -1119,6 +1134,33 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       }
       parlour.localToWorld(want.at);
       parlour.localToWorld(want.look);
+    } else if (inside === NOISE) {
+      const tall = 2 * Math.tan((camera.fov * Math.PI) / 360);
+      if (piece === RECORDING) {
+        // Just inside the window; one looks around by dragging, all the way to the sofa behind.
+        const turn = around - (portrait ? 0.1 : 0.27),
+          rise = tilt - (portrait ? 0.14 : 0.1);
+        // Turning round, one steps back from the window to see all of it, and the sofa.
+        want.at.set(STAND_LIVE.x, STAND_LIVE.y, STAND_LIVE.z - (1 - Math.cos(around)) * 0.95);
+        want.look
+          .set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), -Math.cos(turn) * Math.cos(rise))
+          .multiplyScalar(3)
+          .add(want.at);
+        want.shift.set(portrait ? 0 : -0.13, portrait ? 0.13 : 0);
+      } else if (piece !== null) {
+        // In the chair, in front of the screen.
+        const far = Math.max(0.8, 1.05 / (tall * camera.aspect * (portrait ? 0.98 : 0.62)));
+        want.look.copy(sound.screen);
+        want.at.set(0, sound.screen.y + 0.16, sound.screen.z + far);
+        want.shift.set(portrait ? 0 : -0.19, portrait ? 0.2 : 0);
+      } else {
+        const turn = around + (portrait ? 0.1 : 0.16);
+        want.at.set(Math.sin(turn) * DESK.round, 1.84, DESK.z + Math.cos(turn) * DESK.round);
+        want.look.set(0, (portrait ? 1.5 : 1.42) + tilt * 3, DESK.z);
+        want.shift.set(portrait ? 0 : -0.13, portrait ? 0.13 : 0);
+      }
+      booth.localToWorld(want.at);
+      booth.localToWorld(want.look);
     } else if (inside !== null) {
       const { side, z } = place[inside],
         far = portrait ? 1.1 : 0.7;
@@ -1165,6 +1207,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         way: THREE.CatmullRomCurve3 | null;
         time: number;
         t: number;
+        /** Through the round window of the music studio, which has to roll aside first. */
+        through?: boolean;
       })
     | null = null;
   // The bookcase turns a quarter to let the guest by, and the next quarter shuts it behind them.
@@ -1203,6 +1247,31 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       time,
       t: 0,
     };
+  };
+  /** In the music studio: around the desk and through the window, into the far room or back. */
+  const passThrough = (into: boolean, out = false) => {
+    setOff(out ? 8.4 : 6.8);
+    if (!glide) return;
+    booth.worldToLocal(a.copy(pose.at));
+    const side = a.x < 0 ? -1 : 1,
+      points = [
+        ...(into && a.z > DESK.z - 0.6 ? [[side * 1.75, 1.62, DESK.z - 0.1]] : []),
+        ...(into ? PASSAGE : [...PASSAGE].reverse()),
+        ...(into ? [] : [[1.75, 1.62, DESK.z - 0.1]]),
+        ...(out
+          ? [
+              [0.5, 1.7, -0.9],
+              [0, 1.75, 1.2],
+            ]
+          : []),
+      ].map(([x, y, z]) => booth.localToWorld(new THREE.Vector3(x, y, z)));
+    glide.way = new THREE.CatmullRomCurve3(
+      [pose.at.clone(), ...points, new THREE.Vector3()],
+      false,
+      'centripetal',
+    );
+    glide.way.arcLengthDivisions = 80;
+    glide.through = true;
   };
   const jump = () => {
     glide = null;
@@ -1294,6 +1363,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     if (inside === STUDIO && !glide && piece === null && ray.intersectObject(atelier.hit).length)
       touched = FUJI;
+    if (inside === NOISE && !glide) {
+      const hit = ray.intersectObjects([sound.gate, sound.work])[0]?.object;
+      if (hit === sound.gate) touched = piece === RECORDING ? DESKTOP : RECORDING;
+      else if (hit && piece === null) touched = DESKTOP;
+    }
     if (inside !== null || going !== null) return null;
     if (walk < -0.5) return ray.intersectObject(gateHit).length ? ('door' as const) : null;
     const hit = ray.intersectObjects(targets)[0];
@@ -1332,7 +1406,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     canvas.style.cursor =
       hovered !== null || touched !== null || (!grab?.moved && leafAt())
         ? 'pointer'
-        : opened && (inside === null || [MENU, LIBRARY, MEMOIRS, STUDIO].includes(inside))
+        : opened && (inside === null || [MENU, LIBRARY, MEMOIRS, STUDIO, NOISE].includes(inside))
           ? 'grab'
           : 'default';
     if (!grab || grab.id !== e.pointerId) return;
@@ -1374,6 +1448,16 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       const speed = portrait ? 0.0052 : 0.0034;
       aroundTo -= (e.clientX - grab.last) * speed;
       tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.28, 1.25);
+      grab.last = e.clientX;
+      grab.lastY = e.clientY;
+    }
+    if (inside === NOISE && piece !== DESKTOP) {
+      const speed = piece === null ? (portrait ? 0.0052 : 0.0034) : portrait ? 0.0046 : 0.0028;
+      aroundTo -= (e.clientX - grab.last) * speed;
+      tiltTo =
+        piece === null
+          ? THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.5, -0.28, 0.4)
+          : THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed, -0.5, 0.5);
       grab.last = e.clientX;
       grab.lastY = e.clientY;
     }
@@ -1677,13 +1761,46 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       candle.intensity = 13 * posing;
       bulbs.intensity = 4 * posing;
     }
+    // The music studio. Its strong lamp moves along with the guest, dark while it does.
+    const playing =
+      within || !opened
+        ? 0
+        : THREE.MathUtils.smoothstep(0.5 - Math.abs((inside ?? walk) - NOISE), 0, 0.4);
+    sound.live.visible = playing > 0 || since < 0.2;
+    if (Math.abs((inside ?? walk) - NOISE) < 0.5) {
+      const { fill, room } = sound.lamps;
+      lend(candle.position, room.x, room.y, room.z, booth);
+      lend(bulbs.position, fill.x, fill.y, fill.z, booth);
+      candle.color.setHex(0xffdcb0);
+      bulbs.color.setHex(0xffcf9c);
+      candle.intensity = 25 * playing;
+      bulbs.intensity = 17 * playing;
+      sound.run(time);
+      sound.shade(stage >= 0.5);
+      const deep =
+        booth.worldToLocal(a.copy(pose.at)).z < PASSAGE[1][2]
+          ? Math.min(1, stage + dt / 0.9)
+          : Math.max(0, stage - dt / 0.9);
+      if (deep !== stage) settling = 3;
+      stage = still ? Math.round(deep) : deep;
+      // Rolled aside while somebody passes; a finger's breadth when it is pointed at.
+      const wide = glide?.through ? glide.t < (glide.way!.points.length > 6 ? 0.62 : 0.72) : false,
+        to = wide ? 1 : touched === RECORDING && !glide ? 0.035 : 0;
+      rolled += THREE.MathUtils.clamp((to - rolled) * ease(3.4), -0.75 * dt, 0.75 * dt);
+      if (Math.abs(to - rolled) < 0.0004) rolled = to;
+      sound.roll(rolled);
+    }
     atelier.turn(-0.32 + turned);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
     if (within && !still) tower.move(time);
     if (within) tower.pull(ease(3));
     const lensTo =
-      inside === LIBRARY || ((inside === MEMOIRS || inside === STUDIO) && piece === null) ? 1 : 0;
+      inside === LIBRARY ||
+      ((inside === MEMOIRS || inside === STUDIO || inside === NOISE) && piece === null) ||
+      (inside === NOISE && piece === RECORDING)
+        ? 1
+        : 0;
     if (Math.abs(lensTo - lens) > 0.0005) {
       lens = still ? lensTo : lens + (lensTo - lens) * ease(glide ? 1.1 : 3);
       camera.fov = field();
@@ -1735,7 +1852,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       // Leaving the library, one waits for the door to turn first.
       const u = THREE.MathUtils.smootherstep(
         glide.t,
-        glide.way && swinging && !swinging.into ? 0.2 : 0,
+        glide.through ? 0.17 : glide.way && swinging && !swinging.into ? 0.2 : 0,
         1,
       );
       if (glide.way) {
@@ -1774,7 +1891,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const sway =
       still || (inside === MENU && piece === BOOK)
         ? 0
-        : (inside === LIBRARY || inside === MEMOIRS || inside === STUDIO) && piece !== null
+        : (inside === LIBRARY ||
+              inside === MEMOIRS ||
+              inside === STUDIO ||
+              (inside === NOISE && piece === DESKTOP)) &&
+            piece !== null
           ? 0.15
           : inside === MENU
             ? piece === null || piece === DISPLAY
@@ -1829,6 +1950,18 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           parlour.localToWorld(lamp.target.position.set(0, 0, CENTRE));
           lamp.color.setHex(0xffe3bf);
           lamp.intensity = 34 * THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
+          return;
+        }
+        if (i === NOISE) {
+          const [from, to] = stage < 0.5 ? sound.lamps.desk : sound.lamps.stage;
+          booth.localToWorld(lamp.position.copy(from));
+          booth.localToWorld(lamp.target.position.copy(to));
+          lamp.color.setHex(0xffe6c4);
+          lamp.distance = stage < 0.5 ? 8 : 12;
+          lamp.intensity =
+            (stage < 0.5 ? 40 : 62) *
+            Math.abs(1 - stage * 2) *
+            THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
           return;
         }
         if (i === LIBRARY) {
@@ -1932,7 +2065,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         target = stop = i;
         going = null;
       }
-      if (i !== inside) setOff(i === null ? 4.2 : 5, i ?? inside);
+      if (inside === NOISE && piece === RECORDING && i === null) passThrough(false, true);
+      else if (i !== inside) setOff(i === null ? 4.2 : 5, i ?? inside);
       inside = i;
       hovered = touched = piece = null;
       past.approach(null);
@@ -1972,6 +2106,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         // Only a step within the room: on the way in the glide has begun already.
         if (inside === MENU && !glide?.via) setOff(2.4);
         if ((inside === MEMOIRS || inside === STUDIO) && !glide?.via) setOff(2.6);
+        if (inside === NOISE && !glide?.via) {
+          if (i === RECORDING || piece === RECORDING) {
+            aroundTo = around = tiltTo = tilt = 0;
+            passThrough(i === RECORDING);
+          } else setOff(2.6);
+        }
       }
       if (inside === MEMOIRS && i === null && piece !== null) {
         // Back to the round, at the side of the tree one is on.
@@ -2037,6 +2177,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         mirror.dispose();
         past.dispose();
         atelier.dispose();
+        sound.dispose();
         for (const one of panorama) one.dispose();
         environment.dispose();
         sheen.dispose();

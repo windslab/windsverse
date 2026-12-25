@@ -30,6 +30,8 @@ import { bookPages, type Category, type Product } from './menu-pages';
 import { Finder, ShelfList } from './finder';
 import {
   FUJI,
+  RECORDING,
+  DESKTOP,
   BOOK,
   BOOK_ID,
   PIECES,
@@ -425,6 +427,9 @@ export default function Gallery() {
     // Its price and whether it can be ordered, from the café's own menu.
     offer = (one: (typeof PIECES)[number]) => products.find((p) => one.find.test(p.name.trim()));
   const posing = inside !== null && ROOMS[inside].id === 'camera' && piece === FUJI;
+  const sounding = inside !== null && ROOMS[inside].id === 'radio',
+    recording = sounding && piece === RECORDING,
+    mixing = sounding && piece === DESKTOP;
   const searching = among && piece === MONITOR,
     story = among && piece === HISTORY,
     section = among && isShelf(piece) ? piece - SHELF : null,
@@ -689,10 +694,33 @@ export default function Gallery() {
         <section
           className={styles.room}
           aria-labelledby="room-name"
-          key={room.id + (shown ? shown.id : near ? DISPLAY_ID : posing ? 'fuji' : '')}
+          key={
+            room.id +
+            (shown
+              ? shown.id
+              : near
+                ? DISPLAY_ID
+                : posing
+                  ? 'fuji'
+                  : recording
+                    ? 'rekaman'
+                    : mixing
+                      ? 'meja'
+                      : '')
+          }
         >
           <h2 id="room-name" ref={panel} tabIndex={-1}>
-            {shown ? shown.name : near ? 'Best Seller' : posing ? 'Fujifilm' : room.name}
+            {shown
+              ? shown.name
+              : near
+                ? 'Best Seller'
+                : posing
+                  ? 'Fujifilm'
+                  : recording
+                    ? 'Ruang rekaman'
+                    : mixing
+                      ? 'Meja kerja'
+                      : room.name}
           </h2>
           <p>
             {shown
@@ -701,7 +729,11 @@ export default function Gallery() {
                 ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
                 : posing
                   ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
-                  : room.text}
+                  : recording
+                    ? 'Ruang kedap suara untuk merekam piano, cello, drum, cajon, dan djembe. Geser untuk melihat sekeliling.'
+                    : mixing
+                      ? 'Di sini musik Winds Space diputar dan diolah.'
+                      : room.text}
           </p>
           {shown && offer(shown) && (
             <p className={styles.price}>
@@ -724,6 +756,20 @@ export default function Gallery() {
               <li>
                 <button type="button" onClick={() => look(HISTORY)}>
                   <span>Sejarah Winds Space</span>
+                </button>
+              </li>
+            </ul>
+          )}
+          {sounding && !failed && piece === null && (
+            <ul className={styles.best}>
+              <li>
+                <button type="button" onClick={() => look(RECORDING)}>
+                  <span>Masuk ke ruang rekaman</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => look(DESKTOP)}>
+                  <span>Duduk di meja kerja</span>
                 </button>
               </li>
             </ul>
@@ -811,10 +857,16 @@ export default function Gallery() {
                 <button
                   type="button"
                   className={styles.quiet}
-                  onClick={() => (posing ? look(null) : leave())}
+                  onClick={() => (posing || recording || mixing ? look(null) : leave())}
                 >
                   <ArrowLeft size={18} />{' '}
-                  {failed ? 'Semua ruangan' : posing ? 'Kembali ke ruangan' : 'Kembali ke lorong'}
+                  {failed
+                    ? 'Semua ruangan'
+                    : posing || mixing
+                      ? 'Kembali ke ruangan'
+                      : recording
+                        ? 'Kembali ke ruang monitor'
+                        : 'Kembali ke lorong'}
                 </button>
               </>
             )}

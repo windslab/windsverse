@@ -5,6 +5,11 @@ import * as THREE from 'three';
 
 const THICK = 0.13;
 
+/** The sign: a W and a V in one line, inside a circle of radius 1. */
+export const SIGN = `M -.79 .41 L -.46 -.51 Q -.39 -.69 -.32 -.51 L -.07 .14 Q -.01 .29 .05 .14
+  L .28 -.60 Q .36 -.82 .45 -.60 C .57 -.29 .80 .00 .77 .32
+  C .73 .70 .32 .91 .01 .77 C -.19 .67 -.14 .43 .05 .48`;
+
 /**
  * The sign on the door, drawn in one line: a W whose second half is a V, its last arm rising along
  * the edge of the door and curling over like a gust of wind. `r` is the door's radius in pixels.
@@ -14,13 +19,7 @@ function sign(x: CanvasRenderingContext2D, r: number) {
   x.scale(r, -r);
   x.lineWidth = 0.056;
   x.lineCap = x.lineJoin = 'round';
-  x.stroke(
-    new Path2D(
-      `M -.79 .41 L -.46 -.51 Q -.39 -.69 -.32 -.51 L -.07 .14 Q -.01 .29 .05 .14
-       L .28 -.60 Q .36 -.82 .45 -.60 C .57 -.29 .80 .00 .77 .32
-       C .73 .70 .32 .91 .01 .77 C -.19 .67 -.14 .43 .05 .48`,
-    ),
-  );
+  x.stroke(new Path2D(SIGN));
   x.restore();
 }
 

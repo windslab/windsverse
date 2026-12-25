@@ -47,6 +47,9 @@ export const MONITOR = 100;
 export const HISTORY = 101;
 /** In the photo studio: the camera on the table. */
 export const FUJI = 102;
+/** In the music studio: the room behind the round window, and the desk in front of it. */
+export const RECORDING = 103;
+export const DESKTOP = 104;
 export const SHELF = 110;
 export const isShelf = (i: number | null): i is number => i !== null && i >= SHELF;
 
@@ -73,9 +76,13 @@ export const pieceId = (i: number) =>
               ? 'sejarah'
               : i === FUJI
                 ? 'fujifilm'
-                : isShelf(i)
-                  ? 'rak-' + SECTIONS[i - SHELF].id
-                  : PIECES[i].id;
+                : i === RECORDING
+                  ? 'rekaman'
+                  : i === DESKTOP
+                    ? 'meja'
+                    : isShelf(i)
+                      ? 'rak-' + SECTIONS[i - SHELF].id
+                      : PIECES[i].id;
 export const pieceAt = (room: string, id: string | undefined): number | null => {
   if (room === 'memoirs') {
     const [, kind, n] = /^(tv|lukisan)-(\d{1,2})$/.exec(id || '') || [];
@@ -88,7 +95,9 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
           ? [MONITOR, HISTORY, ...SECTIONS.map((_, i) => SHELF + i)]
           : room === 'camera'
             ? [FUJI]
-            : [],
+            : room === 'radio'
+              ? [RECORDING, DESKTOP]
+              : [],
     at = all.find((i) => pieceId(i) === id);
   return at ?? null;
 };

@@ -7,9 +7,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // corners, so a shelf full of them costs no more than a single one.
 
 export type Finish = [color: number, rough: number, metal: number, kind?: number];
-/** Kinds of surface that the shader draws: smooth, grained leather, coated glass. */
+/**
+ * Kinds of surface that the shader draws: smooth, grained leather, coated glass, wood with its grain
+ * along x, y or z, and woven cloth.
+ */
 export const LEATHER = 1,
-  GLASS = 2;
+  GLASS = 2,
+  WOOD_X = 3,
+  WOOD_Y = 4,
+  WOOD_Z = 5,
+  CLOTH = 6;
 const CHROME: Finish = [0xc9c7c1, 0.27, 0.85],
   SATIN: Finish = [0xb3b1aa, 0.42, 0.75],
   BLACK: Finish = [0x17181a, 0.42, 0.2],
@@ -22,7 +29,11 @@ const CHROME: Finish = [0xc9c7c1, 0.27, 0.85],
 const c = new THREE.Color();
 export class Kit {
   parts: THREE.BufferGeometry[] = [];
-  constructor(readonly round: number) {}
+  /** `edge`: into how many steps the softened edge of a box is divided. */
+  constructor(
+    readonly round: number,
+    readonly edge = round > 20 ? 3 : 2,
+  ) {}
   add(g: THREE.BufferGeometry, [color, rough, metal, kind = 0]: Finish, x = 0, y = 0, z = 0) {
     const one = g.index ? g.toNonIndexed() : g,
       n = one.attributes.position.count,
@@ -44,13 +55,7 @@ export class Kit {
   box(f: Finish, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.003) {
     const g =
       r > 0.0012
-        ? new RoundedBoxGeometry(
-            w,
-            h,
-            d,
-            this.round > 20 ? 3 : 2,
-            Math.min(r, w / 2.1, h / 2.1, d / 2.1),
-          )
+        ? new RoundedBoxGeometry(w, h, d, this.edge, Math.min(r, w / 2.1, h / 2.1, d / 2.1))
         : new THREE.BoxGeometry(w, h, d);
     return this.add(g, f, x, y + h / 2, z);
   }
@@ -198,6 +203,18 @@ export function finished() {
             mix(mix(bit(i + vec3(0,0,1)), bit(i + vec3(1,0,1)), f.x), mix(bit(i + vec3(0,1,1)), bit(i + vec3(1,1,1)), f.x), f.y), f.z) - .5;
         }`,
       )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (vFinish.z > 2.5) {
+          float clear = 1. - smoothstep(.0008, .005, length(fwidth(vOwn)));
+          if (vFinish.z < 5.5) {
+            vec3 g = vFinish.z < 3.5 ? vOwn : vFinish.z < 4.5 ? vOwn.yzx : vOwn.zxy;
+            g.yz += pebble(g * vec3(2.3, 5., 5.)) * .02;
+            diffuseColor.rgb *= 1. + pebble(vec3(g.x * 2.5, g.yz * 55.)) * .5 + pebble(vec3(g.x * 14., g.yz * 330.)) * .38 * clear;
+          } else diffuseColor.rgb *= 1. + pebble(vOwn * 620.) * .5 * clear + pebble(vOwn * 9.) * .1;
+        }`,
+      )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
       .replace(
@@ -212,7 +229,7 @@ export function finished() {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (vFinish.z > 1.5) {
+        if (vFinish.z > 1.5 && vFinish.z < 2.5) {
           // The coating on the glass: violet head-on, green towards the edge.
           float slant = 1. - abs(dot(normalize(vViewPosition), normalize(vNormal)));
           totalEmissiveRadiance += mix(vec3(.030, .016, .075), vec3(.012, .070, .052), smoothstep(.05, .5, slant)) * (.6 + slant);
@@ -619,13 +636,15 @@ const label = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void
 };
 
 /** Two points joined by a bar of `w` by `d`; round when `d` is left out. */
-function bar(k: Kit, f: Finish, from: number[], to: number[], w: number, d = 0) {
+export function bar(k: Kit, f: Finish, from: number[], to: number[], w: number, d = 0) {
   const a = new THREE.Vector3(...(from as [number, number, number])),
     b = new THREE.Vector3(...(to as [number, number, number])),
     long = a.distanceTo(b),
     g = d
-      ? new RoundedBoxGeometry(w, long, d, 2, Math.min(w, d) * 0.18)
-      : new THREE.CylinderGeometry(w, w, long, 14);
+      ? new RoundedBoxGeometry(w, long, d, Math.min(2, k.edge), Math.min(w, d) * 0.18)
+      : w < 0.003
+        ? new THREE.CylinderGeometry(w, w, long, 5, 1, true)
+        : new THREE.CylinderGeometry(w, w, long, w < 0.012 ? 9 : 14);
   g.applyQuaternion(
     new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
