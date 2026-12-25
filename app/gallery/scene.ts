@@ -9,7 +9,7 @@ import { yard } from './yard';
 import { engraving } from './engrave';
 import { BANNER, bannerSpot, library, SCREEN, screenSpot, SEAT, WALK } from './library';
 import { CENTRE, photoStudio, ROUND } from './photo-studio';
-import { AFLOAT, HILLS, meadow, STEPS } from './meadow';
+import { AFLOAT, HILLS, STEPS } from './afield';
 import { memoirs, MIDDLE, MOONLIGHT, STROLL } from './memoirs';
 import type { Memoir } from '@/lib/memoir-types';
 import { menuBook } from './menu-book';
@@ -721,9 +721,35 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     booth = rooms[NOISE].g;
   booth.add(gig.group);
   // The meadow of Windstopia, with the island of the game floating above it.
-  const isle = meadow(coarse, (one) => renderer.compileAsync(one, camera, scene)),
-    vale = rooms[ISLAND].g;
-  vale.add(isle.group);
+  // It is a world of its own, fetched when a guest comes near its door.
+  const vale = rooms[ISLAND].g,
+    dusky = mesh(
+      vale,
+      new THREE.PlaneGeometry(DOOR.w, DOOR.h),
+      new THREE.MeshBasicMaterial({ color: 0x16294a, fog: false }),
+      0,
+      DOOR.h / 2,
+      -0.2,
+    );
+  let isle: Awaited<ReturnType<(typeof import('./meadow'))['meadow']>> | null = null,
+    called = false,
+    /** Whether the guest is out there. */
+    outdoors = false;
+  const wake = () => {
+    if (called) return;
+    called = true;
+    import('./meadow')
+      .then(async ({ meadow }) => {
+        if (gone) return;
+        const one = meadow(renderer, coarse, vale.children[0]);
+        await one.ready().catch(() => {});
+        if (gone) return one.dispose();
+        vale.add(one.pane);
+        dusky.visible = false;
+        isle = one;
+      })
+      .catch(() => (called = false));
+  };
   const panes = glassDoor(DOOR.w, DOOR.h, coarse);
   // Behind the wooden frame, so that the leaves clear it as they turn.
   panes.group.position.z = -0.38;
@@ -1265,19 +1291,24 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     } else if (inside === ISLAND) {
       if (piece !== null || diving) {
         // Down to the island, over Luna's shoulder of land; into it when the game begins.
-        const far = THREE.MathUtils.lerp(portrait ? 0.52 : 0.4, 0.11, dive);
-        want.look.copy(isle.luna);
+        const far = THREE.MathUtils.lerp(portrait ? 0.082 : 0.062, 0.019, dive);
+        const luna = isle?.luna ?? a.set(0, AFLOAT, HILLS + 0.65);
+        want.look.copy(luna);
         want.at.set(
-          isle.luna.x + Math.sin(0.55 - around) * -far,
-          isle.luna.y + far * (0.3 - 0.14 * dive + tilt * 0.5),
-          isle.luna.z - Math.cos(0.55 - around) * far,
+          luna.x + Math.sin(0.55 - around) * -far,
+          luna.y + far * (0.3 - 0.14 * dive + tilt * 0.5),
+          luna.z - Math.cos(0.55 - around) * far,
         );
         want.shift.set((portrait ? 0 : -0.17) * (1 - dive), (portrait ? 0.17 : 0) * (1 - dive));
       } else {
-        // All the way around it, a little above its mountains.
-        const far = STEPS + (portrait ? 0.75 : 0);
-        want.at.set(Math.sin(around) * far, 2.75 + tilt * 1.6, HILLS + Math.cos(around) * far);
-        want.look.set(0, AFLOAT + (portrait ? 0.05 : 0.02), HILLS);
+        // All the way around it, with the sky above; one looks up at that, or down on the island.
+        const far = STEPS + (portrait ? 0.5 : 0);
+        want.at.set(
+          Math.sin(around) * far,
+          1.95 + Math.max(0, -tilt) * 2.4,
+          HILLS + Math.cos(around) * far,
+        );
+        want.look.set(0, 1.78 - Math.max(0, -tilt) * 0.7 + Math.max(0, tilt) * 5, HILLS);
         want.shift.set(portrait ? 0 : -0.13, portrait ? 0.12 : 0);
       }
       vale.localToWorld(want.at);
@@ -1462,7 +1493,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     if (inside === STUDIO && !glide && piece === null && ray.intersectObject(atelier.hit).length)
       touched = FUJI;
-    if (inside === ISLAND && !glide && piece === null && ray.intersectObject(isle.hit).length)
+    if (
+      inside === ISLAND &&
+      !glide &&
+      piece === null &&
+      isle &&
+      ray.intersectObject(isle.hit).length
+    )
       touched = LUNA;
     if (inside === NOISE && !glide) {
       const hit = ray.intersectObjects(gig.hits)[0]?.object.name,
@@ -1557,7 +1594,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     if (inside === ISLAND) {
       const speed = portrait ? 0.0056 : 0.0036;
       aroundTo -= (e.clientX - grab.last) * speed;
-      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.6, -0.42, 0.95);
+      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.6, -0.9, 1);
       if (piece !== null) aroundTo = THREE.MathUtils.clamp(aroundTo, -1.1, 1.1);
       grab.last = e.clientX;
       grab.lastY = e.clientY;
@@ -1897,11 +1934,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       candle.intensity = 2.6 * playing;
       bulbs.intensity = (3.3 + 2.5 * (1 - dusk)) * playing;
     }
-    // The meadow is only there for whoever can see it.
-    isle.group.visible = !within && (inside === null || inside === ISLAND || !!glide);
     if (opened && Math.abs((inside ?? walk) - ISLAND) < 2.6) {
-      isle.wake();
-      isle.run(dt, time, still, inside === ISLAND && (piece !== null || diving) ? around : null);
+      wake();
+      isle?.run(
+        dt,
+        time,
+        still,
+        inside === ISLAND && (piece !== null || diving) ? around : null,
+        -around,
+      );
     }
     dive += ((diving ? 1 : 0) - dive) * ease(diving ? 2.4 : 9);
     sky.intensity *= 1 - 0.75 * dusk;
@@ -2005,13 +2046,15 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const sway =
       still || (inside === MENU && piece === BOOK)
         ? 0
-        : inside !== null && inside !== MENU && piece !== null
-          ? 0.15
-          : inside === MENU
-            ? piece === null || piece === DISPLAY
-              ? 0.5
-              : 0.25
-            : 1;
+        : inside === ISLAND && (piece !== null || diving)
+          ? 0.008
+          : inside !== null && inside !== MENU && piece !== null
+            ? 0.15
+            : inside === MENU
+              ? piece === null || piece === DISPLAY
+                ? 0.5
+                : 0.25
+              : 1;
     camera.position.set(
       pose.at.x + drift.x * 0.14 * sway * Math.max(0.2, arrival),
       pose.at.y + drift.y * 0.07 * sway + Math.sin(time * 0.7) * 0.008 * sway,
@@ -2025,8 +2068,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     renderer.toneMappingExposure = 1.05 * seen;
-    // Next to Luna everything is small and close.
-    camera.near = inside === ISLAND && (piece !== null || diving) ? 0.012 : 0.1;
     camera.setViewOffset(w, h, pose.shift.x * w, pose.shift.y * h, w, h);
 
     const here = inside ?? walk;
@@ -2123,7 +2164,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       inside !== null && Math.abs(target - walk) < 0.001 && !swinging && --settling < 0;
     for (const lamp of lamps) lamp.shadow.autoUpdate = !resting;
     survey();
-    renderer.render(scene, camera);
+    // The meadow lies behind its door and nowhere else: seen from the hall through the doorway,
+    // and once the guest has stepped through, all there is.
+    vale.worldToLocal(a.copy(camera.position));
+    outdoors =
+      opened &&
+      a.z < -0.03 &&
+      (inside === ISLAND || (outdoors && !!glide && (inside === null || glide.t < 0.4)));
+    if (outdoors && isle)
+      isle.draw(camera, inside === ISLAND && (piece !== null || diving), () =>
+        renderer.render(scene, camera),
+      );
+    else {
+      if (isle && opened && !within && Math.abs(here - ISLAND) < 2.6 && (inside === null || glide))
+        isle.look(camera);
+      renderer.render(scene, camera);
+    }
   };
   size();
   observer.observe(canvas);
@@ -2319,7 +2375,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         past.dispose();
         atelier.dispose();
         gig.dispose();
-        isle.dispose();
+        isle?.dispose();
         for (const one of panorama) one.dispose();
         environment.dispose();
         sheen.dispose();

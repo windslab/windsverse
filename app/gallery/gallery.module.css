@@ -92,22 +92,22 @@
     ),
     linear-gradient(to top, #0b0c0be6 3%, #0b0c0b66 16%, #0b0c0b1a 27%, transparent 36%);
 }
-/* The meadow is a bright day: a softer shade, the colour of deep grass. */
+/* Out in the meadow it is night: a softer shade, the colour of its sky. */
 .gallery[data-room='windstopia']::before {
   background:
     linear-gradient(
       to right,
-      #0f2a1fd9 0,
-      #0f2a1fc4 16%,
-      #0f2a1f8f 32%,
-      #0f2a1f47 45%,
-      #0f2a1f14 56%,
+      #081226cc 0,
+      #081226ad 16%,
+      #08122673 32%,
+      #08122638 45%,
+      #0812260f 56%,
       transparent 66%
     ),
-    linear-gradient(to top, #0f2a1fb3 2%, #0f2a1f4d 13%, transparent 27%);
+    linear-gradient(to top, #081226a6 2%, #08122640 13%, transparent 27%);
 }
 .gallery[data-room='windstopia'][data-stage='room'] .top::before {
-  background: linear-gradient(#0f2a1f73, #0f2a1f33 42%, transparent);
+  background: linear-gradient(#08122659, #08122624 42%, transparent);
 }
 .top::before {
   content: '';
@@ -672,7 +672,7 @@
   position: fixed;
   inset: 0;
   z-index: 39;
-  background: radial-gradient(circle at 60% 45%, #fff 0, #dff0f6 45%, #a9d6ec 100%);
+  background: radial-gradient(circle at 60% 45%, #e9f4fb 0, #a9cbe4 45%, #35598c 100%);
   animation: sink 0.95s 1.75s ease-in both;
 }
 @keyframes sink {

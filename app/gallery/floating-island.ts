@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createLunaAnimation } from '../luna/animation';
 import { lunaCafeRig } from '../luna/cafe-rig';
 
-// The island of the game, small enough to walk around. Its land, café, lighthouse, pier and trees
-// were taken from the game itself (lib/cafe-world.ts) and saved with their sunlight in
-// /gallery/windstopia; only the rock underneath, the falling water and Luna are added here.
+// The island of the game as a diorama: every hill, tree, house and car has the size, the place and
+// the colour it has in the game (lib/cafe-world.ts), without its drawn shades and outlines. All of
+// it was read out of the running game and saved with its sunlight in /gallery/windstopia
+// (scripts/windstopia-diorama); only the rock underneath and the falling water are added here.
 
 /** Metres in the room for one metre in the game. */
-export const SMALL = 0.0115;
+export const SMALL = 0.007;
 /** The middle of the island in the game, and how much ground the picture of the land covers. */
 const MID = { x: -106, z: 0.84 },
   SPAN = 440;
@@ -17,14 +17,21 @@ const MID = { x: -106, z: 0.84 },
 const SUN = new THREE.Vector3(0.44, 0.62, 0.56).normalize();
 /** Luna's round in front of the café, in metres of the game. She stops at the first point. */
 const ROUND = [
-  [-14.5, 5.5],
-  [-13, 13],
-  [-19, 17],
-  [-25, 9],
-  [-22, -4],
-  [-14, -5],
+  [-12.4, 5],
+  [-12.6, 10],
+  [-16, 13],
+  [-20, 9],
+  [-18, 3],
+  [-14.4, 1.4],
 ];
-export const LUNA_TALL = 4.6;
+/** As tall as she is in the game. */
+const LUNA_TALL = 1.2216;
+/** The two lanes of the road: where they run, and which way (1: towards the pier's side). */
+const LANES = [
+    { x: -8.98, to: 1 },
+    { x: -7.16, to: -1 },
+  ],
+  ROAD = 134;
 
 const NOISE = `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -86,7 +93,7 @@ export function sunlit(sun: THREE.Vector3, smooth = false, grain: 'stone' | 'lea
         vec3 tint = vTint;
         ${
           grain === 'leaves'
-            ? `vec2 l = vec2(vRaw.x * .8 + vRaw.z * .6, vRaw.y * 1.1 + vRaw.x * .35 - vRaw.z * .4);
+            ? `vec2 l = vec2(vRaw.x * .8 + vRaw.z * .6, vRaw.y * 1.1 + vRaw.x * .35 - vRaw.z * .4) * 1.4;
         float g = noise(l * 5.) * .4 + noise(l.yx * 11. + 3.) * .35 + noise(l * 23.) * .25;
         tint *= .5 + g;`
             : grain
@@ -129,7 +136,7 @@ function rock(edge: (a: number) => number, coarse: boolean) {
         body = Math.pow(Math.min(1, 1 - (1 - t ** 1.25) ** 2), 0.62),
         y =
           -(j ? 2.2 : -0.35) -
-          body * (30 + 66 * THREE.MathUtils.clamp(ridge, 0, 1) + 44 * spire) -
+          body * (20 + 46 * THREE.MathUtils.clamp(ridge, 0, 1) + 32 * spire) -
           Math.min(1, t * 14) * 9 * rough(a * 9, 1, 3);
       at.push(x, y, z);
       // Layers in the stone, and moss just under the edge.
@@ -212,30 +219,33 @@ function puff() {
 /** Loads the island. It hangs with its sea level at the height of the group. */
 export async function floatingIsland(time: { value: number }, coarse: boolean) {
   const read = async () => {
-    const answer = await fetch('/gallery/windstopia/island.bin?v=1');
-    if (!answer.ok) throw new Error('island');
-    return answer.arrayBuffer();
-  };
-  const [data, land, model] = await Promise.all([
+      const answer = await fetch('/gallery/windstopia/island.bin?v=1');
+      if (!answer.ok) throw new Error('island');
+      return answer.arrayBuffer();
+    },
+    pictures = new THREE.TextureLoader();
+  const [data, land, near, model] = await Promise.all([
     read(),
-    new THREE.TextureLoader().loadAsync('/gallery/windstopia/land.webp?v=1'),
+    pictures.loadAsync('/gallery/windstopia/land.webp?v=1'),
+    pictures.loadAsync('/gallery/windstopia/near.webp?v=1'),
     new GLTFLoader().loadAsync('/models/luna-ps1.glb?v=6').catch(() => null),
   ]);
-  // The numbers in the file: sizes, the edge by its angle, heights, things, trees.
   let from = 0;
   const take = <T extends ArrayBufferView>(
-      kind: new (b: ArrayBuffer, at: number, n: number) => T,
-      n: number,
-    ) => {
-      const list = new kind(data, from, n);
-      from += Math.ceil(list.byteLength / 4) * 4;
-      return list;
-    },
-    [side, corners, faces, wood] = take(Uint32Array, 4),
+    kind: new (b: ArrayBuffer, at: number, n: number) => T,
+    n: number,
+  ) => {
+    const list = new kind(data, from, n);
+    from += Math.ceil(list.byteLength / 4) * 4;
+    return list;
+  };
+  // The numbers in the file: sizes, the edge by its angle, heights, things, trees, cars, flowers.
+  const [side, corners, faces, wood, loose] = take(Uint32Array, 5),
+    sizes = take(Uint32Array, loose * 2),
     rim = take(Int16Array, 360),
     high = take(Int16Array, side * side),
     things = take(Int16Array, corners * 3),
-    trees = take(Int16Array, wood * 4),
+    trees = take(Int16Array, wood * 6),
     thingFaces = take(Uint16Array, faces),
     thingTint = take(Uint8Array, corners * 4);
 
@@ -243,6 +253,7 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
     /** Everything in it is measured in metres of the game, from the middle of the island. */
     world = new THREE.Group(),
     sun = new THREE.Vector3(),
+    c = new THREE.Color(),
     edge = (a: number) => {
       const u = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * 360,
         i = Math.floor(u);
@@ -263,16 +274,37 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
   world.scale.setScalar(SMALL);
   world.rotation.y = -Math.PI / 2;
   group.add(world);
-  const garbage: { dispose(): void }[] = [land];
   const put = <G extends THREE.BufferGeometry>(geometry: G, material: THREE.Material) => {
     const m = new THREE.Mesh(geometry, material);
     world.add(m);
     return m;
   };
+  const shape = (at: Int16Array, by: number, tint: Uint8Array, shift = false) => {
+    const g = new THREE.BufferGeometry(),
+      spots = new Float32Array(at.length),
+      tones = new Float32Array(at.length);
+    for (let i = 0; i < at.length / 3; i++) {
+      spots[i * 3] = at[i * 3] / by - (shift ? 100 + MID.x : 0);
+      spots[i * 3 + 1] = at[i * 3 + 1] / by;
+      spots[i * 3 + 2] = at[i * 3 + 2] / by - (shift ? MID.z : 0);
+      c.setRGB(
+        tint[i * 4] / 255,
+        tint[i * 4 + 1] / 255,
+        tint[i * 4 + 2] / 255,
+        THREE.SRGBColorSpace,
+      );
+      tones.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(spots, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(tones, 3));
+    return g;
+  };
 
-  // ——— The land and the water around it, in one piece.
-  land.colorSpace = THREE.SRGBColorSpace;
-  land.anisotropy = coarse ? 4 : 8;
+  // ——— The land and the water around it, in one piece; around the café a sharper picture.
+  for (const one of [land, near]) {
+    one.colorSpace = THREE.SRGBColorSpace;
+    one.anisotropy = coarse ? 4 : 8;
+  }
   const step = coarse ? 2 : 1,
     n = (side - 1) / step,
     ground = new THREE.PlaneGeometry(SPAN, SPAN, n, n).rotateX(-Math.PI / 2),
@@ -280,52 +312,49 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
   for (let j = 0; j <= n; j++)
     for (let i = 0; i <= n; i++)
       at.setY(j * (n + 1) + i, Math.max(0, high[j * step * side + i * step] / 200));
-  put(
-    ground,
-    new THREE.ShaderMaterial({
-      uniforms: { land: { value: land }, time },
-      vertexShader: `varying vec2 vUv; varying vec2 vAt;
-        void main(){ vUv = uv; vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-      fragmentShader: `uniform sampler2D land; uniform float time; varying vec2 vUv; varying vec2 vAt; ${NOISE}
-        void main(){
-          vec4 c = texture2D(land, vUv);
-          if (c.a < .34) discard;
-          float water = smoothstep(.96, .74, c.a);
-          // Small waves with the sun on them.
-          vec2 p = vAt * .62;
-          float w = noise(p * vec2(1., 1.7) + vec2(time * .22, time * .13)) * noise(p * vec2(1.9, 1.3) - vec2(time * .17, -time * .2));
-          c.rgb += water * (smoothstep(.3, .66, w) * .17 - .02);
-          gl_FragColor = vec4(c.rgb, 1.);
-          #include <colorspace_fragment>
-        }`,
-    }),
-  );
+  const soil = new THREE.ShaderMaterial({
+    uniforms: { land: { value: land }, near: { value: near }, time },
+    vertexShader: `varying vec2 vAt; varying float vSlab;
+      void main(){ vAt = position.xz; vSlab = uv.x > 1.5 ? 1. : 0.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform sampler2D land; uniform sampler2D near; uniform float time; varying vec2 vAt; varying float vSlab; ${NOISE}
+      void main(){
+        vec4 c = texture2D(land, vec2(.5 + vAt.x / ${SPAN}., .5 - vAt.y / ${SPAN}.));
+        vec2 q = (vAt - vec2(${(-14 - MID.x).toFixed(2)}, ${(2 - MID.z).toFixed(2)})) / 96.;
+        float by = 1. - smoothstep(.44, .495, max(abs(q.x), abs(q.y)));
+        if (by > 0.) {
+          vec4 d = texture2D(near, vec2(.5 + q.x, .5 - q.y));
+          // The café has a floor of its own.
+          if (d.a < .4) discard;
+          c = mix(c, d, by);
+        }
+        if (c.a < .34) discard;
+        float water = smoothstep(.96, .74, c.a);
+        // Up close the grass has blades, and the waves catch the sun.
+        float close = 1. - smoothstep(.02, .3, fwidth(vAt.x) + fwidth(vAt.y));
+        c.rgb *= 1. + (1. - water) * (1. - vSlab) * close * ((noise(vAt * vec2(9., 7.)) * .5 + noise(vAt * vec2(27., 21.)) * .5) - .5) * .42;
+        vec2 p = vAt * .62;
+        float w = noise(p * vec2(1., 1.7) + vec2(time * .22, time * .13)) * noise(p * vec2(1.9, 1.3) - vec2(time * .17, -time * .2));
+        c.rgb += water * (smoothstep(.3, .66, w) * .13 - .02);
+        gl_FragColor = vec4(c.rgb, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  put(ground, soil);
+  // The road lies a little higher than the grass beside it.
+  const slab = new THREE.BoxGeometry(4.05, 0.7, 284).translate(-8.07 - MID.x, 0.427, 0),
+    mark = slab.attributes.uv;
+  for (let i = 0; i < mark.count; i++) mark.setX(i, 2);
+  put(slab, soil);
   put(rock(edge, coarse), sunlit(sun, true, 'stone'));
 
   // ——— The café, the lighthouse, the bridge, the pier with its boat, the camp in the mountains.
-  const built = new THREE.BufferGeometry(),
-    spots = new Float32Array(corners * 3),
-    tones = new Float32Array(corners * 3),
-    c = new THREE.Color();
-  for (let i = 0; i < corners; i++) {
-    spots[i * 3] = things[i * 3] / 100 - 100 - MID.x;
-    spots[i * 3 + 1] = things[i * 3 + 1] / 100;
-    spots[i * 3 + 2] = things[i * 3 + 2] / 100 - MID.z;
-    c.setRGB(
-      thingTint[i * 4] / 255,
-      thingTint[i * 4 + 1] / 255,
-      thingTint[i * 4 + 2] / 255,
-      THREE.SRGBColorSpace,
-    );
-    tones.set([c.r, c.g, c.b], i * 3);
-  }
-  built.setAttribute('position', new THREE.BufferAttribute(spots, 3));
-  built.setAttribute('color', new THREE.BufferAttribute(tones, 3));
+  const built = shape(things, 100, thingTint, true);
   built.setIndex(new THREE.BufferAttribute(thingFaces, 1));
   built.computeVertexNormals();
-  put(built, sunlit(sun));
+  const plain = sunlit(sun);
+  put(built, plain);
 
-  // ——— Trees: a trunk under a few round heaps of leaves.
+  // ——— Trees: the game's round crowns, only smooth and leafy.
   const white = (g: THREE.BufferGeometry, hex: number, low = 1) => {
     const p = g.attributes.position,
       list = new Float32Array(p.count * 3);
@@ -338,63 +367,72 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
     }
     return g.setAttribute('color', new THREE.BufferAttribute(list, 3));
   };
-  const heap = (fine: number) => {
-    const g = mergeVertices(
-        new THREE.IcosahedronGeometry(1, fine).deleteAttribute('uv').deleteAttribute('normal'),
-      ),
-      leaves = g.attributes.position,
-      v = new THREE.Vector3();
-    for (let i = 0; i < leaves.count; i++) {
-      v.fromBufferAttribute(leaves, i);
-      v.multiplyScalar(
-        0.9 +
-          0.11 * Math.sin(v.x * 3.4 + 1) * Math.cos(v.z * 3.1) +
-          0.08 * Math.sin(v.y * 4.3 + v.x * 2.3) +
-          (fine > 3 ? 0.05 * Math.sin(v.x * 11 + v.y * 7) * Math.sin(v.z * 12 + v.y * 5) : 0),
-      );
-      leaves.setXYZ(i, v.x * 1.35, 2.75 + v.y * 1.45, v.z * 1.35);
-    }
-    g.computeVertexNormals();
-    return white(g, 0xffffff, 0.5);
-  };
-  // Those around Luna are seen from close by.
-  const v = new THREE.Vector3(),
-    close = Array.from(
-      { length: wood },
-      (_, i) => Math.hypot(trees[i * 4] / 100 - 100 + 14, trees[i * 4 + 2] / 100 - 5) < 62,
-    ),
-    many = close.filter(Boolean).length;
   const stems = new THREE.InstancedMesh(
-      white(new THREE.CylinderGeometry(0.13, 0.2, 1.9, 6, 1, true).translate(0, 0.9, 0), 0x7a5b3e),
+      white(new THREE.CylinderGeometry(0.12, 0.18, 1.4, 8).translate(0, 0.7, 0), 0x6b4a32),
       sunlit(sun, true),
       wood,
     ),
-    leafy = sunlit(sun, true, 'leaves'),
-    crowns = [
-      new THREE.InstancedMesh(heap(coarse ? 1 : 2), leafy, wood - many),
-      new THREE.InstancedMesh(heap(coarse ? 3 : 5), leafy, many),
-    ],
-    placed = [0, 0],
-    o = new THREE.Object3D();
-  const greens = [0x5f9a3c, 0x7db14a, 0x4c8638, 0x92b94f, 0x6fa63f].map((h) => new THREE.Color(h));
-  for (let i = 0; i < wood; i++) {
-    const size = trees[i * 4 + 3] / 1000,
-      k = hash(i, 9);
-    o.position.set(
-      trees[i * 4] / 100 - 100 - MID.x,
-      trees[i * 4 + 1] / 100 - 0.2,
-      trees[i * 4 + 2] / 100 - MID.z,
+    crowns = new THREE.InstancedMesh(
+      white(
+        new THREE.SphereGeometry(1, coarse ? 16 : 28, coarse ? 10 : 18)
+          .scale(1, 0.85, 1)
+          .translate(0, 2.1, 0),
+        0xffffff,
+        0.62,
+      ),
+      sunlit(sun, true, 'leaves'),
+      wood,
+    ),
+    o = new THREE.Object3D(),
+    greens = [0x4f6b33, 0x5d7a3a, 0x6e8a42, 0x47612f].map((h) =>
+      new THREE.Color(h).multiplyScalar(1.5),
     );
-    o.rotation.y = k * 20;
-    o.scale.set(size, size * (0.85 + 0.4 * hash(i, 3)), size);
+  for (let i = 0; i < wood; i++) {
+    const [x, y, z, wide, tall, kind] = trees.subarray(i * 6, i * 6 + 6);
+    o.position.set(x / 100 - 100 - MID.x, y / 100, z / 100 - MID.z);
+    o.rotation.y = hash(i, 9) * 20;
+    o.scale.set(wide / 1000, tall / 1000, wide / 1000);
     o.updateMatrix();
     stems.setMatrixAt(i, o.matrix);
-    const kind = close[i] ? 1 : 0,
-      n = placed[kind]++;
-    crowns[kind].setMatrixAt(n, o.matrix);
-    crowns[kind].setColorAt(n, greens[Math.floor(k * greens.length)]);
+    crowns.setMatrixAt(i, o.matrix);
+    crowns.setColorAt(i, greens[kind]);
   }
-  world.add(stems, ...crowns);
+  world.add(stems, crowns);
+
+  // ——— Cars, as in the game two and a truck on each lane; and the dandelions around the café.
+  const dim = new THREE.MeshBasicMaterial({
+      color: 0x12200c,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+      fog: false,
+    }),
+    round = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+    cars: { m: THREE.Mesh; lane: (typeof LANES)[number]; start: number }[] = [],
+    petals = new THREE.Group();
+  petals.position.set(-MID.x, 0, -MID.z);
+  world.add(petals);
+  for (let i = 0; i < loose; i++) {
+    const count = sizes[i * 2],
+      many = sizes[i * 2 + 1],
+      g = shape(take(Int16Array, count * 3), 1000, take(Uint8Array, count * 4));
+    g.computeVertexNormals();
+    if (!many) {
+      const lane = LANES[i < 3 ? 0 : 1],
+        m = put(g, plain),
+        shade = new THREE.Mesh(round, dim);
+      shade.scale.set(0.95, 1, i % 3 === 2 ? 1.95 : 1.4);
+      shade.position.set(0, 0.02, 0);
+      m.add(shade);
+      m.rotation.y = lane.to > 0 ? Math.PI : 0;
+      cars.push({ m, lane, start: [0, 0.36, 0.71, 0.17, 0.62][i] });
+      continue;
+    }
+    const spots = take(Float32Array, many * 16),
+      flowers = new THREE.InstancedMesh(g, plain, many);
+    flowers.instanceMatrix.array.set(spots);
+    petals.add(flowers);
+  }
 
   // ——— Where the river leaves the land, and in two other places, water falls off the edge.
   const pour = new THREE.ShaderMaterial({
@@ -413,92 +451,54 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
         #include <colorspace_fragment>
       }`,
   });
-  // The river reaches the edge left and right of the café.
   for (const [a, wide, deep] of [
-    [-0.84, 0.1, 92],
-    [0.83, 0.1, 92],
-    [0.42, 0.15, 74],
-    [-2.55, 0.13, 80],
-    [2.3, 0.12, 80],
+    [-0.84, 0.09, 84],
+    [0.83, 0.09, 84],
+    [-2.55, 0.12, 76],
+    [2.3, 0.11, 76],
   ])
     put(fall(edge, a - wide / 2, a + wide / 2, deep), pour).renderOrder = 2;
 
-  // ——— Little rocks that came along, and clouds.
-  const pebble = mergeVertices(
-      new THREE.IcosahedronGeometry(1, 3).deleteAttribute('uv').deleteAttribute('normal'),
-    ),
-    stone = pebble.attributes.position,
-    shades: number[] = [];
-  for (let i = 0; i < stone.count; i++) {
-    v.fromBufferAttribute(stone, i);
-    const top = THREE.MathUtils.smoothstep(v.y, 0.1, 0.35);
-    v.multiplyScalar(0.75 + 0.5 * rough(v.x * 2 + 9, v.z * 2 + v.y, 3));
-    v.y = v.y > 0 ? v.y * 0.42 : v.y * 1.5 * (0.7 + 0.6 * noise(v.x * 4, v.z * 4));
-    stone.setXYZ(i, v.x, v.y, v.z);
-    c.setHex(0x8b7a66).lerp(new THREE.Color(0x7dab45), top);
-    shades.push(c.r, c.g, c.b);
-  }
-  pebble.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
-  pebble.computeVertexNormals();
-  const bits = Array.from({ length: 7 }, (_, i) => {
-    const m = put(pebble, sunlit(sun, true)),
-      a = [0.9, 1.75, 2.75, 3.6, 4.5, 5.35, 6.05][i],
-      r = edge(a) + 16 + 22 * hash(i, 5);
-    m.position.set(Math.cos(a) * r, -18 - 34 * hash(i, 6), Math.sin(a) * r);
-    m.scale.setScalar(4.5 + 8 * hash(i, 7));
-    m.rotation.y = i * 2;
-    return { m, y: m.position.y, k: i * 1.7 };
-  });
-  const cotton = puff();
-  garbage.push(cotton);
-  const drifting = Array.from({ length: 9 }, (_, i) => {
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: cotton,
-        transparent: true,
-        depthWrite: false,
-        opacity: i < 3 ? 0.9 : 0.8,
-        fog: false,
-        toneMapped: false,
-      }),
-    );
-    const wide = 0.62 + 0.5 * hash(i, 11);
-    sprite.scale.set(wide * (i % 2 ? 1 : -1), wide * 0.5, 1);
-    sprite.renderOrder = 3;
-    group.add(sprite);
-    // A few around the peaks, the others along the edge and below it.
-    return {
-      sprite,
-      a: (i / 9) * Math.PI * 2 + hash(i, 12),
-      r: i < 3 ? 1.15 + 0.3 * hash(i, 13) : 2.15 + 0.35 * hash(i, 13),
-      y: i < 3 ? 0.62 + 0.14 * i : i % 2 ? 0.3 + 0.2 * hash(i, 14) : -0.35 - 0.25 * hash(i, 14),
-      speed: 0.011 + 0.008 * hash(i, 15),
-    };
-  });
+  // ——— A few small clouds of its own.
+  const cotton = puff(),
+    drifting = Array.from({ length: 6 }, (_, i) => {
+      const sprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: cotton,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.62,
+            fog: false,
+            toneMapped: false,
+          }),
+        ),
+        wide = 0.34 + 0.26 * hash(i, 11);
+      sprite.scale.set(wide * (i % 2 ? 1 : -1), wide * 0.5, 1);
+      sprite.renderOrder = 3;
+      group.add(sprite);
+      return {
+        sprite,
+        a: (i / 6) * Math.PI * 2 + hash(i, 12),
+        r: i % 2 ? 0.95 + 0.2 * hash(i, 13) : 1.55 + 0.2 * hash(i, 13),
+        y: i % 2 ? 0.44 + 0.1 * hash(i, 14) : -0.14 - 0.14 * hash(i, 14),
+        speed: 0.012 + 0.008 * hash(i, 15),
+      };
+    });
 
   // ——— Luna, on her round in front of the café.
   const walk = new THREE.CatmullRomCurve3(
       ROUND.map(([x, z]) => new THREE.Vector3(x - MID.x, 0, z - MID.z)),
       true,
     ),
-    around = walk.getLength();
-  let hello: ReturnType<typeof createLunaAnimation> | null = null,
-    greeting = 0,
-    known = false;
+    around = walk.getLength(),
+    figure = new THREE.Group();
   let luna: ReturnType<typeof lunaCafeRig> | null = null,
+    hello: ReturnType<typeof createLunaAnimation> | null = null,
+    greeting = 0,
+    known = false,
     far = 0,
     rest = 3,
     stride = 0;
-  const shade = new THREE.Mesh(
-    new THREE.CircleGeometry(1.5, 20).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({
-      color: 0x12240c,
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
-      fog: false,
-    }),
-  );
   if (model) {
     model.scene.traverse((node) => {
       const m = node as THREE.Mesh;
@@ -514,35 +514,36 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
     });
     hello = createLunaAnimation(model.scene);
     luna = lunaCafeRig(model.scene as THREE.Group, LUNA_TALL);
-    const figure = new THREE.Group();
+    const shade = new THREE.Mesh(round, dim);
+    shade.scale.setScalar(0.36);
+    shade.position.y = 0.025;
     figure.add(luna.root, shade);
-    shade.position.y = 0.12;
-    luna.root.userData.figure = figure;
     world.add(figure);
   }
   const p = new THREE.Vector3(),
-    q = new THREE.Vector3();
-  /** Where she is, in the room of the group. */
-  const seat = new THREE.Vector3();
+    q = new THREE.Vector3(),
+    /** Where she is, in the room of the group. */
+    seat = new THREE.Vector3();
 
   const move = (dt: number, still: boolean, met: number | null) => {
     const t = time.value;
     sun.copy(SUN).transformDirection(world.matrixWorld);
-    if (!still) {
-      for (const { m, y, k } of bits) {
-        m.position.y = y + Math.sin(t * 0.5 + k) * 1.6;
-        m.rotation.y += dt * 0.05;
-      }
-      group.position.y = Math.sin(t * 0.42) * 0.014;
-    }
+    if (!still) group.position.y = Math.sin(t * 0.42) * 0.008;
     for (const one of drifting) {
       const a = one.a + (still ? 0 : t * one.speed);
       one.sprite.position.set(Math.cos(a) * one.r, one.y, Math.sin(a) * one.r);
     }
+    for (const { m, lane, start } of cars) {
+      const u = (start + (still ? 0.2 : (t * 8.5) / (ROAD * 2))) % 1,
+        z = (u * 2 - 1) * ROAD * lane.to;
+      m.position.set(lane.x - MID.x, 0.787, z - MID.z);
+      // They come out of the distance, and are gone again at the other end.
+      m.scale.setScalar(Math.max(0.001, THREE.MathUtils.smoothstep(Math.min(u, 1 - u), 0, 0.022)));
+    }
     if (!luna) return;
     if (rest > 0) rest -= dt;
     else if (!still && met === null) {
-      far += dt * 2.3;
+      far += dt * 1.25;
       if (far >= around) {
         far -= around;
         rest = 7;
@@ -552,17 +553,14 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
     stride += ((going ? 1 : 0) - stride) * Math.min(1, dt * 5);
     walk.getPointAt(far / around, p);
     walk.getTangentAt(far / around, q);
-    const figure = luna.root.userData.figure as THREE.Object3D,
-      // While she stands still she turns to whoever is looking.
-      to = going
+    // While she stands still she turns to whoever is looking.
+    const to = going
         ? Math.atan2(q.x, q.z)
-        : met === null
-          ? -1.07
-          : Math.atan2(-Math.cos(0.55 - met), Math.sin(0.55 - met)),
+        : Math.atan2(-Math.cos(0.55 - (met ?? 0)), Math.sin(0.55 - (met ?? 0))),
       by = Math.atan2(Math.sin(to - figure.rotation.y), Math.cos(to - figure.rotation.y));
     figure.rotation.y += by * Math.min(1, dt * 4);
-    figure.position.set(p.x, height(p.x, p.z) + 0.05, p.z);
-    luna.update(t, Math.sin(far * 2.1) * 1.25 * stride, 'idle', still);
+    figure.position.set(p.x, height(p.x, p.z) + 0.01, p.z);
+    luna.update(t, Math.sin(far * 5.4) * 1.1 * stride, 'idle', still);
     // Whoever comes up to her is greeted.
     if (met !== null && !known) greeting = 5.4;
     known = met !== null;
@@ -575,13 +573,14 @@ export async function floatingIsland(time: { value: number }, coarse: boolean) {
     seat.y += (LUNA_TALL / 2) * SMALL;
   };
   world.updateMatrix();
+  move(0, true, null);
   return {
     group,
     move,
     /** Luna, as seen from the middle of the island. */
     seat,
     dispose() {
-      for (const one of garbage) one.dispose();
+      for (const one of [land, near, cotton]) one.dispose();
     },
   };
 }
