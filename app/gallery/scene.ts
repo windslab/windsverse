@@ -1989,6 +1989,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           THREE.MathUtils.smoothstep(1.5 - Math.abs(i - here), 0, 0.6);
       }
     });
+    if (dusk) {
+      // The mirrors of the stage room show the hall behind the guest: the lamp of the next room, which
+      // is out of sight, keeps its wall as bright as it was.
+      const lamp = lamps[(NOISE + 1) % 3];
+      booth.localToWorld(lamp.position.set(0, 3.4, 0.7));
+      booth.localToWorld(lamp.target.position.set(0, 1.5, HALF * 2));
+      lamp.color.setHex(0xfff0dd);
+      lamp.angle = 1.22;
+      lamp.distance = 16;
+      lamp.intensity = 18 * dusk;
+    }
     // Ahead of the guest: down the hall, or towards the round door on the way out.
     hall.position.set(0, 3.7, pose.at.z - 1 + 3.8 * THREE.MathUtils.clamp(-walk, 0, 1));
     hall.intensity = (13 + 8 * (1 - arrival)) * Math.max(0.25, lit) * Math.max(0, 1 - 2 * dusk);
