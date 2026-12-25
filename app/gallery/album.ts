@@ -16,7 +16,7 @@ const HOUSE = [
 // Uploaded pictures first; past this many of them the house photos make room.
 const ENOUGH = 20;
 
-const house: Memoir[] = HOUSE.map((title, i) => ({
+export const HOUSE_PHOTOS: Memoir[] = HOUSE.map((title, i) => ({
   id: 'winds-' + (i + 1),
   type: 'photo',
   title,
@@ -30,7 +30,7 @@ export function programme(items: Memoir[]) {
     art = items.filter((one) => one.type === 'painting');
   // Paintings beyond the frames on the wall are shown on the televisions.
   return {
-    reel: [...reel, ...art.slice(FRAMES), ...(reel.length < ENOUGH ? house : [])],
+    reel: [...reel, ...art.slice(FRAMES), ...(reel.length < ENOUGH ? HOUSE_PHOTOS : [])],
     art: art.slice(0, FRAMES),
   };
 }

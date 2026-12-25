@@ -618,132 +618,589 @@ const label = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void
   return map;
 };
 
+/** Two points joined by a bar of `w` by `d`; round when `d` is left out. */
+function bar(k: Kit, f: Finish, from: number[], to: number[], w: number, d = 0) {
+  const a = new THREE.Vector3(...(from as [number, number, number])),
+    b = new THREE.Vector3(...(to as [number, number, number])),
+    long = a.distanceTo(b),
+    g = d
+      ? new RoundedBoxGeometry(w, long, d, 2, Math.min(w, d) * 0.18)
+      : new THREE.CylinderGeometry(w, w, long, 14);
+  g.applyQuaternion(
+    new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      b.clone().sub(a).normalize(),
+    ),
+  );
+  const m = a.add(b).multiplyScalar(0.5);
+  k.add(g, f, m.x, m.y, m.z);
+}
+
+/** A mahogany field camera of about 1890 on its stand, looking along +z, `high` to its bed. */
+export function fieldCamera(round: number, high: number) {
+  const k = new Kit(round),
+    WOOD: Finish = [0x5f2a14, 0.34, 0],
+    DEEP: Finish = [0x381709, 0.4, 0],
+    GILT: Finish = [0xb48a42, 0.26, 0.9],
+    CLOTH: Finish = [0x141216, 0.98, 0];
+  const screw = (x: number, y: number, z: number, r = 0.0035) =>
+    k.add(new THREE.SphereGeometry(r, 8, 6).scale(1, 1, 0.45), GILT, x, y, z);
+  const across = (f: Finish, r: number, long: number, x: number, y: number, z: number) =>
+    k.add(new THREE.CylinderGeometry(r, r, long, round).rotateZ(Math.PI / 2), f, x, y, z);
+
+  // The bed: two rails with toothed brass strips, a sliding board between them.
+  for (const side of [-1, 1]) {
+    k.box(WOOD, 0.026, 0.024, 0.5, side * 0.105, 0, 0.03, 0.003);
+    k.box(GILT, 0.011, 0.003, 0.46, side * 0.074, 0.0205, 0.04, 0);
+    for (let i = 0; i < 56; i++)
+      k.box(GILT, 0.011, 0.002, 0.004, side * 0.074, 0.0235, -0.18 + i * 0.008, 0);
+    for (const z of [-0.2, 0.27]) {
+      k.box(GILT, 0.028, 0.0016, 0.032, side * 0.105, 0.0236, z, 0);
+      k.add(
+        new THREE.SphereGeometry(0.0035, 8, 6).scale(1, 0.45, 1),
+        GILT,
+        side * 0.105,
+        0.0255,
+        z,
+      );
+    }
+    // Knobs that rack the front out and in.
+    for (const z of [0.2, -0.06]) {
+      across(GILT, 0.005, 0.03, side * 0.13, 0.013, z);
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        k.box(
+          GILT,
+          0.009,
+          0.003,
+          0.003,
+          side * 0.147,
+          0.0115 + Math.cos(a) * 0.0135,
+          z + Math.sin(a) * 0.0135,
+          0,
+        );
+      }
+      across(GILT, 0.0135, 0.009, side * 0.147, 0.013, z);
+      across(GILT, 0.006, 0.014, side * 0.147, 0.013, z);
+    }
+  }
+  k.box(DEEP, 0.184, 0.014, 0.44, 0, 0.004, 0.04, 0.002);
+  for (const z of [-0.205, 0.27]) k.box(WOOD, 0.184, 0.024, 0.03, 0, 0, z, 0.003);
+
+  // The back: a deep frame, the focusing glass behind it, a plate holder pushed in from above.
+  const FOOT = 0.028,
+    TALL = 0.31,
+    WIDE = 0.29,
+    middle = FOOT + TALL / 2;
+  const square = (
+    f: Finish,
+    w: number,
+    h: number,
+    thick: number,
+    deep: number,
+    y: number,
+    z: number,
+  ) => {
+    for (const side of [-1, 1]) {
+      k.box(f, thick, h, deep, side * (w / 2 - thick / 2), y - h / 2, z, 0.003);
+      k.box(
+        f,
+        w - thick * 2 + 0.002,
+        thick,
+        deep,
+        0,
+        side > 0 ? y + h / 2 - thick : y - h / 2,
+        z,
+        0.003,
+      );
+    }
+  };
+  square(WOOD, WIDE, TALL, 0.03, 0.05, middle, -0.155);
+  square(DEEP, WIDE - 0.012, TALL - 0.012, 0.034, 0.018, middle, -0.19);
+  square(WOOD, WIDE - 0.05, TALL - 0.05, 0.02, 0.012, middle, -0.203);
+  k.box([0x8d9690, 0.42, 0.05], WIDE - 0.08, TALL - 0.08, 0.004, 0, FOOT + 0.04, -0.2, 0);
+  k.box(DEEP, 0.2, 0.05, 0.012, 0, FOOT + TALL - 0.004, -0.178, 0.002)
+    .box(GILT, 0.204, 0.005, 0.015, 0, FOOT + TALL + 0.045, -0.178, 0.001)
+    .box([0x55301a, 0.7, 0, LEATHER], 0.022, 0.034, 0.003, 0.05, FOOT + TALL + 0.047, -0.178, 0);
+  for (const x of [-1, 1])
+    for (const y of [-1, 1]) {
+      const cx = x * (WIDE / 2 - 0.0125),
+        cy = middle + y * (TALL / 2 - 0.0125);
+      // Brass angles at the corners, each with its three screws.
+      k.box(GILT, 0.025, 0.05, 0.002, cx, cy - 0.025 - y * 0.0125, -0.1295, 0);
+      k.box(GILT, 0.05, 0.025, 0.0021, cx - x * 0.0125, cy - 0.0125, -0.1295, 0);
+      screw(cx, cy, -0.1282);
+      screw(cx, cy - y * 0.028, -0.1282);
+      screw(cx - x * 0.028, cy, -0.1282);
+      k.box(GILT, 0.0016, 0.03, 0.04, x * (WIDE / 2 + 0.0004), cy - 0.015, -0.155, 0);
+    }
+  // A handle of leather on its side.
+  const grip = new THREE.TorusGeometry(0.05, 0.007, 8, 24, Math.PI)
+    .rotateZ(-Math.PI / 2)
+    .scale(0.55, 1, 1.5);
+  k.add(grip, [0x55301a, 0.62, 0, LEATHER], WIDE / 2, middle, -0.155);
+  for (const y of [-0.05, 0.05])
+    k.box(GILT, 0.006, 0.018, 0.026, WIDE / 2 + 0.002, middle + y - 0.009, -0.155, 0.002);
+
+  // The front: brass stays with a slot, a frame, and the board that carries the lens.
+  const eye = middle - 0.004;
+  square(WOOD, 0.2, 0.21, 0.02, 0.022, eye, 0.15);
+  k.box(DEEP, 0.165, 0.175, 0.012, 0, eye - 0.0875, 0.152, 0.002);
+  k.box(WOOD, 0.128, 0.128, 0.009, 0, eye - 0.064, 0.161, 0.003);
+  for (const x of [-1, 1]) {
+    for (const y of [-1, 1]) screw(x * 0.055, eye + y * 0.055, 0.1662, 0.003);
+    k.box(GILT, 0.004, 0.17, 0.007, x * 0.103, 0.024, 0.142, 0);
+    k.box(GILT, 0.004, 0.17, 0.007, x * 0.103, 0.024, 0.158, 0);
+    k.box(GILT, 0.004, 0.012, 0.023, x * 0.103, 0.19, 0.15, 0);
+    k.box(GILT, 0.03, 0.004, 0.034, x * 0.09, 0.0235, 0.15, 0);
+    across(GILT, 0.009, 0.008, x * 0.11, 0.16, 0.15);
+    // Struts that keep the back upright.
+    bar(k, GILT, [x * 0.128, 0.026, 0.04], [x * 0.149, 0.19, -0.14], 0.008, 0.0025);
+    across(GILT, 0.007, 0.006, x * 0.15, 0.19, -0.14);
+    across(GILT, 0.007, 0.008, x * 0.127, 0.027, 0.04);
+  }
+
+  // Bellows: folds that narrow towards the lens, with their corners cut.
+  const folds = 34,
+    ring = (i: number) => {
+      const t = i / folds,
+        r = 0.118 - t * 0.043 - (i % 2) * 0.015,
+        cut = 0.016 + (i % 2) * 0.006,
+        y = middle + (eye - middle) * t,
+        z = -0.132 + t * 0.274;
+      return [
+        [r, -r + cut],
+        [r, r - cut],
+        [r - cut, r],
+        [-r + cut, r],
+        [-r, r - cut],
+        [-r, -r + cut],
+        [-r + cut, -r],
+        [r - cut, -r],
+      ].map(([p, q]) => [p, y + q * 1.04, z]);
+    },
+    skin: number[] = [];
+  for (let i = 0; i < folds; i++) {
+    const [a, b] = [ring(i), ring(i + 1)];
+    for (let j = 0; j < 8; j++) {
+      const n = (j + 1) % 8;
+      skin.push(...a[j], ...a[n], ...b[n], ...a[j], ...b[n], ...b[j]);
+    }
+  }
+  const pleats = new THREE.BufferGeometry();
+  pleats.setAttribute('position', new THREE.Float32BufferAttribute(skin, 3));
+  pleats.computeVertexNormals();
+  k.add(pleats, [0x4a1712, 0.7, 0, LEATHER]);
+
+  // A portrait lens of lacquered brass: flange, barrel with raised bands, flared hood.
+  const lz = 0.1655;
+  k.turned(
+    GILT,
+    [
+      [0, 0],
+      [0.054, 0],
+      [0.054, 0.004],
+      [0.05, 0.006],
+      [0.042, 0.007],
+      [0.042, 0.018],
+      [0.0455, 0.019],
+      [0.0455, 0.024],
+      [0.042, 0.025],
+      [0.042, 0.058],
+      [0.0445, 0.059],
+      [0.0465, 0.062],
+      [0.0445, 0.065],
+      [0.042, 0.066],
+      [0.042, 0.092],
+      [0.046, 0.0935],
+      [0.046, 0.099],
+      [0.0435, 0.101],
+      [0.0445, 0.112],
+      [0.05, 0.126],
+      [0.053, 0.128],
+      [0.053, 0.1315],
+      [0.049, 0.1315],
+      [0.042, 0.112],
+    ],
+    0,
+    eye,
+    lz,
+  )
+    .turned(
+      BLACK,
+      [
+        [0.0425, 0.114],
+        [0.04, 0.1],
+        [0.036, 0.097],
+      ],
+      0,
+      eye,
+      lz,
+    )
+    .glass(0.0375, 0, eye, lz + 0.097);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    screw(Math.cos(a) * 0.048, eye + Math.sin(a) * 0.048, lz + 0.0062, 0.0028);
+  }
+  // The rack that focuses it, and the slot for the stops.
+  k.box(GILT, 0.012, 0.012, 0.05, 0, eye + 0.04, lz + 0.043, 0.002).box(
+    BLACK,
+    0.04,
+    0.0022,
+    0.0045,
+    0,
+    eye + 0.0412,
+    lz + 0.078,
+    0,
+  );
+  across(GILT, 0.0035, 0.04, 0.016, eye + 0.05, lz + 0.043);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    k.box(
+      GILT,
+      0.008,
+      0.0024,
+      0.0024,
+      0.038,
+      eye + 0.0488 + Math.cos(a) * 0.0112,
+      lz + 0.043 + Math.sin(a) * 0.0112,
+      0,
+    );
+  }
+  across(GILT, 0.0112, 0.008, 0.038, eye + 0.05, lz + 0.043);
+
+  // The dark cloth, thrown back over the frame and hanging behind it in folds.
+  const top = FOOT + TALL + 0.004,
+    path = new THREE.CatmullRomCurve3(
+      [
+        [top - 0.05, -0.118],
+        [top + 0.004, -0.124],
+        [top + 0.012, -0.15],
+        [top + 0.07, -0.17],
+        [top + 0.064, -0.198],
+        [top - 0.05, -0.222],
+        [top - 0.2, -0.24],
+        [top - 0.4, -0.262],
+      ].map(([y, z]) => new THREE.Vector3(0, y, z)),
+    ),
+    sheet = new THREE.PlaneGeometry(1, 1, 44, 40),
+    sp = sheet.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    const u = sp.getX(i),
+      t = 0.5 - sp.getY(i),
+      q = path.getPoint(t),
+      loose = THREE.MathUtils.smoothstep(t, 0.35, 1),
+      fold = Math.sin(u * 34 + Math.sin(t * 3) * 0.8) * 0.6 + Math.sin(u * 19 + 2) * 0.4;
+    sp.setXYZ(
+      i,
+      0.028 + u * (0.225 + loose * 0.05) + Math.sin(t * 5) * 0.006,
+      q.y - Math.abs(u) ** 3 * 0.12 * loose + Math.max(0, fold) * 0.006 * (1 - loose),
+      q.z + fold * (0.003 + 0.019 * loose) - 0.006,
+    );
+  }
+  sheet.computeVertexNormals();
+  const wrong = sheet.clone(),
+    turnedOver = wrong.index!.array as Uint16Array;
+  for (let i = 0; i < turnedOver.length; i += 3)
+    [turnedOver[i], turnedOver[i + 1]] = [turnedOver[i + 1], turnedOver[i]];
+  wrong.computeVertexNormals();
+  k.add(sheet, CLOTH).add(wrong, CLOTH);
+
+  // The stand: a turned head, and three legs of paired laths that run into a single foot.
+  k.dial(GILT, 0.05, 0.006, 0, -0.006, 0.02)
+    .dial(WOOD, 0.085, 0.022, 0, -0.028, 0.02)
+    .dial(GILT, 0.087, 0.004, 0, -0.019, 0.02)
+    .dial(GILT, 0.016, 0.05, 0, -0.078, 0.02, true);
+  for (let i = 0; i < 3; i++) {
+    const a = 0.52 + (i / 3) * Math.PI * 2,
+      leg = new Kit(round),
+      reach = 0.46,
+      at = (t: number, x = 0) => [x, -0.03 - (high - 0.03) * t, 0.07 + reach * t];
+    for (const side of [-1, 1]) {
+      bar(leg, WOOD, at(0, side * 0.034), at(0.62, side * 0.017), 0.013, 0.022);
+      leg.add(
+        new THREE.CylinderGeometry(0.009, 0.009, 0.007, 16).rotateZ(Math.PI / 2),
+        GILT,
+        side * 0.043,
+        -0.034,
+        0.072,
+      );
+    }
+    bar(leg, WOOD, at(0.4), at(0.97), 0.02, 0.02);
+    bar(leg, GILT, at(0.955), at(0.985), 0.024, 0.024);
+    bar(leg, GILT, at(0.98), at(1), 0.005);
+    for (const t of [0.42, 0.6]) {
+      bar(leg, GILT, at(t - 0.012), at(t + 0.012), 0.056 - t * 0.012, 0.027);
+      const [, y, z] = at(t);
+      leg.add(
+        new THREE.CylinderGeometry(0.011, 0.011, 0.012, 18).rotateX(Math.PI / 2),
+        GILT,
+        0,
+        y,
+        z + 0.016,
+      );
+    }
+    bar(leg, DEEP, at(0.2, -0.028), at(0.2, 0.028), 0.006);
+    k.parts.push(leg.make().rotateY(a).translate(0, 0, 0.02));
+  }
+  return k.make().translate(0, high, 0);
+}
+
 /** The camera on the table, the one guests may use. Larger than life, to be seen across the room. */
 export function fujifilm(material: THREE.Material, scale: number) {
   const group = new THREE.Group(),
-    k = new Kit(56),
-    TOP: Finish = [0xa3a29d, 0.34, 0.9];
-  k.slab(TOP, 0.128, 0.006, 0.037, 0, 0.011)
-    .slab(HIDE, 0.1272, 0.0455, 0.0362, 0.006, 0.0108)
-    .slab(TOP, 0.128, 0.0205, 0.037, 0.0515, 0.011)
-    // The grip, and the plate around the lens.
-    .box(HIDE, 0.017, 0.044, 0.007, -0.0525, 0.0068, 0.0185, 0.0033)
+    k = new Kit(72),
+    TOP: Finish = [0xa3a29d, 0.33, 0.9],
+    POLISHED: Finish = [0xbdbcb8, 0.2, 0.95],
+    INK: Finish = [0x0b0b0c, 0.55, 0.1],
+    // The middle of the lens, and the plane it stands on.
+    [ex, ey, ez] = [0.0055, 0.0322, 0.018];
+  k.slab(TOP, 0.128, 0.0065, 0.037, 0, 0.011)
+    .slab(INK, 0.1268, 0.0476, 0.0358, 0.0058, 0.0104)
+    .slab(HIDE, 0.1276, 0.0452, 0.0366, 0.007, 0.0109)
+    .slab(TOP, 0.128, 0.0202, 0.037, 0.0528, 0.011)
+    // The grip in front, the rest for the thumb behind.
+    .box(HIDE, 0.0165, 0.0445, 0.0085, -0.0525, 0.0073, 0.018, 0.004)
+    .box(HIDE, 0.021, 0.0125, 0.0066, -0.0515, 0.0392, -0.0186, 0.003);
+  const ring = (f: Finish, points: [number, number][]) => k.turned(f, points, ex, ey, ez);
+  // Ribs of a ring: `n` of them, from `a` to `b` along the barrel.
+  const ribs = (f: Finish, n: number, r: number, a: number, b: number, wide: number) => {
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * Math.PI * 2;
+      k.add(
+        new THREE.BoxGeometry(0.0009, wide, b - a).rotateZ(t),
+        f,
+        ex + Math.cos(t) * r,
+        ey + Math.sin(t) * r,
+        ez + (a + b) / 2,
+      );
+    }
+  };
+  ring(TOP, [
+    [0, 0],
+    [0.0288, 0],
+    [0.0288, 0.0018],
+    [0.028, 0.0026],
+    [0.0268, 0.0026],
+  ]);
+  ring(TOP, [
+    [0.0266, 0.0024],
+    [0.0266, 0.0084],
+    [0.026, 0.009],
+    [0.0252, 0.009],
+  ]);
+  ring(INK, [
+    [0.0254, 0.0086],
+    [0.0254, 0.01],
+  ]);
+  ring(TOP, [
+    [0.0252, 0.0096],
+    [0.0262, 0.0097],
+    [0.0262, 0.0145],
+    [0.0252, 0.0146],
+  ]);
+  ribs(TOP, 92, 0.0263, 0.0103, 0.0139, 0.0009);
+  ring(INK, [
+    [0.0254, 0.0142],
+    [0.0254, 0.0156],
+  ]);
+  ring(TOP, [
+    [0.0252, 0.0152],
+    [0.0259, 0.0153],
+    [0.0259, 0.0217],
+    [0.0252, 0.022],
+  ]);
+  ribs(TOP, 120, 0.026, 0.0162, 0.0209, 0.0007);
+  // The two small wings of the aperture ring.
+  for (const side of [-1, 1])
+    for (let i = -3; i <= 3; i++) {
+      const t = (side > 0 ? 0 : Math.PI) - side * 0.16 + i * 0.045;
+      k.add(
+        new THREE.BoxGeometry(0.0045, 0.0015, 0.0048).rotateZ(t),
+        TOP,
+        ex + Math.cos(t) * 0.0272,
+        ey + Math.sin(t) * 0.0272,
+        ez + 0.0121,
+      );
+    }
+  ring(POLISHED, [
+    [0.025, 0.0216],
+    [0.025, 0.0252],
+    [0.0244, 0.0259],
+    [0.0229, 0.0259],
+    [0.0224, 0.0252],
+    [0.0222, 0.0234],
+  ]);
+  ring(INK, [
+    [0.0224, 0.0236],
+    [0.0165, 0.0232],
+    [0.0158, 0.0212],
+    [0.0149, 0.021],
+    [0.0144, 0.0186],
+    [0.0135, 0.0184],
+    [0.0124, 0.0164],
+  ]);
+  ring(BLACK, [
+    [0.0152, 0.0212],
+    [0.0149, 0.0215],
+    [0.0146, 0.0211],
+  ]);
+  k.glass(0.0129, ex, ey, ez + 0.0162);
+
+  // The window of the finder with the small one inside it, the flash, the lamp, two microphones.
+  k.box(POLISHED, 0.0236, 0.0156, 0.0008, 0.0478, 0.0551, 0.0184, 0)
+    .box(INK, 0.0222, 0.0142, 0.0014, 0.0478, 0.0558, 0.0184, 0)
+    .box([0x090d16, 0.05, 0.3, GLASS], 0.0176, 0.0106, 0.0008, 0.0478, 0.0576, 0.0189, 0)
+    .box([0x2c3a4c, 0.1, 0.4, GLASS], 0.0098, 0.0062, 0.0005, 0.0462, 0.0598, 0.0193, 0)
+    .box(INK, 0.0178, 0.0082, 0.0008, 0.0235, 0.0592, 0.0184, 0)
+    .box([0xcfcdc4, 0.28, 0.15], 0.0166, 0.007, 0.001, 0.0235, 0.0598, 0.0187, 0)
     .turned(
-      TOP,
+      INK,
       [
-        [0, 0],
-        [0.0305, 0],
-        [0.0305, 0.0025],
-        [0.0275, 0.003],
+        [0.0029, 0],
+        [0.0029, 0.0006],
+        [0.0022, 0.0006],
       ],
-      0.005,
-      0.0335,
-      0.018,
+      0.0085,
+      0.0633,
+      0.0184,
     )
     .turned(
-      TOP,
+      [0x3b1d10, 0.12, 0.2, GLASS],
       [
-        [0.0262, 0.002],
-        [0.0262, 0.0085],
-        [0.0255, 0.009],
+        [0.0023, 0.0004],
+        [0.0012, 0.0008],
+        [0, 0.0009],
       ],
-      0.005,
-      0.0335,
-      0.018,
-    )
-    .turned(
-      BLACK,
-      [
-        [0.0252, 0.008],
-        [0.0252, 0.0095],
-      ],
-      0.005,
-      0.0335,
-      0.018,
-    )
-    .turned(
-      TOP,
-      [
-        [0.0262, 0.0092],
-        [0.0266, 0.0098],
-        [0.0266, 0.0168],
-        [0.0255, 0.0175],
-      ],
-      0.005,
-      0.0335,
-      0.018,
-    )
-    .turned(
-      TOP,
-      [
-        [0.0252, 0.0172],
-        [0.0252, 0.0225],
-        [0.0236, 0.0235],
-        [0.0222, 0.0228],
-        [0.0212, 0.0188],
-      ],
-      0.005,
-      0.0335,
-      0.018,
-    )
-    .turned(
-      BLACK,
-      [
-        [0.0213, 0.019],
-        [0.0165, 0.0158],
-        [0.0128, 0.0136],
-      ],
-      0.005,
-      0.0335,
-      0.018,
-    )
-    .glass(0.013, 0.005, 0.0335, 0.0315)
-    // Finder, flash and lamp.
-    .box(BLACK, 0.0215, 0.0142, 0.0016, 0.0485, 0.0545, 0.0182, 0)
-    .box([0x0a0f16, 0.06, 0.3, GLASS], 0.0165, 0.0098, 0.0012, 0.0485, 0.0567, 0.0189, 0)
-    .box([0xe9e7df, 0.22, 0.1], 0.0165, 0.0072, 0.0012, 0.0225, 0.0585, 0.0183, 0)
-    .glass(0.0021, -0.0135, 0.062, 0.0184)
-    // Lever for the finder.
+      0.0085,
+      0.0633,
+      0.0184,
+    );
+  for (let i = 0; i < 9; i++)
+    k.box([0x9b9a94, 0.4, 0.2], 0.0162, 0.00022, 0.0003, 0.0235, 0.0602 + i * 0.00074, 0.01925, 0);
+  for (const x of [0.0015, 0.0135])
+    k.add(new THREE.CircleGeometry(0.0005, 10), INK, x, 0.0633, 0.01856);
+  // The lever of the finder by the right hand, and the little wheel above the grip.
+  k.turned(
+    POLISHED,
+    [
+      [0.0062, 0],
+      [0.0062, 0.0018],
+      [0.0057, 0.0023],
+      [0, 0.0023],
+    ],
+    -0.031,
+    0.0492,
+    0.0184,
+  )
+    .box(TOP, 0.0036, 0.0125, 0.003, -0.031, 0.0372, 0.0193, 0.0014)
+    .add(new THREE.CircleGeometry(0.0016, 18), INK, -0.031, 0.0492, 0.02075)
+    .box(INK, 0.0126, 0.0046, 0.0012, -0.0525, 0.0546, 0.0182, 0);
+  for (let i = 0; i < 13; i++)
+    k.box(TOP, 0.00055, 0.0038, 0.0022, -0.0525 + (i - 6) * 0.0009, 0.055, 0.0186, 0);
+
+  // On top: speed dial on its collar, shutter release in its lever, exposure dial, a small button.
+  k.dial(INK, 0.0104, 0.0008, -0.0265, 0.0726, 0.0015)
+    .dial(TOP, 0.0102, 0.0066, -0.0265, 0.0734, 0.0015, true)
+    .dial(POLISHED, 0.0094, 0.0072, -0.0265, 0.0734, 0.0015)
+    .dial(TOP, 0.0069, 0.0024, -0.0475, 0.0728, 0.0092)
+    .box(TOP, 0.0058, 0.0024, 0.0052, -0.0525, 0.0728, 0.0137, 0.001)
+    .dial(INK, 0.0049, 0.0005, -0.0475, 0.0751, 0.0092)
+    .dial(POLISHED, 0.0045, 0.005, -0.0475, 0.0728, 0.0092)
     .add(
-      new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 28).rotateX(Math.PI / 2),
-      TOP,
-      0.041,
-      0.047,
-      0.0195,
+      new THREE.TorusGeometry(0.0021, 0.0004, 8, 28).rotateX(Math.PI / 2),
+      POLISHED,
+      -0.0475,
+      0.0778,
+      0.0092,
     )
-    .box(TOP, 0.003, 0.0115, 0.0035, 0.041, 0.0365, 0.0205, 0.0013)
-    // On top: speed dial, shutter button in its lever, exposure dial, accessory shoe.
-    .dial(TOP, 0.0102, 0.0072, -0.0265, 0.072, 0.0015, true)
-    .dial(TOP, 0.0062, 0.0034, -0.0475, 0.072, 0.0095)
-    .box(TOP, 0.009, 0.0022, 0.0032, -0.0512, 0.0722, 0.0165, 0.001)
-    .dial(CHROME, 0.0042, 0.0062, -0.0475, 0.072, 0.0095)
-    .dial(TOP, 0.0088, 0.0062, -0.0515, 0.072, -0.0085, true)
-    .box(CHROME, 0.0195, 0.0011, 0.0178, 0.005, 0.072, -0.0015, 0)
-    .box(CHROME, 0.0022, 0.0028, 0.0178, -0.0042, 0.072, -0.0015, 0)
-    .box(CHROME, 0.0022, 0.0028, 0.0178, 0.0142, 0.072, -0.0015, 0)
-    // On the back: finder, screen, buttons and the little stick.
-    .box(BLACK, 0.022, 0.0165, 0.003, 0.0475, 0.0535, -0.0185, 0.0013)
-    .box(BLACK, 0.0705, 0.0465, 0.0032, 0.0215, 0.0045, -0.0187, 0.0013);
+    .add(new THREE.CircleGeometry(0.0018, 20).rotateX(-Math.PI / 2), INK, -0.0475, 0.07792, 0.0092)
+    .dial(INK, 0.009, 0.0007, -0.0515, 0.0726, -0.0082)
+    .dial(TOP, 0.0088, 0.0056, -0.0515, 0.0733, -0.0082, true)
+    .dial(POLISHED, 0.0081, 0.0061, -0.0515, 0.0733, -0.0082)
+    .dial(TOP, 0.0021, 0.0012, -0.0375, 0.0728, -0.0105)
+    // The shoe: a dark floor with its contacts between two folded rails.
+    .box(INK, 0.0192, 0.0006, 0.0182, ex, 0.0728, -0.0015, 0)
+    .box(POLISHED, 0.0208, 0.0022, 0.0012, ex, 0.0728, 0.0082, 0);
+  for (const side of [-1, 1])
+    k.box(POLISHED, 0.0012, 0.003, 0.0186, ex + side * 0.0101, 0.0728, -0.0015, 0).box(
+      POLISHED,
+      0.0036,
+      0.0008,
+      0.0186,
+      ex + side * 0.0089,
+      0.0756,
+      -0.0015,
+      0,
+    );
+  for (const [x, z] of [
+    [0, 0],
+    [-0.0045, -0.0045],
+    [0, -0.0045],
+    [0.0045, -0.0045],
+    [0.0045, 0],
+  ])
+    k.add(new THREE.CylinderGeometry(0.0009, 0.0009, 0.0003, 14), BRASS, ex + x, 0.0736, z - 0.001);
+
+  // Behind: the eyepiece in its rubber, the screen on its hinge, wheel, stick and buttons.
+  k.box(RUBBER, 0.0245, 0.0172, 0.0042, 0.0465, 0.0541, -0.0192, 0.002)
+    .box(BLACK, 0.0185, 0.0115, 0.0008, 0.0465, 0.057, -0.0212, 0)
+    .box([0x090d16, 0.05, 0.3, GLASS], 0.0145, 0.0086, 0.0006, 0.0465, 0.0584, -0.0215, 0)
+    .add(
+      new THREE.CylinderGeometry(0.0034, 0.0034, 0.003, 28).rotateX(Math.PI / 2),
+      BLACK,
+      0.0295,
+      0.0628,
+      -0.019,
+    )
+    .box(INK, 0.0755, 0.0478, 0.002, 0.0235, 0.0036, -0.0182, 0.0009)
+    .box(BLACK, 0.0735, 0.0462, 0.0036, 0.0235, 0.0044, -0.0194, 0.0014)
+    .box(INK, 0.0135, 0.0052, 0.0014, -0.0515, 0.0548, -0.0184, 0);
+  for (let i = 0; i < 14; i++)
+    k.box(TOP, 0.00055, 0.0042, 0.0026, -0.0515 + (i - 6.5) * 0.0009, 0.0553, -0.0188, 0);
   for (const [x, y, r] of [
-    [-0.0235, 0.0455, 0.0024],
-    [-0.0235, 0.012, 0.0024],
-    [-0.0395, 0.012, 0.0024],
-    [-0.0315, 0.0295, 0.0062],
-    [-0.0315, 0.0295, 0.0028],
-    [-0.0415, 0.0455, 0.0034],
+    [-0.0225, 0.0462, 0.0021],
+    [-0.0225, 0.0105, 0.0024],
+    [-0.0445, 0.0105, 0.0024],
+    [-0.0325, 0.0462, 0.0021],
+    [-0.0335, 0.0225, 0.0052],
+    [0.0165, 0.0632, 0.0022],
+    [0.0075, 0.0632, 0.0022],
   ])
     k.add(
-      new THREE.CylinderGeometry(r, r, 0.003 + (0.007 - r) * 0.25, 24).rotateX(Math.PI / 2),
+      new THREE.CylinderGeometry(r, r * 1.04, 0.0018, 28).rotateX(-Math.PI / 2),
       BLACK,
       x,
       y,
-      -0.0188,
+      -0.019,
     );
-  for (const x of [-0.0655, 0.0655])
+  k.add(
+    new THREE.CylinderGeometry(0.0041, 0.0046, 0.0009, 28).rotateX(-Math.PI / 2),
+    INK,
+    -0.0335,
+    0.0352,
+    -0.0187,
+  )
+    .add(new THREE.SphereGeometry(0.0022, 16, 12), RUBBER, -0.0335, 0.0352, -0.0205)
+    .add(
+      new THREE.TorusGeometry(0.0052, 0.0004, 6, 32).rotateY(Math.PI),
+      POLISHED,
+      -0.0335,
+      0.0225,
+      -0.0198,
+    );
+  // Eyelets for the strap, on small plates.
+  for (const side of [-1, 1])
     k.add(
+      new THREE.CylinderGeometry(0.0033, 0.0036, 0.0016, 24).rotateZ((side * -Math.PI) / 2),
+      POLISHED,
+      side * 0.0645,
+      0.0605,
+      0,
+    ).add(
       new THREE.TorusGeometry(0.0034, 0.0007, 8, 24).rotateY(Math.PI / 2),
-      CHROME,
-      x,
+      POLISHED,
+      side * 0.0662,
       0.0585,
       0,
     );
@@ -779,7 +1236,7 @@ export function fujifilm(material: THREE.Material, scale: number) {
     z: number,
     lit = 0,
   ) => {
-    const m = new THREE.Mesh(
+    const m = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(
       new THREE.PlaneGeometry(w, h),
       lit
         ? new THREE.MeshStandardMaterial({
@@ -813,10 +1270,66 @@ export function fujifilm(material: THREE.Material, scale: number) {
     }),
     0.031,
     0.0053,
-    -0.0345,
-    0.0632,
+    -0.0335,
+    0.0637,
     0.0187,
   );
+  // Around the glass: whose lens it is.
+  const engraved = label(1024, 1024, (x) => {
+    x.translate(512, 512);
+    x.fillStyle = '#e9e7e0';
+    x.font = `600 58px ${font}`;
+    x.textAlign = 'center';
+    const words = 'FUJINON ASPHERICAL LENS   SUPER EBC   f=23mm  1:2   ',
+      step = (Math.PI * 2) / words.length;
+    x.rotate(-Math.PI * 0.62);
+    for (const one of words) {
+      x.fillText(one, 0, -432);
+      x.rotate(step);
+    }
+  });
+  const around = sticker(engraved, 0.0448, 0.0448, ex, ey, ez + 0.0239);
+  around.geometry.dispose();
+  around.geometry = new THREE.RingGeometry(0.0169, 0.0222, 72, 1);
+  // The numbers of the aperture, bent around the barrel.
+  const stops = label(2048, 72, (x) => {
+      x.fillStyle = '#151515';
+      x.font = `700 58px ${font}`;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      ['A', '16', '11', '8', '5.6', '4', '2.8', '2'].forEach((one, i) => {
+        x.fillStyle = one === 'A' ? '#a8261d' : '#151515';
+        x.fillText(one, 1024 + (i - 3.5) * 96, 38);
+      });
+    }),
+    numbers = sticker(stops, 1, 1, ex, ey, ez + 0.0055);
+  numbers.geometry.dispose();
+  numbers.geometry = new THREE.CylinderGeometry(0.02668, 0.02668, 0.0052, 96, 1, true).rotateX(
+    Math.PI / 2,
+  );
+  // What the buttons at the back are called.
+  const names = sticker(
+    label(512, 640, (x) => {
+      x.fillStyle = '#d9d7d0';
+      x.font = `600 21px ${font}`;
+      x.textAlign = 'center';
+      // The plate is 40 by 50 mm; from behind, right and left change places.
+      for (const [word, px, py] of [
+        ['AEL', -0.0225, 0.0427],
+        ['Q', -0.0325, 0.0427],
+        ['MENU', -0.0335, 0.0287],
+        ['DISP', -0.0445, 0.0063],
+        ['PLAY', -0.0225, 0.0063],
+      ] as const)
+        x.fillText(word, 256 + (-0.036 - px) * 12800, 320 + (0.027 - py) * 12800);
+    }),
+    0.04,
+    0.05,
+    -0.036,
+    0.027,
+    -0.0188,
+  );
+  names.rotation.y = Math.PI;
   const dial = (words: string[]) =>
     label(256, 256, (x) => {
       x.translate(128, 128);
@@ -831,26 +1344,26 @@ export function fujifilm(material: THREE.Material, scale: number) {
     });
   sticker(
     dial(['A', '4000', '2000', '1000', '500', '250', '125', '60', '30', '15', '8', 'T']),
-    0.0188,
-    0.0188,
+    0.0184,
+    0.0184,
     -0.0265,
-    0.0793,
+    0.0808,
     0.0015,
   ).rotation.x = -Math.PI / 2;
   sticker(
     dial(['0', '1', '2', '3', 'C', '-3', '-2', '-1']),
-    0.016,
-    0.016,
+    0.0156,
+    0.0156,
     -0.0515,
-    0.0783,
-    -0.0085,
+    0.0796,
+    -0.0082,
   ).rotation.x = -Math.PI / 2;
   // Its screen shows what a guest may expect: the garden, and the marks of the finder.
   const screen = label(768, 512, (x) => {
       x.fillStyle = '#0c0f0d';
       x.fillRect(0, 0, 768, 512);
     }),
-    back = sticker(screen, 0.0645, 0.043, 0.0215, 0.0278, -0.0206, 0.62);
+    back = sticker(screen, 0.0645, 0.043, 0.0235, 0.0275, -0.0213, 0.62);
   back.rotation.y = Math.PI;
   const image = new Image();
   image.onload = () => {

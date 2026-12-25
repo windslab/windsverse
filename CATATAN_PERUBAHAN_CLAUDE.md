@@ -1494,8 +1494,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 82. Ruang Story of Winds (studio foto)
 
-- Studio foto (`photo-studio.ts`): rak koleksi kamera dari kamera lipat sampai mirrorless (`cameras.ts`), bingkai vintage kosong, karpet Persia, langit-langit cermin, jendela lengkung dengan pemandangan senja bukit karst, latar foto dan lampu studio.
+- Studio foto (`photo-studio.ts`): rak koleksi kamera dari kamera lipat sampai mirrorless (`cameras.ts`), bingkai vintage berisi foto Winds Space, dinding dan meja marmer putih (`public/gallery/marble.jpg`, naikkan `?v=` bila diganti), karpet Persia, langit-langit cermin, dinding belakang cermin penuh, latar foto panjang, lampu studio, dan kamera kayu tua.
 - Kamera Fujifilm di meja tengah bisa didekati (`#camera/fujifilm`), diputar dengan geser, dan dipakai (`#camera/buka`).
 - Tampilan kamera (`vintage-camera.tsx`) dibuat seperti kamera digital Fujifilm. Komponen ini dipakai bersama oleh ruangan, halaman `/klasik` dan Windstopia.
 - 12 film simulation ada di `lib/film-sims.ts`: racikan sendiri yang mendekati tone Fujifilm, bukan berkas resmi. Lima film Winds yang lama tetap ada sesudahnya. Pratinjau (`film-view.ts`) dan hasil foto memakai tabel warna yang sama.
-- Cermin langit-langit hanya digambar saat kamera berada di dekat ruangan ini. Lampunya meminjam lampu library, sama seperti Memoirs.
+- Bingkai memakai foto bawaan Memoirs; foto yang diunggah pemilik ke Memoirs otomatis menempati bingkai lebih dulu (12 foto).
+- Kedua cermin hanya digambar saat pengunjung berada di dekat ruangan ini. Pantulan cermin di dalam cermin memakai satu potret sekeliling ruangan, bukan digambar ulang. Lampunya meminjam lampu library, sama seperti Memoirs.

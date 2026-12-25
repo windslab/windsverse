@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice } from './bookcase';
-import { collection, finished, fujifilm, Kit, LEATHER, type Finish } from './cameras';
+import { collection, fieldCamera, finished, fujifilm, Kit, type Finish } from './cameras';
+import { HOUSE_PHOTOS } from './album';
+import type { Memoir } from '@/lib/memoir-types';
 
-// Story of Winds: a photographer's studio. Shelves full of cameras, old frames that wait for their
-// pictures, a carpet from wall to wall, a window onto the evening, and a ceiling of mirrors. In the
-// middle the one camera guests may use. Seen from the doorway (z = 0) the room lies along -z.
+// Story of Winds: a photographer's studio in white marble. Shelves full of cameras, old frames with
+// photos of the café, a carpet from wall to wall, and mirrors for a ceiling and for the wall at the
+// back. In the middle the one camera guests may use. Seen from the doorway (z = 0) the room lies
+// along -z.
 
 const HALF = 3.3,
   FRONT = -0.36,
   LONG = 6.1,
   HIGH = 3.35,
   BACK = FRONT - LONG,
-  WINDOW = { w: 1.9, h: 1.85, low: 0.82 },
   TABLE = { r: 0.5, h: 0.93 };
 /** The middle of the room, where the table stands. */
 export const CENTRE = FRONT - LONG / 2;
@@ -264,183 +267,52 @@ function carpet(w: number, h: number, sharp: number) {
   });
 }
 
-/** Out of focus, as whatever lies beyond the window is to eyes that look at the room. */
-function blurred(map: THREE.CanvasTexture, wide: number) {
-  const from = map.image as HTMLCanvasElement,
-    c = document.createElement('canvas');
-  c.width = wide;
-  c.height = Math.round((wide * from.height) / from.width);
-  const x = c.getContext('2d')!;
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(from, 0, 0, c.width, c.height);
-  // Once more over itself, a little to every side.
-  const once = document.createElement('canvas');
-  once.width = c.width;
-  once.height = c.height;
-  once.getContext('2d')!.drawImage(c, 0, 0);
-  x.clearRect(0, 0, c.width, c.height);
-  x.globalCompositeOperation = 'lighter';
-  x.globalAlpha = 1 / 9;
-  for (let i = 0; i < 9; i++) x.drawImage(once, (i % 3) - 1, Math.floor(i / 3) - 1);
-  map.image = c;
-  map.needsUpdate = true;
-  return map;
-}
-
-/** The evening outside: the limestone hills of Pangkep under the first stars. */
-function evening() {
-  const roll = dice(77);
-  return paint(2048, 1024, (x) => {
-    const sky = x.createLinearGradient(0, 0, 0, 800);
-    sky.addColorStop(0, '#0a142b');
-    sky.addColorStop(0.42, '#172c50');
-    sky.addColorStop(0.62, '#3a4f78');
-    sky.addColorStop(0.76, '#9a7f8c');
-    sky.addColorStop(0.86, '#e39a68');
-    sky.addColorStop(1, '#f6c27e');
-    x.fillStyle = sky;
-    x.fillRect(0, 0, 2048, 1024);
-    for (let i = 0; i < 260; i++) {
-      const y = roll() ** 1.6 * 460;
-      x.fillStyle = `rgba(235,240,255,${(0.2 + roll() * 0.75) * (1 - y / 520)})`;
-      x.beginPath();
-      x.arc(roll() * 2048, y, 0.7 + roll() ** 4 * 1.9, 0, 7);
-      x.fill();
+/** The café's photos side by side on one sheet: four across, three down, each 4 by 5. */
+const ACROSS = 4,
+  DOWN = 3;
+function prints(coarse: boolean) {
+  const w = coarse ? 256 : 512,
+    h = w * 1.25,
+    map = paint(w * ACROSS, h * DOWN, (x) => {
+      x.fillStyle = '#8d877c';
+      x.fillRect(0, 0, w * ACROSS, h * DOWN);
+    }),
+    x = (map.image as HTMLCanvasElement).getContext('2d')!;
+  map.anisotropy = 8;
+  let turn = 0,
+    fresh = false;
+  const show = (sources: string[]) => {
+    const mine = ++turn;
+    for (let i = 0; i < ACROSS * DOWN; i++) {
+      const image = new Image();
+      image.onload = () => {
+        if (mine !== turn) return;
+        const k = Math.max(w / image.width, h / image.height),
+          [cw, ch] = [w / k, h / k];
+        x.drawImage(
+          image,
+          (image.width - cw) / 2,
+          (image.height - ch) / 2,
+          cw,
+          ch,
+          (i % ACROSS) * w,
+          Math.floor(i / ACROSS) * h,
+          w,
+          h,
+        );
+        map.needsUpdate = fresh = true;
+      };
+      image.src = sources[i % sources.length];
     }
-    // Long thin clouds that still catch the light.
-    for (let i = 0; i < 16; i++) {
-      const cx = roll() * 2048,
-        cy = 430 + roll() * 260,
-        w = 160 + roll() * 380;
-      const g = x.createRadialGradient(0, 0, 0, 0, 0, w);
-      g.addColorStop(0, `rgba(240,168,132,${0.12 + roll() * 0.2})`);
-      g.addColorStop(1, 'rgba(240,168,132,0)');
-      x.save();
-      x.translate(cx, cy);
-      x.scale(1, 0.05 + roll() * 0.04);
-      x.fillStyle = g;
-      x.fillRect(-w, -w, w * 2, w * 2);
-      x.restore();
-    }
-    // Towers of karst, one row behind the other: steep walls, bushes on their heads.
-    for (const [base, tall, top, foot, wide, seed] of [
-      [742, 118, '#5d6684', '#a98587', 92, 3],
-      [782, 138, '#35435c', '#7d6b76', 78, 12],
-      [838, 120, '#17242c', '#2f3b42', 66, 31],
-    ] as const) {
-      const pick = dice(seed),
-        ridge = new Float32Array(1025).fill(base);
-      for (let cx = -60; cx < 2110; cx += wide * (0.2 + pick() * 0.7)) {
-        const w = wide * (0.35 + pick() * 0.75),
-          h = tall * (0.2 + pick() ** 1.8 * 1.15),
-          lean = (pick() - 0.5) * 0.5,
-          steep = 1.6 + pick() * 3.4;
-        for (let i = 0; i < 1025; i++) {
-          const t = (i * 2 - cx) / w;
-          if (Math.abs(t) < 1.3)
-            ridge[i] = Math.min(
-              ridge[i],
-              base - h * Math.max(0, 1 - Math.abs(t) ** steep) * (1 + lean * t * 0.6),
-            );
-        }
-      }
-      let rough = 0;
-      const line = ridge.map((y, i) => {
-          rough = rough * 0.82 + (pick() - 0.5) * 2.4;
-          return y + rough + Math.sin(i * 0.31) * 1.2;
-        }),
-        g = x.createLinearGradient(0, base - tall, 0, base + 30);
-      g.addColorStop(0, top);
-      g.addColorStop(1, foot);
-      x.fillStyle = g;
-      x.beginPath();
-      x.moveTo(0, 1024);
-      line.forEach((y, i) => x.lineTo(i * 2, y));
-      x.lineTo(2048, 1024);
-      x.fill();
-      // Clefts and overhangs in the rock.
-      x.save();
-      x.clip();
-      for (let i = 0; i < 900; i++) {
-        const k = Math.floor(pick() * 1024),
-          y = line[k] + pick() * 90;
-        x.fillStyle = pick() < 0.6 ? 'rgba(12,20,34,.1)' : 'rgba(240,190,160,.05)';
-        x.fillRect(k * 2, y, 1.5 + pick() * 3, 6 + pick() * 24);
-      }
-      x.restore();
-    }
-    const near = x.createLinearGradient(0, 850, 0, 1024);
-    near.addColorStop(0, '#182620');
-    near.addColorStop(1, '#0a110d');
-    x.fillStyle = near;
-    x.beginPath();
-    x.moveTo(0, 1024);
-    for (let i = 0; i <= 256; i++) x.lineTo(i * 8, 858 - roll() * 14 - Math.sin(i * 0.21) * 9);
-    x.lineTo(2048, 1024);
-    x.fill();
-    for (let i = 0; i < 34; i++) {
-      x.fillStyle = `rgba(255,205,130,${0.45 + roll() * 0.5})`;
-      x.beginPath();
-      x.arc(roll() * 2048, 886 + roll() * 40, 1 + roll() * 1.8, 0, 7);
-      x.fill();
-    }
-  });
-}
-
-/** The garden right in front of the window: leaves in the dark, and a string of bulbs. */
-function garden() {
-  const roll = dice(5);
-  return paint(1024, 640, (x) => {
-    const blade = (px: number, py: number, a: number, long: number, w: number, color: string) => {
-      x.save();
-      x.translate(px, py);
-      x.rotate(a);
-      x.fillStyle = color;
-      x.beginPath();
-      x.moveTo(0, 0);
-      x.bezierCurveTo(long * 0.3, -w, long * 0.7, -w * 0.8, long, long * 0.12);
-      x.bezierCurveTo(long * 0.7, w * 0.7, long * 0.3, w * 0.6, 0, 0);
-      x.fill();
-      x.restore();
-    };
-    for (let layer = 0; layer < 3; layer++)
-      for (let i = 0; i < 26; i++) {
-        const px = (i + roll()) * 40,
-          py = 668 - layer * 6,
-          tall = (1 - layer * 0.2) * (110 + roll() * 150) * (0.6 + 0.8 * Math.abs(px / 512 - 1)),
-          color = ['#0f1d16', '#1a3022', '#2c4a30'][layer];
-        for (let k = 0; k < 9; k++)
-          blade(
-            px,
-            py,
-            -Math.PI / 2 + (k - 4) * 0.23 + (roll() - 0.5) * 0.2,
-            tall * (0.7 + roll() * 0.4),
-            9 + roll() * 7,
-            color,
-          );
-      }
-    x.strokeStyle = '#0c1013';
-    x.lineWidth = 2.5;
-    x.beginPath();
-    const hang = (t: number) => 120 + 95 * (4 * t * (1 - t)) - t * 30;
-    for (let i = 0; i <= 60; i++) x.lineTo((i / 60) * 1024, hang(i / 60));
-    x.stroke();
-    for (let i = 0; i < 9; i++) {
-      const t = (i + 0.5) / 9,
-        px = t * 1024,
-        py = hang(t) + 15,
-        g = x.createRadialGradient(px, py, 0, px, py, 46);
-      g.addColorStop(0, 'rgba(255,196,110,.75)');
-      g.addColorStop(0.25, 'rgba(255,176,90,.26)');
-      g.addColorStop(1, 'rgba(255,170,80,0)');
-      x.fillStyle = g;
-      x.fillRect(px - 46, py - 46, 92, 92);
-      x.fillStyle = '#ffe6b4';
-      x.beginPath();
-      x.ellipse(px, py, 6, 8.5, 0, 0, 7);
-      x.fill();
-    }
-  });
+  };
+  show(HOUSE_PHOTOS.map((one) => one.src));
+  /** Whether anything was printed since this was last asked. */
+  const renewed = () => {
+    const was = fresh;
+    fresh = false;
+    return was;
+  };
+  return { map, show, renewed };
 }
 
 /** An empty frame around an opening of `w` × `h`; its profile runs outwards from the opening. */
@@ -489,22 +361,28 @@ function moulded(w: number, h: number, wide: number, deep: number, oval: boolean
   return g;
 }
 
-export function photoStudio(
-  planks: THREE.MeshStandardMaterial,
-  coat: THREE.MeshStandardMaterial,
-  coarse: boolean,
-  still: boolean,
-) {
+export function photoStudio(planks: THREE.MeshStandardMaterial, coarse: boolean) {
   const group = new THREE.Group(),
     roll = dice(1888),
     o = new THREE.Object3D(),
-    fine = coarse ? 14 : 22,
+    fine = coarse ? 12 : 17,
     metal = finished(),
-    air = { value: 0 },
     // The walnut of the door frames, darkened by the years.
     timber = planks.clone();
   timber.color.setHex(0x8f7566);
   timber.roughness = 0.5;
+  // Two metres and more to a slab, and every slab opened out against the next like a book.
+  const veins = new THREE.TextureLoader().load('/gallery/marble.jpg?v=1');
+  veins.colorSpace = THREE.SRGBColorSpace;
+  veins.wrapS = veins.wrapT = THREE.MirroredRepeatWrapping;
+  veins.repeat.setScalar(1 / HIGH);
+  veins.anisotropy = 8;
+  const marble = new THREE.MeshStandardMaterial({
+    map: veins,
+    color: 0xe4e1dc,
+    roughness: 0.24,
+    side: THREE.DoubleSide,
+  });
   const put = <M extends THREE.Material>(
     geometry: THREE.BufferGeometry,
     material: M,
@@ -551,16 +429,11 @@ export function photoStudio(
     return m;
   };
 
-  // Walls, with the doorway in front and the window at the back.
-  const pierced = (w: number, hole: (path: THREE.Path) => THREE.Path) => {
-    const s = new THREE.Shape().moveTo(-w, 0).lineTo(w, 0).lineTo(w, HIGH).lineTo(-w, HIGH);
-    s.holes.push(hole(new THREE.Path()));
-    return metres(new THREE.ShapeGeometry(s, 24));
-  };
+  // Walls, with the doorway in front.
   for (const side of [-1, 1])
     put(
       metres(new THREE.PlaneGeometry(LONG, HIGH)),
-      coat,
+      marble,
       side * HALF,
       HIGH / 2,
       CENTRE,
@@ -576,30 +449,13 @@ export function photoStudio(
     .lineTo(HALF, 0)
     .lineTo(HALF, HIGH)
     .lineTo(-HALF, HIGH);
-  put(metres(new THREE.ShapeGeometry(door, 24)), coat, 0, 0, FRONT).rotation.y = Math.PI;
-  const { w: ww, h: wh, low } = WINDOW,
-    arch = 0.3;
-  put(
-    pierced(HALF, (p) =>
-      p
-        .moveTo(-ww / 2, low)
-        .lineTo(-ww / 2, low + wh - arch)
-        .quadraticCurveTo(-ww / 4, low + wh, 0, low + wh)
-        .quadraticCurveTo(ww / 4, low + wh, ww / 2, low + wh - arch)
-        .lineTo(ww / 2, low),
-    ),
-    coat,
-    0,
-    0,
-    BACK,
-  );
+  put(metres(new THREE.ShapeGeometry(door, 24)), marble, 0, 0, FRONT).rotation.y = Math.PI;
   // Skirting and cornice.
   for (const [y, h, d] of [
     [0.07, 0.14, 0.03],
     [HIGH - 0.05, 0.1, 0.06],
   ]) {
     for (const side of [-1, 1]) board(d, h, LONG, side * (HALF - d / 2), y, CENTRE);
-    board(HALF * 2, h, d, 0, y, BACK + d / 2);
     if (y > 1) board(HALF * 2, h, d, 0, y, FRONT - d / 2);
     else
       for (const side of [-1, 1])
@@ -624,49 +480,70 @@ export function photoStudio(
       bumpScale: 1.4,
       roughness: 1,
     });
-  const lying = put(new THREE.BoxGeometry(6.36, 0.016, 5.86), pile, 0, 0.018, CENTRE);
+  const lying = put(new THREE.BoxGeometry(6.36, 0.016, 5.86), pile, 0, 0.018, CENTRE - 0.1);
   lying.castShadow = false;
 
-  // The ceiling of mirrors, held by thin strips of brass.
-  const mirror = new Reflector(new THREE.PlaneGeometry(HALF * 2, LONG), {
-    textureWidth: coarse ? 512 : 1024,
-    textureHeight: coarse ? 512 : 1024,
-    clipBias: 0.001,
-    multisample: coarse ? 0 : 4,
-    color: 0xe9e6df,
-    shader: {
-      name: 'MirrorCeiling',
-      uniforms: {
-        color: { value: null },
-        tDiffuse: { value: null },
-        textureMatrix: { value: null },
-      },
-      vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 vAt;
-        void main(){ vAt = position.xy; vUv = textureMatrix * vec4(position, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-      fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying vec2 vAt;
+  // Mirrors: the ceiling in panes held by thin strips of brass, the wall at the back in one piece.
+  // Seen in one another they do not draw the room again: they look it up in a picture taken all
+  // around from the middle of the room (`around`), laid out on its walls, floor and ceiling.
+  const middle = new THREE.Vector3(0, 1.75, CENTRE);
+  const glass = (w: number, h: number, [across, down]: [number, number], facing: string) => {
+    const lean = across > 1 ? 0.008 : 0,
+      bent = across > 1 ? 0.006 : 0;
+    return new Reflector(new THREE.PlaneGeometry(w, h), {
+      clipBias: 0.001,
+      multisample: coarse ? 2 : 4,
+      color: 0xe9e6df,
+      shader: {
+        name: 'StudioMirror',
+        uniforms: {
+          color: { value: null },
+          tDiffuse: { value: null },
+          textureMatrix: { value: null },
+          around: { value: null },
+          second: { value: 0 },
+          into: { value: new THREE.Matrix4() },
+        },
+        vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 vAt; varying vec3 vWorld;
+        void main(){ vAt = position.xy; vWorld = (modelMatrix * vec4(position, 1.)).xyz; vUv = textureMatrix * vec4(position, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+        fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; uniform samplerCube around; uniform float second; uniform mat4 into;
+        varying vec4 vUv; varying vec2 vAt; varying vec3 vWorld;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        vec3 elsewhere(){
+          vec3 at = (into * vec4(vWorld, 1.)).xyz,
+            ray = reflect(normalize((into * vec4(vWorld - cameraPosition, 0.)).xyz), vec3(${facing})),
+            low = vec3(${(-HALF).toFixed(3)}, 0., ${BACK.toFixed(3)}),
+            top = vec3(${HALF.toFixed(3)}, ${HIGH.toFixed(3)}, ${FRONT.toFixed(3)}),
+            far = max((low - at) / ray, (top - at) / ray);
+          at += ray * min(far.x, min(far.y, far.z)) - vec3(${middle.x.toFixed(3)}, ${middle.y.toFixed(3)}, ${middle.z.toFixed(3)});
+          return textureCube(around, transpose(mat3(into)) * at).rgb;
+        }
         void main(){
-          vec2 size = vec2(${((HALF * 2) / 4).toFixed(4)}, ${(LONG / 4).toFixed(4)}),
-            p = (vAt + size * 2.) / size, cell = floor(p), q = (fract(p) - .5) * size;
+          vec2 size = vec2(${(w / across).toFixed(4)}, ${(h / down).toFixed(4)}),
+            p = (vAt + vec2(${(w / 2).toFixed(4)}, ${(h / 2).toFixed(4)})) / size, cell = floor(p), q = (fract(p) - .5) * size;
           // No two panes hang quite level.
           vec2 lean = vec2(hash(cell), hash(cell + 7.)) - .5;
           vec2 edge = size * .5 - abs(q);
           float rim = min(edge.x, edge.y), bevel = smoothstep(.026, .022, rim);
-          vec2 uv = vUv.xy / vUv.w + lean * .008 + bevel * sign(q) * vec2(edge.x < edge.y, edge.y <= edge.x) * .006;
-          vec3 c = min(texture2D(tDiffuse, uv).rgb, vec3(4.)) * color * (.84 + .1 * bevel);
-          float strip = smoothstep(.0075, .006, rim);
+          vec2 uv = vUv.xy / vUv.w + lean * ${lean.toFixed(4)} + bevel * sign(q) * vec2(edge.x < edge.y, edge.y <= edge.x) * ${bent.toFixed(4)};
+          vec3 c = min(second > 1.5 ? vec3(.3, .27, .23) : second > .5 ? elsewhere() : texture2D(tDiffuse, uv).rgb, vec3(4.)) * color * (.84 + .1 * bevel);
+          float blur = fwidth(rim), strip = smoothstep(.0068 + blur, .0068 - blur, rim) * min(1., .0068 / blur);
           c = mix(c, vec3(.085, .056, .024) + c * .12, strip);
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-    },
-  });
+      },
+    });
+  };
+  const mirror = glass(HALF * 2, LONG, [4, 4], '0., -1., 0.');
   mirror.rotation.x = Math.PI / 2;
   mirror.position.set(0, HIGH - 0.002, CENTRE);
-  group.add(mirror);
+  const wall = glass(HALF * 2, HIGH, [1, 1], '0., 0., 1.');
+  wall.position.set(0, HIGH / 2, BACK + 0.002);
+  group.add(mirror, wall);
 
-  // The cameras on their shelves: along both walls, beside the window and beside the door.
+  // The cameras on their shelves: along both walls and beside the door.
   const models = collection(fine),
     standing = models.map(() => [] as THREE.Matrix4[]),
     strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd9a0).multiplyScalar(1.5) }),
@@ -745,7 +622,6 @@ export function photoStudio(
     three = [0.42, 0.79, 1.16];
   shelves(-HALF, CENTRE + 0.95, Math.PI / 2, 3.4, five, 2.27);
   shelves(HALF, CENTRE + 0.75, -Math.PI / 2, 3.7, five, 2.27);
-  shelves(-2.35, BACK, 0, 1.62, three, 1.53);
   shelves(-2.3, FRONT, Math.PI, 1.5, three, 1.53);
   models.forEach(({ geometry }, k) => {
     if (!standing[k].length) return;
@@ -756,7 +632,7 @@ export function photoStudio(
     group.add(m);
   });
 
-  // The frames, hung close together wherever a wall is free. All of them still empty.
+  // The frames, hung close together wherever a wall is free, each with a photo of the café.
   const frames = new Kit(8),
     woods: Finish[] = [
       [0x9a7433, 0.36, 0.72],
@@ -765,8 +641,10 @@ export function photoStudio(
       [0x3a2114, 0.42, 0.05],
       [0x5b3319, 0.45, 0.05],
       [0x15130f, 0.4, 0.1],
-      [0xcfc6b0, 0.7, 0.05],
+      [0x2c2d2f, 0.5, 0.08],
     ],
+    album = prints(coarse),
+    pictures: THREE.BufferGeometry[] = [],
     way = new THREE.Matrix4(),
     beads = (g: THREE.BufferGeometry, f: Finish) => frames.add(g.applyMatrix4(way), f);
   const hang = (
@@ -809,6 +687,32 @@ export function photoStudio(
       way.copy(o.matrix);
       const own = way.clone();
       beads(moulded(w, h, wide, deep, oval, kind), f);
+      // The larger ones have a border of card around the print.
+      const card = !oval && w > 0.22 && roll() < 0.45 ? 0.76 : 1,
+        [pw, ph] = [w * card + 0.004, h * card + 0.004];
+      if (card < 1)
+        beads(
+          new THREE.PlaneGeometry(w + 0.004, h + 0.004).translate(0, 0, 0.004),
+          [0xcbc5b8, 0.95, 0],
+        );
+      const print = oval
+          ? new THREE.CircleGeometry(0.5, 40).scale(pw, ph, 1)
+          : new THREE.PlaneGeometry(pw, ph),
+        n = pictures.length,
+        cell = (n * 5 + Math.floor(n / 12) * 3) % (ACROSS * DOWN),
+        // The whole photo first; where it comes back, a detail of it.
+        near = n < 12 ? 1 : 0.55 + roll() * 0.4,
+        shape = pw / ph / 0.8,
+        [cw, ch] = shape > 1 ? [near, near / shape] : [near * shape, near],
+        [left, down] = [(1 - cw) * roll(), (1 - ch) * (0.25 + roll() * 0.5)],
+        uv = print.attributes.uv;
+      for (let q = 0; q < uv.count; q++)
+        uv.setXY(
+          q,
+          ((cell % ACROSS) + left + uv.getX(q) * cw) / ACROSS,
+          1 - (Math.floor(cell / ACROSS) + 1 - down - uv.getY(q) * ch) / DOWN,
+        );
+      pictures.push(print.toNonIndexed().translate(0, 0, 0.007).applyMatrix4(own));
       // Carved flowers at the corners of the larger gilt ones, or at the head of an oval.
       if (f[2] > 0.5 && wide > 0.05)
         for (const [cx, cy] of oval
@@ -844,105 +748,26 @@ export function photoStudio(
   // On every wall the place is measured from its middle, to the right as one faces it.
   hang(-HALF + 0.001, CENTRE, Math.PI / 2, -2.95, 0.78, 2.4, 3.22);
   hang(-HALF + 0.001, CENTRE, Math.PI / 2, 0.82, 2.95, 0.5, 3.22);
-  hang(HALF - 0.001, CENTRE, -Math.PI / 2, -2.9, 2.9, 2.4, 3.22);
-  hang(HALF - 0.001, CENTRE, -Math.PI / 2, -2.5, -1.18, 0.95, 2.36);
-  hang(0, BACK + 0.001, 0, -3.2, -1.44, 1.66, 3.22);
+  hang(HALF - 0.001, CENTRE, -Math.PI / 2, -1.16, 2.95, 2.4, 3.22);
   hang(0, FRONT - 0.001, Math.PI, -3.2, -1.42, 0.5, 3.22);
   hang(0, FRONT - 0.001, Math.PI, 1.42, 3.2, 1.66, 3.22);
   const hung = new THREE.Mesh(frames.make(), metal);
   hung.castShadow = hung.receiveShadow = true;
-  group.add(hung);
-
-  // The window: two leaves of small panes under a flat arch, a deep sill, linen curtains.
-  const wz = BACK + 0.012;
-  for (const side of [-1, 1]) {
-    board(0.075, wh - arch + 0.02, 0.1, side * (ww / 2 + 0.02), low + (wh - arch) / 2, wz);
-    board(0.05, wh - 0.16, 0.05, side * 0.027, low + (wh - 0.1) / 2, wz - 0.02);
-    board(0.05, wh - arch, 0.05, side * (ww / 2 - 0.04), low + (wh - arch) / 2, wz - 0.02);
-    board(0.022, wh - 0.16, 0.03, (side * ww) / 4, low + (wh - 0.16) / 2, wz - 0.02);
-    for (const y of [0.03, 0.44, 0.88, 1.32])
-      board(ww / 2 - 0.03, y < 0.1 ? 0.06 : 0.022, 0.03, (side * ww) / 4, low + y, wz - 0.02);
-  }
-  board(ww + 0.3, 0.045, 0.2, 0, low - 0.02, BACK + 0.1);
-  const bow = new THREE.QuadraticBezierCurve(
-    new THREE.Vector2(-ww / 2 - 0.045, low + wh - arch),
-    new THREE.Vector2(0, low + wh + arch * 0.97),
-    new THREE.Vector2(ww / 2 + 0.045, low + wh - arch),
-  );
-  const crown = new THREE.Shape(bow.getPoints(28));
-  bow
-    .getPoints(28)
-    .reverse()
-    .forEach((p) => crown.lineTo(p.x * 0.93, p.y - 0.085));
-  put(
-    metres(new THREE.ExtrudeGeometry(crown, { depth: 0.09, bevelEnabled: false })),
-    timber,
-    0,
-    0,
-    BACK - 0.03,
-  );
-  const view = put(
-    new THREE.PlaneGeometry(22, 11),
-    new THREE.MeshBasicMaterial({
-      map: blurred(evening(), 1100),
-      color: new THREE.Color(0xffffff).multiplyScalar(1.7),
+  const photos = new THREE.MeshStandardMaterial({
+      map: album.map,
+      color: 0xe0dcd4,
+      roughness: 0.45,
     }),
-    0,
-    3.55,
-    BACK - 9,
-  );
-  const leaves = put(
-    new THREE.PlaneGeometry(5.6, 3.5),
-    new THREE.MeshBasicMaterial({
-      map: blurred(garden(), 420),
-      color: new THREE.Color(0xffffff).multiplyScalar(1.5),
-      transparent: true,
-      depthWrite: false,
-    }),
-    0,
-    1.86,
-    BACK - 1.3,
-  );
-  leaves.renderOrder = -1;
-  view.renderOrder = -2;
-  const linen = new THREE.MeshStandardMaterial({
-    color: 0xd9ceb8,
-    roughness: 0.95,
-    side: THREE.DoubleSide,
-    emissive: 0x2a2f3c,
-    emissiveIntensity: 0.35,
-  });
-  linen.onBeforeCompile = (shader) => {
-    shader.uniforms.air = air;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float air;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        // A breath of wind: the foot of the cloth moves, its head hangs still.
-        float loose = pow(1. - uv.y, 1.6);
-        transformed.z += loose * (.045 + .05 * sin(air * .8 + position.x * 5.) + .025 * sin(air * 1.7 + position.x * 9.));`,
-      );
-  };
-  for (const side of [-1, 1]) {
-    const g = new THREE.PlaneGeometry(0.5, 2.36, 40, 10),
-      p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i) / 0.5,
-        v = p.getY(i) / 2.36 + 0.5;
-      p.setZ(i, Math.sin(u * 38) * (0.022 + 0.014 * (1 - v)) + Math.sin(u * 17 + 1) * 0.008);
-      p.setX(i, p.getX(i) * (1 + 0.16 * (1 - v)));
-    }
-    g.computeVertexNormals();
-    put(g, linen, side * (ww / 2 + 0.17), low + wh - 1.02, BACK + 0.31).castShadow = true;
-  }
+    shown = new THREE.Mesh(mergeGeometries(pictures)!, photos);
+  shown.receiveShadow = true;
+  group.add(hung, shown);
 
   // Furniture of the studio, all of the one shared material.
   const things = new Kit(coarse ? 20 : 36),
     BLACKENED: Finish = [0x1a1a1b, 0.5, 0.35],
     BRASS: Finish = [0xa8823f, 0.32, 0.85],
     WALNUT: Finish = [0x5a3420, 0.5, 0],
-    PAPER: Finish = [0xb9b2a4, 0.95, 0];
+    PAPER: Finish = [0xa09a8e, 0.95, 0];
   const rod = (f: Finish, from: number[], to: number[], r: number, sides = 10) => {
     const a = new THREE.Vector3(...(from as [number, number, number])),
       b = new THREE.Vector3(...(to as [number, number, number])),
@@ -956,70 +781,55 @@ export function photoStudio(
     const m = a.add(b).multiplyScalar(0.5);
     things.add(g, f, m.x, m.y, m.z);
   };
-  rod(
-    BRASS,
-    [-ww / 2 - 0.5, low + wh + 0.17, BACK + 0.31],
-    [ww / 2 + 0.5, low + wh + 0.17, BACK + 0.31],
-    0.013,
-  );
-  for (const side of [-1, 1])
-    things.add(
-      new THREE.SphereGeometry(0.03, 16, 12),
-      BRASS,
-      side * (ww / 2 + 0.52),
-      low + wh + 0.17,
-      BACK + 0.2,
-    );
-  // In the corner: a roll of paper that comes down the wall and runs out over the floor.
-  const px = 2.33,
-    pw = 1.55,
+  // In the corner beside the mirror: a roll of paper that comes down the wall and runs far out over
+  // the floor.
+  const pz = BACK + 0.89,
+    pw = 1.76,
     sweep = new THREE.CatmullRomCurve3(
       [
         [2.62, 0.1],
         [1.2, 0.1],
         [0.5, 0.13],
         [0.2, 0.26],
-        [0.075, 0.6],
-        [0.04, 1.15],
+        [0.075, 0.55],
+        [0.04, 0.95],
+        [0.036, 1.5],
+        [0.035, 2.4],
+        [0.035, 3.45],
       ].map(([y, z]) => new THREE.Vector3(0, y, z)),
     ),
     paper: number[] = [];
-  const line = sweep.getPoints(30);
+  const line = sweep.getPoints(72);
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]],
       l = -pw / 2,
       r = pw / 2;
     paper.push(l, a.y, a.z, l, b.y, b.z, r, b.y, b.z, l, a.y, a.z, r, b.y, b.z, r, a.y, a.z);
   }
-  const sheet = new THREE.BufferGeometry();
+  let sheet = new THREE.BufferGeometry();
   sheet.setAttribute('position', new THREE.Float32BufferAttribute(paper, 3));
+  sheet = mergeVertices(sheet);
   sheet.computeVertexNormals();
-  things.add(sheet, PAPER, px, 0, BACK);
-  rod(PAPER, [px - pw / 2, 2.66, BACK + 0.1], [px + pw / 2, 2.66, BACK + 0.1], 0.045, 24);
-  rod(
-    BLACKENED,
-    [px - pw / 2 - 0.09, 2.66, BACK + 0.1],
-    [px + pw / 2 + 0.09, 2.66, BACK + 0.1],
-    0.016,
-  );
-  // A stool to sit on for a portrait.
-  things
-    .dial(WALNUT, 0.17, 0.035, px, 0.6, BACK + 0.62)
-    .dial(BLACKENED, 0.03, 0.03, px, 0.57, BACK + 0.62);
+  things.add(sheet.rotateY(-Math.PI / 2), PAPER, HALF, 0, pz);
+  rod(PAPER, [HALF - 0.1, 2.66, pz - pw / 2], [HALF - 0.1, 2.66, pz + pw / 2], 0.045, 24);
+  rod(BLACKENED, [HALF - 0.1, 2.66, pz - pw / 2], [HALF - 0.1, 2.66, pz + pw / 2 + 0.07], 0.016);
+  // A stool to sit on for a portrait, well out on the flat of the paper.
+  const sx = HALF - 1.8;
+  things.dial(WALNUT, 0.17, 0.035, sx, 0.6, pz).dial(BLACKENED, 0.03, 0.03, sx, 0.57, pz);
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) * (Math.PI / 2),
-      z = BACK + 0.62;
+      z = pz;
     rod(
       WALNUT,
-      [px + Math.cos(a) * 0.1, 0.59, z + Math.sin(a) * 0.1],
-      [px + Math.cos(a) * 0.19, 0.045, z + Math.sin(a) * 0.19],
+      [sx + Math.cos(a) * 0.1, 0.59, z + Math.sin(a) * 0.1],
+      [sx + Math.cos(a) * 0.19, 0.045, z + Math.sin(a) * 0.19],
       0.013,
     );
     const b = a + Math.PI / 2;
     rod(
       WALNUT,
-      [px + Math.cos(a) * 0.16, 0.22, z + Math.sin(a) * 0.16],
-      [px + Math.cos(b) * 0.16, 0.22, z + Math.sin(b) * 0.16],
+      [sx + Math.cos(a) * 0.16, 0.22, z + Math.sin(a) * 0.16],
+      [sx + Math.cos(b) * 0.16, 0.22, z + Math.sin(b) * 0.16],
       0.008,
     );
   }
@@ -1043,8 +853,8 @@ export function photoStudio(
     }
   };
   // A film lamp of black iron, turned to the paper.
-  const lx = 2.78,
-    lz = BACK + 1.95,
+  const lx = 2.52,
+    lz = pz + 1.24,
     ly = 1.86;
   tripod(lx, lz, 1.3, 0.36, BLACKENED, 0.012, 0.4);
   rod(BLACKENED, [lx, 1.25, lz], [lx, ly - 0.17, lz], 0.014);
@@ -1094,7 +904,7 @@ export function photoStudio(
       -0.12 + i * 0.03,
     );
   const head = lamp.make();
-  head.lookAt(new THREE.Vector3(px - lx, 1.1 - ly, BACK + 0.4 - lz).normalize());
+  head.lookAt(new THREE.Vector3(sx - lx, 0.85 - ly, pz - lz).normalize());
   head.translate(lx, ly, lz);
   things.parts.push(head);
   const beam = put(
@@ -1104,67 +914,19 @@ export function photoStudio(
     ly,
     lz,
   );
-  beam.lookAt(px, 1.1, BACK + 0.4);
+  beam.lookAt(sx, 0.85, pz);
   beam.translateZ(0.139);
-  // Beside the door: a wooden plate camera on its stand, with the black cloth thrown back.
-  const vx = 2.42,
-    vz = FRONT - 0.72,
-    turned = new Kit(things.round);
-  tripod(vx, vz, 1.12, 0.42, WALNUT, 0.016, 0.9);
-  turned
-    .box(WALNUT, 0.2, 0.025, 0.42, 0, 0, 0.02, 0.004)
-    .box(WALNUT, 0.27, 0.29, 0.03, 0, 0.025, -0.15, 0.005)
-    .box(WALNUT, 0.19, 0.2, 0.022, 0, 0.045, 0.16, 0.004)
-    .turned(
-      BRASS,
-      [
-        [0, 0],
-        [0.055, 0],
-        [0.055, 0.02],
-        [0.044, 0.026],
-        [0.044, 0.09],
-        [0.05, 0.094],
-        [0.05, 0.11],
-        [0.038, 0.11],
-        [0.034, 0.09],
-      ],
-      0,
-      0.145,
-      0.17,
-    )
-    .glass(0.036, 0, 0.145, 0.25);
-  for (let i = 0; i < 13; i++) {
-    const s = 0.24 - (i / 12) * 0.09 - (i % 2) * 0.016;
-    turned.box(
-      [0x3a1512, 0.85, 0, LEATHER],
-      s,
-      s * 1.06,
-      0.024,
-      0,
-      0.145 + (1 - i / 12) * 0.018 - s * 0.53,
-      -0.125 + i * 0.0225,
-      0,
-    );
-  }
-  for (const side of [-1, 1]) turned.box(BRASS, 0.004, 0.2, 0.016, side * 0.1, 0.02, 0.16, 0);
-  const cloth = new THREE.SphereGeometry(0.2, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(
-      0.92,
-      1.05,
-      0.72,
-    ),
-    cp = cloth.attributes.position;
-  for (let i = 0; i < cp.count; i++) {
-    const a = Math.atan2(cp.getZ(i), cp.getX(i)),
-      k = 1 + 0.07 * Math.sin(a * 9) * Math.max(0, 0.6 - cp.getY(i) * 3);
-    cp.setXYZ(i, cp.getX(i) * k, cp.getY(i) < 0 ? cp.getY(i) * 1.7 : cp.getY(i), cp.getZ(i) * k);
-  }
-  cloth.computeVertexNormals();
-  turned.add(cloth, [0x121110, 0.98, 0], 0, 0.17, -0.2);
-  const plate = turned.make();
-  plate.rotateY(Math.atan2(-vx, CENTRE - vz) + 0.1).translate(vx, 1.13, vz);
-  things.parts.push(plate);
+  // Beside the door: a field camera of mahogany and brass, its dark cloth thrown back.
+  const vx = 2.38,
+    vz = FRONT - 0.8;
+  things.parts.push(
+    fieldCamera(things.round, 0.98)
+      .scale(1.12, 1.12, 1.12)
+      .rotateY(Math.atan2(-vx, CENTRE - vz) + 0.1)
+      .translate(vx, 0.028, vz),
+  );
 
-  // The table in the middle: a fluted column and a round top lined with green cloth.
+  // The table in the middle: a fluted column and a round top of marble.
   const column: [number, number][] = [
     [0, 0.02],
     [0.36, 0.02],
@@ -1212,14 +974,18 @@ export function photoStudio(
       0,
       0.9025,
       CENTRE,
-    )
-    .add(
-      new THREE.CylinderGeometry(TABLE.r - 0.057, TABLE.r - 0.057, 0.003, 72),
-      [0x0b1c12, 0.98, 0],
-      0,
-      TABLE.h + 0.0012,
-      CENTRE,
     );
+  const slab = new THREE.CircleGeometry(TABLE.r - 0.056, 72).rotateX(-Math.PI / 2),
+    su = slab.attributes.uv;
+  for (let i = 0; i < su.count; i++)
+    su.setXY(
+      i,
+      slab.attributes.position.getX(i) * 2.4 + 1.3,
+      slab.attributes.position.getZ(i) * 2.4 + 2,
+    );
+  const dimmed = marble.clone();
+  dimmed.color.setHex(0xaeaba6);
+  put(slab, dimmed, 0, TABLE.h + 0.0027, CENTRE);
   // Three rolls of film beside the camera.
   for (const [x, z, a, color] of [
     [0.3, 0.13, 0.4, 0x1c4d2c],
@@ -1257,7 +1023,11 @@ export function photoStudio(
     group,
     metal,
     timber,
-    mirror,
+    marble,
+    photos,
+    mirrors: [mirror, wall],
+    /** The middle of the room, from where the mirrors know it. */
+    middle,
     hit,
     /** Where the camera on the table is looked at. */
     at: new THREE.Vector3(-0.02, TABLE.h + 0.0375 * SCALE, CENTRE + 0.03),
@@ -1265,16 +1035,20 @@ export function photoStudio(
     turn(angle: number) {
       fuji.rotation.y = angle;
     },
-    run(time: number) {
-      if (!still) air.value = time;
+    /** Photos the owner has put up take the first places in the frames. */
+    show(items: Memoir[]) {
+      const own = items.filter((one) => one.type === 'photo').map((one) => one.src);
+      album.show([...new Set([...own, ...HOUSE_PHOTOS.map((one) => one.src)])]);
     },
-    /** The lamps of the room: over the table, in its middle, and at the window. */
+    renewed: album.renewed,
+    /** The lamps of the room: over the table, in its middle, and at the stool. */
     lamp: new THREE.Vector3(0.35, HIGH - 0.12, CENTRE + 0.55),
     warm: new THREE.Vector3(-0.5, 2.55, CENTRE + 0.2),
-    cool: new THREE.Vector3(0, 1.75, BACK + 0.55),
+    fill: new THREE.Vector3(1.5, 2.35, pz + 0.55),
     dispose() {
       mirror.dispose();
-      rug.dispose();
+      wall.dispose();
+      for (const one of [rug, veins, album.map]) one.dispose();
     },
   };
 }

@@ -692,12 +692,14 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMapIntensity = 0.22;
   }
   // The photo studio, which borrows the same two.
-  const atelier = photoStudio(wood, plasterOf(0x54685a), coarse, still),
+  const atelier = photoStudio(wood, coarse),
     parlour = rooms[STUDIO].g;
   parlour.add(atelier.group);
   for (const [one, shine] of [
     [atelier.metal, 0.8],
     [atelier.timber, 0.3],
+    [atelier.marble, 0.35],
+    [atelier.photos, 0.12],
   ] as const) {
     one.envMap = environment;
     one.envMapIntensity = shine;
@@ -789,21 +791,79 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   let skipped = 0;
   // Two mirrors that see each other would draw the scene over and over.
   let reflecting = false;
+  // In a mirror left and right change places, and so must the shift of the picture beside the text.
+  const reversed = (eye: THREE.Camera, draw: () => void) => {
+    const { elements } = eye.projectionMatrix;
+    elements[8] *= -1;
+    draw();
+    elements[8] *= -1;
+  };
   mirror.onBeforeRender = (...args) => {
     if (reflecting) return;
     // In the studio a carpet covers it; only a strip in the hall is left to see through the door.
     if ((piece !== null || inside === STUDIO) && !glide && ++skipped % 6) return;
     reflecting = true;
-    reflect.apply(mirror, args);
+    reversed(args[2], () => reflect.apply(mirror, args));
     reflecting = false;
   };
-  const above = atelier.mirror.onBeforeRender;
-  atelier.mirror.onBeforeRender = (...args) => {
-    if (reflecting || (Math.abs((inside ?? walk) - STUDIO) > 0.6 && !glide)) return;
+  // What the studio's two mirrors show of each other: two pictures all around, one looked at while
+  // the other is taken, a face at a time.
+  const panorama = [0, 1].map(
+      () => new THREE.WebGLCubeRenderTarget(coarse ? 256 : 512, { type: THREE.HalfFloatType }),
+    ),
+    spin = panorama.map((target) => new THREE.CubeCamera(0.05, 60, target));
+  let taken = -1,
+    wanted = 0,
+    face = 0;
+  const survey = () => {
+    if (wanted <= 0) return;
+    const into = (taken + 1) % 2,
+      eye = spin[into],
+      { shadowMap } = renderer,
+      auto = shadowMap.autoUpdate;
+    parlour.updateWorldMatrix(true, false);
+    if (!face) {
+      parlour.localToWorld(eye.position.copy(atelier.middle));
+      eye.coordinateSystem = renderer.coordinateSystem;
+      eye.updateCoordinateSystem();
+      eye.updateMatrixWorld();
+    }
+    for (const one of atelier.mirrors) {
+      const { uniforms } = one.material as THREE.ShaderMaterial;
+      uniforms.into.value.copy(parlour.matrixWorld).invert();
+      uniforms.second.value = taken < 0 ? 2 : 1;
+    }
     reflecting = true;
-    above.apply(atelier.mirror, args);
+    shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(panorama[into], face);
+    renderer.render(scene, eye.children[face] as THREE.PerspectiveCamera);
+    renderer.setRenderTarget(null);
+    shadowMap.autoUpdate = auto;
     reflecting = false;
+    face = (face + 1) % 6;
+    if (!face) {
+      taken = into;
+      for (const one of atelier.mirrors)
+        (one.material as THREE.ShaderMaterial).uniforms.around.value = panorama[into].texture;
+    }
+    wanted--;
   };
+  for (const one of atelier.mirrors) {
+    const above = one.onBeforeRender,
+      { uniforms } = one.material as THREE.ShaderMaterial;
+    one.onBeforeRender = (...args) => {
+      if (reflecting) {
+        uniforms.second.value = taken < 0 ? 2 : 1;
+        return;
+      }
+      if (Math.abs((inside ?? walk) - STUDIO) <= 0.6 || glide) {
+        reflecting = true;
+        reversed(args[2], () => above.apply(one, args));
+        reflecting = false;
+      }
+      uniforms.second.value = 0;
+    };
+  }
   const matte = mesh(
     scene,
     new THREE.PlaneGeometry(70, END + 40),
@@ -1170,6 +1230,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     camera.aspect = w / h;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
+    // The studio's mirrors are as sharp as the picture they stand in, the ceiling a little less.
+    atelier.mirrors.forEach((one, i) => {
+      const fine = ratio * (i ? 0.9 : 0.6);
+      one.getRenderTarget().setSize(Math.round(w * fine), Math.round(h * fine));
+    });
     camera.updateProjectionMatrix();
     if (still || !since) jump();
   };
@@ -1596,21 +1661,22 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     candle.intensity = within ? 10 : 10 * lent * flicker;
     bulbs.intensity = within ? 13 : 5 * lent * (2 - flicker);
     past.run(dt, recall);
-    // In the studio: a warm lamp over the table and the evening at the window.
+    // In the studio: a warm lamp over the table and one at the stool.
     const posing =
       within || !opened
         ? 0
         : THREE.MathUtils.smoothstep(0.5 - Math.abs((inside ?? walk) - STUDIO), 0, 0.4);
     if (Math.abs((inside ?? walk) - STUDIO) < 0.5) {
-      const { warm, cool } = atelier;
+      // Taken anew while the lamps come on, and whenever a photo arrives in its frame.
+      if (posing < 1 || atelier.renewed()) wanted = 18;
+      const { warm, fill } = atelier;
       lend(candle.position, warm.x, warm.y, warm.z, parlour);
-      lend(bulbs.position, cool.x, cool.y, cool.z, parlour);
+      lend(bulbs.position, fill.x, fill.y, fill.z, parlour);
       candle.color.setHex(0xffd2a0);
-      bulbs.color.setHex(0x9db8e6);
+      bulbs.color.setHex(0xfff0dc);
       candle.intensity = 13 * posing;
       bulbs.intensity = 4 * posing;
     }
-    atelier.run(time);
     atelier.turn(-0.32 + turned);
     threshold.material.opacity = Math.min(1, gape * 1.6) * 0.5;
     threshold.scale.x = 0.5 + gape * 0.5;
@@ -1793,6 +1859,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const resting =
       inside !== null && Math.abs(target - walk) < 0.001 && !swinging && --settling < 0;
     for (const lamp of lamps) lamp.shadow.autoUpdate = !resting;
+    if (Math.abs((inside ?? walk) - STUDIO) < 0.5) survey();
     renderer.render(scene, camera);
   };
   size();
@@ -1932,6 +1999,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     /** What the Memoirs room shows. */
     remember(next: { reel: Memoir[]; art: Memoir[] }) {
       past.fill(next);
+      atelier.show(next.reel);
       if (inside === MEMOIRS && isMemoir(piece)) {
         const item = past.approach(tube());
         if (item !== null) events.onTune(item);
@@ -1969,6 +2037,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         mirror.dispose();
         past.dispose();
         atelier.dispose();
+        for (const one of panorama) one.dispose();
         environment.dispose();
         sheen.dispose();
         renderer.dispose();
