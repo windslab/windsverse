@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { dice } from './bookcase';
 import { finished, Kit, WOOD_X, type Finish } from './cameras';
 import { cord, pot as turnedPot } from './instruments';
-import { GOODS, HALF, NOISE, outward } from './member-plan';
+import { mannequin } from './mannequin';
+import { GOODS, HALF, outward } from './member-plan';
 
 const pot: typeof turnedPot = (k, f, points, x, y, z) => turnedPot(k, f, outward(points), x, y, z);
 
@@ -26,83 +25,7 @@ const OAK: Finish = [0x8f6240, 0.5, 0, WOOD_X],
 
 export type Spot = { at: THREE.Vector3; w: number; h: number; from: THREE.Vector3 };
 
-/** The shirt made by scripts/member-shirt/make.mjs, one cloth from cuff to cuff. */
-function unpackShirt(data: ArrayBuffer) {
-  const [n, m] = new Uint32Array(data, 0, 2),
-    g = new THREE.BufferGeometry(),
-    places = Float32Array.from(new Int16Array(data, 8, n * 3), (v) => v / 32000),
-    from = 8 + n * 6;
-  g.setAttribute('position', new THREE.BufferAttribute(places, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(data, from, n * 3), 3, true));
-  g.setAttribute(
-    'rib',
-    new THREE.BufferAttribute(new Int8Array(data, from + n * 3, n * 3), 3, true),
-  );
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, from + n * 6, m), 1));
-  return g;
-}
-
-/** Combed cotton, 24s: a smooth matt jersey with fine wales, and ribbing at the collar and cuffs. */
-function combedCotton() {
-  const m = new THREE.MeshStandardMaterial({ color: 0x66503f, roughness: 0.94 });
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute vec3 rib; varying vec3 vRib, vCloth;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRib = rib; vCloth = position;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vRib, vCloth;
-        ${NOISE}
-        // How high the yarn stands: wales run down the cloth, ribs across the bands.
-        float yarn(out float shade) {
-          float side = abs(normalize(cross(dFdx(vCloth), dFdy(vCloth)) * 1e6 + 1e-9).x), across = mix(vCloth.x, vCloth.z, smoothstep(.55, .85, side));
-          vec2 knit = vec2(across, vCloth.y) * vec2(620., 520.);
-          float seen = 1. - smoothstep(.25, .7, max(fwidth(knit.x), fwidth(knit.y)));
-          float loop = sin(knit.x * 6.2832) * .5 + .3 * sin((knit.y + abs(fract(knit.x) - .5)) * 6.2832);
-          float ribbed = smoothstep(.25, .5, vRib.z);
-          float turns = atan(vRib.x, vRib.y + (vRib.z < .01 ? 1. : 0.)) * 66.;
-          float near = 1. - smoothstep(.9, 2.4, 66. * length(vec2(length(dFdx(vRib.xy)), length(dFdy(vRib.xy)))));
-          float ribs = sin(turns) * near;
-          // Two rows of stitches above the hem.
-          float hem = (1. - smoothstep(.0004, .0011, abs(vCloth.y - .3905)) + 1. - smoothstep(.0004, .0011, abs(vCloth.y - .3945))) * (1. - ribbed);
-          shade = 1. + .07 * loop * seen * (1. - ribbed) + .2 * ribs * ribbed - .2 * hem + .1 * (cloud(vCloth.xy * 90.) - .5) + .08 * (cloud(vCloth.zy * vec2(420., 60.)) - .5);
-          return .00012 * loop * seen * (1. - ribbed) + .00022 * ribs * ribbed - .0003 * hem;
-        }`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        '#include <map_fragment>\nfloat shade; float high = yarn(shade); diffuseColor.rgb *= max(.4, shade);',
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        {
-          vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition), r1 = cross(b, normal), r2 = cross(normal, a);
-          float det = dot(a, r1);
-          vec3 grad = sign(det) * (dFdx(high) * r1 + dFdy(high) * r2);
-          grad /= max(1., length(grad) / (abs(det) * .45 + 1e-12));
-          normal = normalize(abs(det) * normal - grad);
-        }`,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `// A short down on the cloth catches the light at the edges.
-        outgoingLight += diffuseColor.rgb * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * 1.6 * pow(max(0., 1. - abs(dot(normal, normalize(vViewPosition)))), 3.);
-        #include <opaque_fragment>`,
-      );
-  };
-  return m;
-}
-
-export function giftTable(coarse: boolean) {
+export function giftTable(coarse: boolean, still: boolean) {
   const group = new THREE.Group(),
     roll = dice(77),
     { long, high, deep } = GOODS,
@@ -447,24 +370,34 @@ export function giftTable(coarse: boolean) {
     JAR.z,
   );
 
-  // ---- the low round stand of the mannequin
-  const LUNA = { x: -1.75, z: 0.42, foot: 0.12, tall: 1.4 };
+  // ---- the mannequin on its low round stand, which turns with it
+  const STAND = { x: -1.75, z: 0.44, high: 0.1 },
+    figure = mannequin(still),
+    base = new Kit(coarse ? 40 : 72);
   pot(
-    kit,
+    base,
     [0x8f6240, 0.5, 0, WOOD_X],
     [
       [0, 0],
-      [0.36, 0],
-      [0.365, 0.006],
-      [0.365, LUNA.foot - 0.008],
-      [0.357, LUNA.foot],
-      [0, LUNA.foot],
+      [0.375, 0],
+      [0.38, 0.006],
+      [0.38, STAND.high - 0.008],
+      [0.372, STAND.high],
+      [0, STAND.high],
     ],
-    LUNA.x,
     0,
-    LUNA.z,
+    -STAND.high,
+    0,
   );
-  spot('kaos', LUNA.x, LUNA.foot + 0.72, LUNA.z, 0.8, 1.35, 0.1);
+  figure.group.position.set(STAND.x, STAND.high, STAND.z);
+  figure.group.rotation.y = 0.32;
+  const stand = new THREE.Mesh(mergeGeometries(base.parts)!, finished());
+  stand.castShadow = stand.receiveShadow = true;
+  figure.group.add(stand);
+  group.add(figure.group);
+  spot('kaos', STAND.x, STAND.high + 1.0, STAND.z, 0.86, 1.3, 0.06);
+  // From a little to the side, past the easy chair.
+  spots.kaos.from.set(0.3, 0.06, 1).normalize();
   spot('hadiah', -0.45, 0.9, 0.3, long + 0.95, 1.5, 0.16);
 
   const goods = new THREE.Mesh(mergeGeometries(kit.parts)!, finished());
@@ -484,126 +417,15 @@ export function giftTable(coarse: boolean) {
     return m;
   });
 
-  // ---- the mannequin: Luna's body and hair in one plain colour, dressed in the shirt of the house
-  const plain = new THREE.MeshStandardMaterial({
-      color: 0xc9bda9,
-      emissive: 0x2b251e,
-      roughness: 0.85,
-      side: THREE.DoubleSide,
-    }),
-    shirt = combedCotton(),
-    trousers = new THREE.MeshStandardMaterial({
-      color: 0xb7a88f,
-      emissive: 0x2c2119,
-      roughness: 0.92,
-    });
-  const figure = new THREE.Group();
-  figure.position.set(LUNA.x, LUNA.foot, LUNA.z);
-  figure.rotation.y = 0.32;
-  group.add(figure);
-  let asked = false,
-    gone = false;
-  const load = async () => {
-    const from = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
-      [body, head, sewn] = await Promise.all([
-        from.loadAsync('/models/luna-guest.glb?v=1'),
-        from.loadAsync('/models/luna-ps1.glb?v=7'),
-        fetch('/gallery/member/shirt.bin?v=1').then((r) => {
-          if (!r.ok) throw Error('No shirt');
-          return r.arrayBuffer();
-        }),
-      ]);
-    if (gone) return;
-    const root = body.scene,
-      own = root.getObjectByName('Luna_Head'),
-      hers = head.scene.getObjectByName('Luna_Head');
-    // The body without a waistcoat is the one of the café's guests; the head is Luna's.
-    if (own && hers) {
-      own.parent!.add(hers);
-      hers.position.copy(own.position);
-      own.removeFromParent();
-    }
-    // The arms hang a little away from the body, as far as the sleeves were made for (SWING).
-    for (const [name, way] of [
-      ['Luna_Arm_L', 1],
-      ['Luna_Arm_R', -1],
-    ] as const)
-      root
-        .getObjectByName(name)
-        ?.quaternion.premultiply(
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), way * 0.13),
-        );
-    root.updateMatrixWorld(true);
-    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>(),
-      v = new THREE.Vector3();
-    root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (
-        !m.isMesh ||
-        /bow_ribbon|wristband|hair_clips|body_shirt|sleeve|arm_._upper|forearm/i.test(m.name)
-      )
-        return;
-      const kind = /pants|hips|shin|pocket/i.test(m.name) ? trousers : plain,
-        old = m.geometry,
-        g = new THREE.BufferGeometry(),
-        from = old.attributes.position,
-        turned = old.attributes.normal,
-        at = new Float32Array(from.count * 3),
-        way = new Float32Array(from.count * 3),
-        normal = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
-      for (let i = 0; i < from.count; i++) {
-        v.fromBufferAttribute(from, i).applyMatrix4(m.matrixWorld);
-        if (kind === trousers) {
-          // The waist is drawn in, so that the shirt falls over it.
-          const waist = 1 - 0.19 * THREE.MathUtils.smoothstep(v.y, 0.315, 0.385);
-          v.set(v.x * waist, v.y, v.z * waist);
-        }
-        v.toArray(at, i * 3);
-        v.fromBufferAttribute(turned, i)
-          .applyMatrix3(normal)
-          .normalize()
-          .toArray(way, i * 3);
-      }
-      g.setAttribute('position', new THREE.BufferAttribute(at, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(way, 3));
-      g.setIndex(old.index ? Array.from(old.index.array) : null);
-      parts.set(kind, [...(parts.get(kind) ?? []), old.index ? g.toNonIndexed() : g]);
-    });
-    const bounds = new THREE.Box3(),
-      made = [...parts].map(([m, list]) => {
-        const g = mergeGeometries(list)!;
-        g.computeBoundingBox();
-        bounds.union(g.boundingBox!);
-        return new THREE.Mesh(g, m);
-      }),
-      k = LUNA.tall / (bounds.max.y - bounds.min.y);
-    made.push(new THREE.Mesh(unpackShirt(sewn), shirt));
-    for (const one of made) {
-      one.scale.setScalar(k);
-      one.position.y = -bounds.min.y * k;
-      one.castShadow = true;
-      // The strands of her hair would shade each other in stripes, and so would the bands of the shirt.
-      one.receiveShadow = one.material === trousers;
-      figure.add(one);
-    }
-  };
   return {
     group,
     spots,
     hits,
-    /** Fetches the mannequin, once; without it the stand stays empty. */
-    wake() {
-      if (asked) return;
-      asked = true;
-      load().catch(() => {});
-    },
-    dispose() {
-      gone = true;
-    },
+    figure,
     shiny: [
       [goods.material as THREE.MeshStandardMaterial, 0.4],
       [clear, 1.1],
-      [plain, 0.15],
+      [figure.twill, 0.3],
     ] as [THREE.MeshStandardMaterial, number][],
   };
 }

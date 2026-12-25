@@ -35,6 +35,7 @@ import {
   GIFT,
   giftAt,
   GIFTS,
+  SHIRT,
   SIGNUP,
 } from './pieces';
 import { glassDoor } from './glass-door';
@@ -1336,6 +1337,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         want.look.copy(spot.at);
         // On a narrow screen one slides along the table.
         if (piece === GIFT) want.look.z -= around * (portrait ? 1.25 : 0.5);
+        if (piece === SHIRT) want.look.y += tilt;
         want.at.copy(want.look).addScaledVector(spot.from, Math.min(far, 4.4));
         want.shift.set(portrait ? 0 : -0.17, portrait ? 0.19 : 0);
       } else {
@@ -1672,6 +1674,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       aroundTo -= (e.clientX - grab.last) * speed;
       tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * speed * 0.6, -0.9, 1);
       if (piece !== null) aroundTo = THREE.MathUtils.clamp(aroundTo, -1.1, 1.1);
+      grab.last = e.clientX;
+      grab.lastY = e.clientY;
+    }
+    if (inside === MEMBER && piece === SHIRT) {
+      // Across: the mannequin turns. Up and down: from its hair to its shoes.
+      club.turn((e.clientX - grab.last) * 0.0105);
+      tiltTo = THREE.MathUtils.clamp(tiltTo + (e.clientY - grab.lastY) * 0.0026, -0.62, 0.4);
       grab.last = e.clientX;
       grab.lastY = e.clientY;
     }

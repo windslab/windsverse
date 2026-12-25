@@ -114,7 +114,7 @@ export function memberRoom(
     seating = seats(coarse),
     table = coffeeTable(coarse),
     rug = shaggy(RUG.w, RUG.d, coarse),
-    gifts = giftTable(coarse),
+    gifts = giftTable(coarse, still),
     screen = projection(coarse, still);
   rug.position.set(RUG.x, 0.006, RUG.z);
   screen.group.position.set(-HALF, WALL.y, WALL.z);
@@ -242,13 +242,16 @@ export function memberRoom(
       gifts: new THREE.Vector3(HALF - 1.55, 2.7, GOODS.z - 0.5),
       picture: new THREE.Vector3(-HALF + 1, WALL.y, WALL.z),
     },
-    wake: gifts.wake,
+    wake: gifts.figure.wake,
+    /** Turns the mannequin by hand. */
+    turn: gifts.figure.turn,
     run(dt: number, time: number, on: boolean) {
       // The button goes down when it is pressed, and breathes while it waits.
       pressed += ((on ? 1 : 0) - pressed) * (still ? 1 : 1 - Math.exp(-dt * 12));
       table.button.position.y = TABLE.h - 0.011 * pressed;
       table.glow.emissiveIntensity =
         0.45 + (still ? 0 : 0.22 * Math.sin(time * 1.8)) * (1 - pressed) + 0.9 * pressed;
+      gifts.figure.run(dt);
       screen.run(dt, time, on);
       const power = THREE.MathUtils.smoothstep(screen.power, 0, 0.6);
       beam.visible = power > 0;
@@ -256,7 +259,7 @@ export function memberRoom(
       lens.color.setRGB(2.4 * power, 1.9 * power, 1.3 * power);
     },
     dispose() {
-      gifts.dispose();
+      gifts.figure.dispose();
       screen.dispose();
     },
   };

@@ -72,10 +72,12 @@ export const GIFTS = [
   {
     id: 'kaos',
     name: 'Kaos',
-    line: 'Kaos lengan panjang WINDS LAB, cotton combed 24s, kerah bulat.',
+    line: 'Kaos lengan panjang WINDS LAB, cotton combed 24s, kerah bulat. Geser untuk memutar manekinnya.',
   },
 ] as const;
 export const GIFT = 60;
+/** The shirt, on the mannequin that one can turn. */
+export const SHIRT = GIFT + GIFTS.findIndex((one) => one.id === 'kaos');
 export const giftAt = (i: number | null) => (i !== null && i >= GIFT ? GIFTS[i - GIFT] : undefined);
 /** On the acoustic stage: what one can step up to, by the address it has. */
 export const STAGE = [
