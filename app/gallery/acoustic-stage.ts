@@ -94,19 +94,35 @@ function unsteady(c: HTMLCanvasElement, k: number) {
     a = from.data,
     b = to.data,
     // Two waves for each line and column, enough to never repeat visibly.
-    across = Array.from({ length: W }, (_, i) => [
-      Math.sin((i / k) * 0.021) * 1.4,
-      Math.sin((i / k) * 0.13 + 1) * 1.1,
-    ]);
+    // (The sine of a sum is taken apart, so that no pixel has to ask for one of its own.)
+    across = new Float64Array(W * 8);
+  for (let i = 0; i < W; i++) {
+    const u = i / k,
+      e = Math.sin(u * 0.021) * 1.4,
+      f = Math.sin(u * 0.13 + 1) * 1.1;
+    [e, f * 2, u * 0.027, u * 0.21 + e].forEach((angle, n) => {
+      across[i * 8 + n * 2] = Math.sin(angle);
+      across[i * 8 + n * 2 + 1] = Math.cos(angle);
+    });
+  }
   for (let y = 0; y < H; y++) {
     const v = y / k,
       p = Math.sin(v * 0.017) * 1.8,
-      q = Math.sin(v * 0.11 + 2) * 1.2;
-    for (let i = 0; i < W; i++) {
-      const u = i / k,
-        [e, f] = across[i],
-        sx = i + (Math.sin(v * 0.031 + e) * 2.6 + Math.sin(v * 0.19 + f * 2 + p) * 0.85) * k,
-        sy = y + (Math.sin(u * 0.027 + p) * 2.6 + Math.sin(u * 0.21 + q * 2 + e) * 0.85) * k,
+      q = Math.sin(v * 0.11 + 2) * 1.2,
+      [s0, s1, s2, s3] = [v * 0.031, v * 0.19 + p, p, q * 2].map(Math.sin),
+      [c0, c1, c2, c3] = [v * 0.031, v * 0.19 + p, p, q * 2].map(Math.cos),
+      fade = p * 2 + Math.sin(v * 0.06) * 2;
+    for (let i = 0, o = 0; i < W; i++, o += 8) {
+      const sx =
+          i +
+          ((s0 * across[o + 1] + c0 * across[o]) * 2.6 +
+            (s1 * across[o + 3] + c1 * across[o + 2]) * 0.85) *
+            k,
+        sy =
+          y +
+          ((s2 * across[o + 5] + c2 * across[o + 4]) * 2.6 +
+            (s3 * across[o + 7] + c3 * across[o + 6]) * 0.85) *
+            k,
         x0 = Math.floor(sx),
         y0 = Math.floor(sy);
       if (x0 < 0 || y0 < 0 || x0 >= W - 1 || y0 >= H - 1) continue;
@@ -121,7 +137,7 @@ function unsteady(c: HTMLCanvasElement, k: number) {
       b[m] = 26;
       b[m + 1] = 23;
       b[m + 2] = 25;
-      b[m + 3] = ink * (0.8 + 0.2 * Math.sin(u * 0.05 + p * 2 + Math.sin(v * 0.06) * 2));
+      b[m + 3] = ink * (0.8 + 0.2 * Math.sin((i / k) * 0.05 + fade));
     }
   }
   x.putImageData(to, 0, 0);
@@ -139,7 +155,7 @@ function mural(coarse: boolean) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const draw = () => {
-    const x = c.getContext('2d')!,
+    const x = c.getContext('2d', { willReadFrequently: true })!,
       roll = dice(1930),
       INKY = '#1a1719';
     x.setTransform(k, 0, 0, k, 0, 0);
@@ -2086,8 +2102,13 @@ export function acousticStage(
   const name = paint(coarse ? 512 : 1024, coarse ? 188 : 376, () => {}),
     logo = new Image();
   logo.onload = () => {
+    // On a canvas of its own: to read the picture back from the graphics chip, while that is still
+    // busy with the shaders, would hold up the whole page.
     const { width, height } = name.image as HTMLCanvasElement,
-      x = (name.image as HTMLCanvasElement).getContext('2d')!;
+      sheet = document.createElement('canvas'),
+      x = sheet.getContext('2d', { willReadFrequently: true })!;
+    sheet.width = width;
+    sheet.height = height;
     x.drawImage(logo, 0, 0, width, height);
     const all = x.getImageData(0, 0, width, height),
       d = all.data;
@@ -2105,7 +2126,8 @@ export function acousticStage(
       d[i + 2] = 25;
     }
     x.putImageData(all, 0, 0);
-    unsteady(name.image as HTMLCanvasElement, width / 780);
+    unsteady(sheet, width / 780);
+    (name.image as HTMLCanvasElement).getContext('2d')!.drawImage(sheet, 0, 0);
     name.needsUpdate = true;
   };
   logo.src = '/gallery/logo-engraved.webp?v=1';

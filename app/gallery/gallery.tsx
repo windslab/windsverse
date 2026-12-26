@@ -81,7 +81,11 @@ const EXIT = -1;
 export default function Gallery() {
   const canvas = useRef<HTMLCanvasElement>(null),
     api = useRef<GalleryApi | null>(null);
-  const [ready, setReady] = useState(false),
+  // First the closed door can be seen, and once everything behind it stands, one can go in.
+  const [fronted, setFronted] = useState(false),
+    [ready, setReady] = useState(false),
+    // What was pressed before that.
+    [chosen, setChosen] = useState<'luna' | 'quick' | null>(null),
     [hall, setHall] = useState<GalleryApi | null>(null),
     [failed, setFailed] = useState(false),
     [opened, setOpened] = useState(false),
@@ -161,6 +165,23 @@ export default function Gallery() {
     setOpened(true);
     setArriving(false);
   }, [open]);
+  /** One way in or the other: at once, or as soon as the rooms are ready. */
+  const choose = useCallback(
+    (way: 'luna' | 'quick') => {
+      if (!ready) return setChosen(way);
+      if (way === 'luna') void tour();
+      else open();
+    },
+    [ready, tour, open],
+  );
+  useEffect(() => {
+    if (!ready || !chosen) return;
+    const soon = setTimeout(() => {
+      setChosen(null);
+      choose(chosen);
+    });
+    return () => clearTimeout(soon);
+  }, [ready, chosen, choose]);
   /** On without Luna, from where she is. */
   const quick = useCallback(() => {
     setTouring(false);
@@ -291,15 +312,9 @@ export default function Gallery() {
     const returning = now.current.opened || !!location.hash;
     void (async () => {
       try {
-        const [{ createGallery }] = await Promise.all([
-          import('./scene'),
-          Promise.race([
-            document.fonts.load("600 40px 'Hanken Grotesk'"),
-            new Promise((done) => setTimeout(done, 2500)),
-          ]),
-        ]);
+        const { createGallery } = await import('./scene');
         if (!alive || !canvas.current) return;
-        api.current = createGallery(
+        const made = await createGallery(
           canvas.current,
           {
             onPick: (target) =>
@@ -319,7 +334,12 @@ export default function Gallery() {
             onLuna: setLuna,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
+          () => alive,
+          Math.max(0, now.current.inside ?? now.current.stop),
+          returning ? null : () => alive && setFronted(true),
         );
+        if (!alive) return made.dispose();
+        api.current = made;
         const at = now.current;
         if (at.opened) api.current.open(at.stop, returning);
         if (at.inside !== null) api.current.enter(at.inside);
@@ -596,7 +616,13 @@ export default function Gallery() {
               : 'hall'
       }
     >
-      <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
+      {!opened && !ready && !failed && <div className={styles.still} aria-hidden />}
+      <canvas
+        ref={canvas}
+        className={styles.canvas}
+        data-ready={fronted || ready || undefined}
+        aria-hidden
+      />
       <h1 className={styles.hidden}>{name}</h1>
       <header className={styles.top}>
         <a href="/" className={styles.brand} aria-label={name}>
@@ -622,32 +648,31 @@ export default function Gallery() {
       {!opened && !failed && (
         <section className={styles.door}>
           {/* Nothing tells the guest what the door does; only a keyboard or screen reader finds this. */}
-          <button type="button" className={styles.knock} onClick={() => open()}>
+          <button type="button" className={styles.knock} onClick={() => choose('quick')}>
             Buka pintu
           </button>
-          {ready && (
-            <div className={styles.modes}>
-              <button
-                type="button"
-                className={styles.primary}
-                disabled={calling}
-                aria-busy={calling}
-                onPointerEnter={() => api.current?.summon()}
-                onFocus={() => api.current?.summon()}
-                onClick={() => void tour()}
-              >
-                {calling ? 'Memanggil Luna…' : 'Explore with Luna'}
-              </button>
-              <button
-                type="button"
-                className={styles.second}
-                disabled={calling}
-                onClick={() => open()}
-              >
-                Explore cepat
-              </button>
-            </div>
-          )}
+          <div className={styles.modes}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={calling || !!chosen}
+              aria-busy={calling || chosen === 'luna'}
+              onPointerEnter={() => api.current?.summon()}
+              onFocus={() => api.current?.summon()}
+              onClick={() => choose('luna')}
+            >
+              {calling || chosen === 'luna' ? 'Memanggil Luna…' : 'Explore with Luna'}
+            </button>
+            <button
+              type="button"
+              className={styles.second}
+              disabled={calling || !!chosen}
+              aria-busy={chosen === 'quick'}
+              onClick={() => choose('quick')}
+            >
+              {chosen === 'quick' ? 'Membuka pintu…' : 'Explore cepat'}
+            </button>
+          </div>
         </section>
       )}
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { noise } from './building';
+import { BLANK, noise } from './building';
 
 // The menu room: a white table whose back half is round, with a curved flight of three steps rising
 // from it. An iced drink stands on every step, two plates of snacks in front. Everything is measured
@@ -270,6 +270,7 @@ function cups() {
     },
     shards = [1, 2, 3].map(shard),
     ink = new THREE.MeshStandardMaterial({
+      map: BLANK,
       color: 0x131313,
       roughness: 0.55,
       transparent: true,

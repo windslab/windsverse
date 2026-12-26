@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { fillet, plasterMaps, roomShell, signMaker, wall } from './building';
+import { BLANK, fillet, plasterMaps, roomShell, signMaker, wall } from './building';
 import { bookSkin, caseFrame, secretDoor } from './bookcase';
 import { edisonBulb, wheelDoor } from './front-door';
 import { ceiling, doorFrame, moulding, roundFrame, woodMaps } from './wood';
@@ -120,7 +120,7 @@ export type GalleryEvents = {
   /** What Luna is doing, while one explores with her. */
   onLuna: (state: LunaState) => void;
 };
-export type GalleryApi = ReturnType<typeof createGallery>;
+export type GalleryApi = Awaited<ReturnType<typeof createGallery>>;
 
 type Pose = { at: THREE.Vector3; look: THREE.Vector3; shift: THREE.Vector2 };
 
@@ -132,12 +132,37 @@ function glowTexture(draw: (x: CanvasRenderingContext2D, s: number) => void) {
   return new THREE.CanvasTexture(c);
 }
 
-export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, still: boolean) {
+/**
+ * Builds the house. The front of it comes first and is shown at once (`onFront`); the rooms follow one
+ * by one behind it, with a pause in between in which the page can answer. `awaited` tells whether
+ * anybody still waits for them, `start` which room is closest. Without `onFront` nobody stands outside.
+ */
+export async function createGallery(
+  canvas: HTMLCanvasElement,
+  events: GalleryEvents,
+  still: boolean,
+  awaited: () => boolean,
+  start: number,
+  onFront: (() => void) | null,
+) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
   });
+  // Asking after errors would make the page wait for every single shader.
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
+  // The signs over the doors are cut out of this typeface.
+  const type = Promise.race([
+    document.fonts.load("600 40px 'Hanken Grotesk'").catch(() => {}),
+    new Promise((done) => setTimeout(done, 2500)),
+  ]);
+  const breathe = async () => {
+    await new Promise((done) => setTimeout(done));
+    if (awaited()) return;
+    renderer.dispose();
+    throw new Error('left');
+  };
   const coarse = matchMedia('(pointer: coarse)').matches;
   let ratio = Math.min(devicePixelRatio, coarse ? 1.6 : 2);
   renderer.setPixelRatio(ratio);
@@ -422,7 +447,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   /** The logo's shadow, thrown by the bulb wherever it hangs at the moment. */
   let logoShadow: THREE.Mesh | null = null;
   // The logo as black metal letters just off the wall, with the soft shadow they throw.
-  new THREE.TextureLoader().load('/windsverse-logo.webp', (map) => {
+  const lettered = new THREE.TextureLoader().loadAsync('/windsverse-logo.webp').then((map) => {
     const image = map.image as HTMLImageElement,
       w = 3.5,
       h = (w * image.height) / image.width,
@@ -453,6 +478,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     mesh(front, new THREE.PlaneGeometry(w, h), flat(map, 0.97), 0, TOP + 0.49, 0.46).renderOrder =
       2;
   });
+  lettered.catch(() => {});
   // The bulb hangs in front of the wall and lights all of it.
   const bulb = edisonBulb(BULB.cord, radial),
     hang = new THREE.Group();
@@ -482,7 +508,72 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     0.43,
   );
 
+  const hall = new THREE.PointLight(0xfff0dd, 9, 14, 1.4);
+  scene.add(hall);
+  const sky = new THREE.HemisphereLight(0xe8eefc, 0x3a332a, 0.42);
+  scene.add(sky);
+  /** What falls on the walls of the hall: as warm as its lamps. */
+  const daylight = new THREE.Color(0xfff0dc);
+
+  const flame = new THREE.Vector3();
+  /** The shadows of the frame and the letters, for where the bulb hangs now. */
+  const cast = () => {
+    bulb.group.getWorldPosition(flame);
+    shadeOf.uniforms.away.value = leaf.position.x;
+    shadeOf.uniforms.bulb.value.set(flame.x * 0.2, 0.2);
+    halo.position.x = flame.x;
+    if (!logoShadow) return;
+    // Letters barely off the wall: the shadow stays close and shifts away from the bulb.
+    const grow = 1 + 0.016 / Math.max(0.4, flame.z - 0.44);
+    logoShadow.scale.setScalar(grow);
+    logoShadow.position.x = flame.x + (0 - flame.x) * grow;
+    logoShadow.position.y = flame.y + (TOP + 0.49 - flame.y) * grow;
+  };
+  /** Where one stands in front of the closed door, in a picture of this shape. */
+  const before = (tall: boolean, to: Pose) => {
+    const need =
+      (GATE.frame * 2 + (tall ? 0.3 : 4)) /
+      2 /
+      (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    to.at.set(0, 1.55, Math.max(tall ? 9.5 : 9.2, need));
+    to.look.set(0, tall ? 2.5 : 2.86, 0);
+    to.shift.set(0, tall ? 0 : 0.05);
+  };
+  if (onFront) {
+    // The first picture: the street, the wall and the closed door. It stays until all the rest stands.
+    await Promise.race([lettered.catch(() => {}), new Promise((done) => setTimeout(done, 1500))]);
+    const w = canvas.clientWidth || innerWidth,
+      h = canvas.clientHeight || innerHeight,
+      tall = w / h < 0.85,
+      stand: Pose = {
+        at: new THREE.Vector3(),
+        look: new THREE.Vector3(),
+        shift: new THREE.Vector2(),
+      };
+    renderer.setSize(w, h, false);
+    camera.fov = tall ? 58 : 50;
+    camera.aspect = w / h;
+    before(tall, stand);
+    camera.position.copy(stand.at);
+    camera.lookAt(stand.look);
+    camera.setViewOffset(w, h, stand.shift.x * w, stand.shift.y * h, w, h);
+    hall.intensity = 0;
+    sky.intensity = 0.07;
+    street.intensity = 11.5;
+    sill.material.opacity = 0.05;
+    sill.scale.x = 0.4;
+    scene.updateMatrixWorld();
+    cast();
+    await renderer.compileAsync(scene, camera).catch(() => {});
+    await breathe();
+    renderer.render(scene, camera);
+    onFront();
+    // Let the page show it before the work goes on.
+    await new Promise((done) => setTimeout(done, 60));
+  }
+
   // Rooms.
+  await type;
   const sign = signMaker(DOOR.h, DOOR.w, radial),
     archSign = signMaker(ARCH.h, ARCH.w, radial, ARCH.r);
   const targets: THREE.Mesh[] = [];
@@ -556,6 +647,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   });
   /** The time, for whatever stirs in the air. */
   const air = { value: 0 };
+  await breathe();
   // The menu room: a table with its own lamp on the ceiling, a narrow beam with crisp shadows.
   const table = menuTable(coarse, wood),
     menu = rooms[MENU];
@@ -700,6 +792,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   mesh(menu.g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), black, 0.5, 3.88, -TABLE + LAMP);
   wired(menu.g, beamer, beamer.target);
 
+  await breathe();
   // The library: the bookcase that is its door, and the tower behind it.
   const hallway = rooms[LIBRARY].g,
     shelf = secretDoor(timber, leather, coarse),
@@ -716,6 +809,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   const bulbs = new THREE.PointLight(0xffc88c, 0, 6, 1.2);
   bulbs.position.copy(tower.nook);
   wired(hallway, candle, bulbs);
+  await breathe();
   // The Memoirs room. It borrows the two lamps of the library, which nobody sees from there.
   const past = memoirs(timber, plasterOf(0xc9b48c), coarse, still),
     memory = rooms[MEMOIRS].g;
@@ -724,6 +818,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMap = environment;
     one.envMapIntensity = 0.22;
   }
+  await breathe();
   // The photo studio, which borrows the same two.
   const atelier = photoStudio(wood, coarse),
     parlour = rooms[STUDIO].g;
@@ -737,6 +832,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMap = environment;
     one.envMapIntensity = shine;
   }
+  await breathe();
   // The Member Room behind its carved door.
   const club = memberRoom(plasterOf(0xc9c6c0), air, coarse, still),
     lounge = rooms[MEMBER].g,
@@ -747,6 +843,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMap = environment;
     one.envMapIntensity = shine;
   }
+  await breathe();
   // The planetarium at the end of the hall.
   const cosmos = planetarium(coarse, renderer),
     orbit = rooms[LAST].g;
@@ -755,10 +852,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     one.envMap = environment;
     one.envMapIntensity = shine;
   }
+  await breathe();
   // The acoustic stage of the café.
   const gig = acousticStage(plasterOf, air, coarse),
     booth = rooms[NOISE].g;
   booth.add(gig.group);
+  await breathe();
   // The meadow of Windstopia, with the island of the game floating above it.
   // It is a world of its own, fetched when a guest comes near its door.
   const vale = rooms[ISLAND].g,
@@ -858,11 +957,6 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     scene.add(l, l.target);
     return l;
   });
-  const hall = new THREE.PointLight(0xfff0dd, 9, 14, 1.4);
-  scene.add(hall);
-  const sky = new THREE.HemisphereLight(0xe8eefc, 0x3a332a, 0.42);
-  scene.add(sky);
-
   // Polished dark floor: a real reflection, softened and fading with distance.
   const mirror = new Reflector(new THREE.PlaneGeometry(70, END + 40), {
     textureWidth: coarse ? 384 : 768,
@@ -873,12 +967,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       name: 'GalleryFloor',
       uniforms: {
         color: { value: null },
+        gloss: { value: 0 },
         tDiffuse: { value: null },
         textureMatrix: { value: null },
       },
       vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying float vDepth; varying vec2 vFloor;
         void main(){ vFloor = position.xy; vUv = textureMatrix * vec4(position,1.); vec4 p = modelViewMatrix * vec4(position,1.); vDepth = -p.z; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying float vDepth; varying vec2 vFloor;
+      fragmentShader: `uniform vec3 color; uniform float gloss; uniform sampler2D tDiffuse; varying vec4 vUv; varying float vDepth; varying vec2 vFloor;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
         void main(){
@@ -887,12 +982,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           vec2 uv = vUv.xy / vUv.w + (vec2(cloud(vFloor*2.3), cloud(vFloor*2.3+31.))-.5)*.006; vec3 c = vec3(0.); float n = 0.;
           for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++){ vec2 o = vec2(float(i)*.0022, float(j)*.0055)*(.55+worn*1.5); float w = 1. - length(vec2(i,j))*.22; c += min(texture2D(tDiffuse, uv+o).rgb, vec3(2.5))*w; n += w; }
           float fade = smoothstep(36., 7., vDepth);
-          gl_FragColor = vec4(color*fade*(.6+worn*.95) + (c/n)*(.4-worn*.24)*(.35+.65*fade), 1.);
+          gl_FragColor = vec4(color*fade*(.6+worn*.95) + (c/n)*gloss*(.4-worn*.24)*(.35+.65*fade), 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     },
-    color: 0x151613,
+    color: 0x2b2a26,
   });
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.set(0, 0, -(END + 6) / 2 + 12);
@@ -910,7 +1005,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     elements[8] *= -1;
   };
   mirror.onBeforeRender = (...args) => {
-    if (reflecting) return;
+    if (reflecting || !glossy) return;
     // In the studio a carpet covers it, in the Member Room boards; only a strip in the hall is left to see through the door.
     if (
       (piece !== null ||
@@ -945,7 +1040,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   let seenIn = glazed[0];
   const survey = () => {
     const now = glazed.find(({ room }) => Math.abs((inside ?? walk) - room) < 0.5);
-    if (!now) return;
+    if (!now || !glossy) return;
     if (now !== seenIn) {
       seenIn = now;
       taken = -1;
@@ -990,10 +1085,17 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     }
     wanted--;
   };
+  const saying = document.createElement('canvas');
+  saying.width = coarse ? 1024 : 2048;
+  saying.height = saying.width / 2;
+  const written = new THREE.CanvasTexture(saying);
+  written.colorSpace = THREE.SRGBColorSpace;
+  written.anisotropy = 8;
   const word = mesh(
     booth,
     new THREE.PlaneGeometry(3.3, 1.65),
     new THREE.MeshStandardMaterial({
+      map: written,
       transparent: true,
       opacity: 0.94,
       roughness: 0.9,
@@ -1012,7 +1114,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
         seen = new THREE.Matrix4();
       let old = 9;
       one.onBeforeRender = (...args) => {
-        if (reflecting) {
+        if (reflecting || !glossy) {
           uniforms.second.value = taken < 0 || seenIn.room !== room ? 2 : 1;
           return;
         }
@@ -1042,10 +1144,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     .load()
     .then((face) => {
       document.fonts.add(face);
-      const c = document.createElement('canvas'),
+      const c = saying,
         x = c.getContext('2d')!;
-      c.width = coarse ? 1024 : 2048;
-      c.height = c.width / 2;
       x.font = `italic ${c.width * 0.176}px 'Crimson Slanted'`;
       x.textAlign = 'center';
       x.fillStyle = '#1b1a18';
@@ -1054,11 +1154,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       ['a collective of acoustic bands', 'making music in the realm', 'of space and time'].forEach(
         (line, i) => x.fillText(line, c.width / 2, c.height * (0.525 + i * 0.155)),
       );
-      const map = new THREE.CanvasTexture(c);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.anisotropy = 8;
-      word.material.map = map;
-      word.material.needsUpdate = true;
+      written.needsUpdate = true;
       word.visible = true;
     })
     .catch(() => {});
@@ -1165,6 +1261,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     plain = false,
     drawn = 0,
     calm = 4,
+    /** Whether the guest is in the hall itself. */
+    airy = 0,
     // Lights of the hall, and the walk out through the round door (0 to 1, or null).
     lit = 0,
     going: number | null = null;
@@ -1201,13 +1299,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     upright.set(0, 1, 0);
     want.shift.set(0, 0);
     if (!opened) {
-      const need =
-        (GATE.frame * 2 + (portrait ? 0.3 : 4)) /
-        2 /
-        (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
-      want.at.set(0, 1.55, Math.max(portrait ? 9.5 : 9.2, need));
-      want.look.set(0, portrait ? 2.5 : 2.86, 0);
-      if (!portrait) want.shift.y = 0.05;
+      before(portrait, want);
     } else if (inside === MENU) {
       if (piece === null) {
         // From the doorway: the whole room. Walking around the table one stays inside its walls.
@@ -1476,8 +1568,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       new THREE.Vector3(0, 1.62, -2.3),
       new THREE.Vector3(),
     ]);
-  const flame = new THREE.Vector3(),
-    swing = { x: 0, z: 0, vx: 0.02, vz: 0 },
+  const swing = { x: 0, z: 0, vx: 0.02, vz: 0 },
     seenFrom = new THREE.Vector2(),
     out = new THREE.Vector3(),
     street0 = new THREE.Vector3(0, 1.66, 1.6),
@@ -1562,6 +1653,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   /** The angle of view: wider in the tower, which one stands in the middle of. */
   const field = () => (portrait ? 58 + lens * 14 : 50 + lens * 14);
 
+  /** The room that is drawn once behind the closed door, so that it is ready when the guest comes. */
+  let warming = -1,
+    /** Whether the shaders for what the floor and the mirrors show are made. */
+    glossy = false;
+  const cold: number[] = [];
+
   const size = () => {
     const w = canvas.clientWidth || innerWidth,
       h = canvas.clientHeight || innerHeight;
@@ -1572,8 +1669,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     caption.position.y = portrait ? 2.13 : 2.58;
     camera.fov = field();
     camera.aspect = w / h;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, h, false);
+    // (To set the size, even the same one, wipes the picture.)
+    const now = renderer.getSize(new THREE.Vector2());
+    if (now.x !== w || now.y !== h || renderer.getPixelRatio() !== ratio) {
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(w, h, false);
+    }
     // The studio's mirrors are as sharp as the picture they stand in, the ceiling a little less.
     for (const { set } of glazed)
       set.mirrors.forEach((one, i) => {
@@ -1968,6 +2069,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     last = now;
     time += dt;
     since += dt;
+    warming = opened ? -1 : (cold.shift() ?? -1);
     // A device that cannot keep up gets a lighter picture instead of a stuttering one.
     if (since > 1.5 && raw < 0.3) {
       counted++;
@@ -2034,7 +2136,11 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     const wide = guide.active ? guide.leaving : going !== null ? opened : opened && arrival < 1,
       roll = dt / (still ? 0.01 : 3.3);
     openness = THREE.MathUtils.clamp(openness + (wide ? roll : -roll), 0, 1);
-    lit = THREE.MathUtils.clamp(lit + (opened && !(led && pose.at.z > 0.6) ? roll : -roll), 0, 1);
+    lit = THREE.MathUtils.clamp(
+      lit + (opened && !(led && pose.at.z > 1.6) ? roll * (led ? 2.5 : 1) : -roll),
+      0,
+      1,
+    );
     // A heavy wheel: it takes a moment to start and turns exactly as far as it travels.
     const away = Math.max(ajar * 0.16, THREE.MathUtils.smootherstep(openness, 0, 1) * 4.12);
     leaf.position.x = away;
@@ -2045,7 +2151,13 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     sill.scale.x = 0.4 + light * 0.6;
     const evening = 1 - lit * 0.85;
     // Outside, the bulb is all the light there is.
-    sky.intensity = 0.07 + 0.35 * lit;
+    // The hall is bright from end to end; in a room only what belongs to it gives light.
+    airy += ((opened && inside === null ? 1 : 0) - airy) * ease(2.4);
+    sky.intensity = 0.07 + (0.35 + 0.95 * airy) * lit;
+    sky.color.setHex(0xe8eefc).lerp(daylight, airy);
+    const haze = scene.fog as THREE.Fog;
+    haze.near = 9 + 11 * airy;
+    haze.far = 34 + 66 * airy;
     street.intensity = 11.5 * evening;
     halo.material.opacity = 0.07 * evening;
     const beyondDoor = pose.at.z < -1 && going === null;
@@ -2069,17 +2181,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       outside.fly(dt, time);
     }
     seenFrom.copy(drift);
-    bulb.group.getWorldPosition(flame);
-    shadeOf.uniforms.away.value = leaf.position.x;
-    shadeOf.uniforms.bulb.value.set(flame.x * 0.2, 0.2);
-    halo.position.x = flame.x;
-    if (logoShadow) {
-      // Letters barely off the wall: the shadow stays close and shifts away from the bulb.
-      const grow = 1 + 0.016 / Math.max(0.4, flame.z - 0.44);
-      logoShadow.scale.setScalar(grow);
-      logoShadow.position.x = flame.x + (0 - flame.x) * grow;
-      logoShadow.position.y = flame.y + (TOP + 0.49 - flame.y) * grow;
-    }
+    cast();
     const pointed = inside === LAST && piece === SHOW ? cosmos.guide.aim() : null;
     if (pointed) {
       // The guide points something out: the head turns that way, without haste.
@@ -2163,7 +2265,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       ajarred = led && gape > 0.03,
       within = inside === LIBRARY || !!swinging || ajarred;
     // Drawn once at the very start, or the first turn of the door would stutter.
-    tower.group.visible = within || since < 0.2;
+    tower.group.visible = within || warming === LIBRARY;
     ember.visible = !tower.group.visible;
     // Near the Memoirs room they are the shine of all those screens, never quite still.
     const recall =
@@ -2252,12 +2354,12 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
           ? 1
           : 0;
       unbarred =
-        still || since < 0.2
+        still || warming === MEMBER
           ? wide
           : THREE.MathUtils.clamp(unbarred + ((wide * 2 - 1) * dt) / 2.8, 0, 1);
       leaves.open(THREE.MathUtils.smootherstep(unbarred, 0, 1));
       // Behind a shut door nothing has to be drawn.
-      club.group.visible = unbarred > 0 || since < 0.2;
+      club.group.visible = unbarred > 0 || warming === MEMBER;
       if (near < 0.5) {
         const { dome, desk, gifts, picture, spot, her } = club.lamps;
         // The warm one goes with the guest: in front of the gifts, or it is the light of the picture.
@@ -2311,7 +2413,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       orbit.worldToLocal(a.copy(pose.at));
       hush = off < 0.6 && (!led || a.z < 1) ? THREE.MathUtils.smoothstep(1.4 - a.z, 0, 2.2) : 0;
       sky.intensity *= 1 - 0.93 * hush;
-      cosmos.group.visible = near > 0 || since < 0.2;
+      cosmos.group.visible = near > 0 || warming === LAST;
       dust.visible = !(inside === LAST && piece === SHOW);
       if (cosmos.group.visible)
         cosmos.run(
@@ -2482,7 +2584,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     rooms.forEach((room, i) => {
       // The library shuts its door behind the guest: nothing else is in sight.
       const near = shutIn ? i === LIBRARY : Math.abs(i - here) < 2.6;
-      room.g.visible = near || !opened;
+      room.g.visible = opened ? near : warming === i;
       if (!near) return;
       room.warmth += ((hovered === i || inside === i ? 1 : 0) - room.warmth) * ease(5);
       // The pool of light on the floor steps back behind the page one is reading.
@@ -2601,6 +2703,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       hall.intensity = 8.5 * (dusk - 0.5);
     }
     if (!still) air.value = time;
+    const { gloss } = (mirror.material as THREE.ShaderMaterial).uniforms;
+    gloss.value += ((glossy ? 1 : 0) - gloss.value) * ease(2);
     // No reflection to draw while the floor is behind a shut door.
     // (The first frames draw it once, or the door would stutter on its first turn.)
     mirror.visible = !plain && (opened || openness > 0 || since < 0.2) && !shutIn;
@@ -2613,7 +2717,8 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
     // and once the guest has stepped through, all there is.
     vale.worldToLocal(a.copy(camera.position));
     outdoors = led
-      ? opened && a.z < -0.03 && guide.within === ISLAND
+      ? // Luna walks out first: until the eye has followed her through the door, it is still out there.
+        opened && a.z < -0.03 && (guide.within === ISLAND || (outdoors && Math.abs(a.x) < STEP))
       : opened &&
         a.z < -0.03 &&
         (inside === ISLAND || (outdoors && !!glide && (inside === null || glide.t < 0.4)));
@@ -2636,27 +2741,133 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
   };
   size();
   observer.observe(canvas);
-  // Every shader is made ready before the first picture, side by side and without holding up the
-  // page: once for the room itself and once for its reflection in the floor.
+  // Every shader is made ready before it is needed, side by side and without holding up the page:
+  // the hall and the rooms next to the guest first, then what the floor reflects of them, and the
+  // rooms further on while one is already looking around.
   let gone = false;
   const reflected = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
-    ready = (async () => {
-      await renderer.compileAsync(scene, camera);
-      if (gone) return;
-      renderer.setRenderTarget(reflected);
-      const second = renderer.compileAsync(scene, camera);
-      renderer.setRenderTarget(null);
-      await second;
-    })()
+    house = scene.children.filter((o) => !rooms.some(({ g }) => g === o)),
+    order = rooms.map((_, i) => i).sort((p, q) => Math.abs(p - start) - Math.abs(q - start)),
+    asked = new WeakSet<object>(),
+    /**
+     * A few materials at a time: whatever else needs the graphics chip meanwhile has to wait for all
+     * that has been handed to it.
+     */
+    prepare = async (parts: THREE.Object3D[], mirrored: boolean, few: number) => {
+      const users = new Map<THREE.Material, THREE.Object3D[]>(),
+        pause = (time = 0) => new Promise((done) => setTimeout(done, time));
+      for (const part of parts)
+        part.traverse((o) => {
+          for (const m of [(o as THREE.Mesh).material ?? []].flat())
+            users.set(m, [...(users.get(m) ?? []), o]);
+        });
+      const lots = [...users.values()];
+      while (lots.length && !gone) {
+        // Only these things, but in the light of the whole house.
+        const lot = lots.splice(0, few).flat(),
+          some = {
+            traverse: (tell: (o: THREE.Object3D) => void) => lot.forEach(tell),
+            traverseVisible: () => {},
+          } as unknown as THREE.Object3D;
+        renderer.setRenderTarget(mirrored ? reflected : null);
+        renderer.compile(some, camera, scene);
+        renderer.setRenderTarget(null);
+        const made = (
+          renderer.info.programs as unknown as { isReady(): boolean; getUniforms(): unknown }[]
+        ).filter((one) => !asked.has(one));
+        await pause();
+        while (!gone && made.some((one) => !one.isReady())) await pause(8);
+        // The first question to a new shader takes a moment: here nobody notices.
+        for (const one of made) {
+          if (gone) return;
+          one.getUniforms();
+          asked.add(one);
+        }
+      }
+    },
+    next = order.slice(0, 3).map((i) => rooms[i].g);
+  {
+    // The shaders that draw the shadows are made by the first shadow, and it would have to wait for
+    // all the others: an eye that looks into the empty sky lets it be drawn before them.
+    const away = camera.clone();
+    away.position.set(0, 900, 0);
+    away.lookAt(0, 2000, 1);
+    // One thing of each kind is enough, wherever it stands.
+    const kinds = new Map<string, THREE.Mesh>();
+    scene.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow || !o.frustumCulled) return;
+      for (const m of [o.material as THREE.Material].flat()) {
+        const { map, alphaMap } = m as THREE.MeshStandardMaterial,
+          many = o instanceof THREE.InstancedMesh ? (o.instanceColor ? 2 : 1) : 0,
+          kind = [
+            many,
+            m.side,
+            m.shadowSide,
+            !!alphaMap,
+            m.alphaTest > 0,
+            !!map,
+            (m as THREE.MeshStandardMaterial).alphaToCoverage,
+            m.vertexColors,
+          ];
+        if (!kinds.has(String(kind))) kinds.set(String(kind), o);
+      }
+    });
+    // And those that only come to light later, such as the pages of the menu book.
+    const later = new THREE.Group(),
+      chip = new THREE.PlaneGeometry(0.01, 0.01);
+    for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide] as const)
+      for (const map of [null, BLANK]) {
+        const o = mesh(
+          later,
+          chip,
+          new THREE.MeshBasicMaterial({ side, map, alphaTest: map ? 0.5 : 0 }),
+        );
+        o.castShadow = true;
+        kinds.set('later' + side + !!map, o);
+      }
+    scene.add(later);
+    // They only step in once the shadows are being drawn: the picture itself does without them.
+    const first = new THREE.Mesh(chip, new THREE.MeshBasicMaterial({ color: 0 }));
+    first.castShadow = true;
+    first.frustumCulled = false;
+    first.onBeforeShadow = () => {
+      for (const o of kinds.values()) o.frustumCulled = false;
+    };
+    scene.add(first);
+    scene.children.unshift(scene.children.pop()!);
+    // (The shadows count the lamps of the picture before; there is none yet.)
+    renderer.compile(new THREE.Object3D(), camera, scene);
+    beamer.shadow.needsUpdate = street.shadow.needsUpdate = true;
+    renderer.setRenderTarget(reflected);
+    renderer.render(scene, away);
+    renderer.setRenderTarget(null);
+    for (const o of kinds.values()) o.frustumCulled = true;
+    scene.remove(first, later);
+    chip.dispose();
+  }
+  const ready = prepare([...house, ...next], false, 999)
       .catch(() => {})
       .then(() => {
-        reflected.dispose();
         if (gone) return;
+        cold.push(...order.slice(0, 3));
         frame = requestAnimationFrame((now) => {
           last = now;
           draw(now);
         });
-      });
+      }),
+    settled = ready
+      .then(async () => {
+        await new Promise((done) => setTimeout(done, 400));
+        await prepare([...house, ...next], true, 4);
+        glossy = true;
+        for (const i of order.slice(3)) {
+          await prepare([rooms[i].g], false, 4);
+          await prepare([rooms[i].g], true, 4);
+          cold.push(i);
+        }
+      })
+      .catch(() => {})
+      .then(() => reflected.dispose());
 
   return {
     /** Through the house with Luna, from the street or the hall; or on without her. False if she cannot come. */
@@ -2884,7 +3095,7 @@ export function createGallery(canvas: HTMLCanvasElement, events: GalleryEvents, 
       canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel);
       // Not while the shaders are still being made: that would pull them away from under it.
-      void ready.then(() => {
+      void settled.then(() => {
         scene.traverse((o) => {
           const m = o as THREE.Mesh;
           m.geometry?.dispose();

@@ -12,13 +12,35 @@ const canvas2d = (w: number, h: number) => {
   return [c, c.getContext('2d', { willReadFrequently: true })!] as const;
 };
 
+/**
+ * Hangs where a picture will come later: a surface that starts without any gets a new shader once its
+ * picture is there, and everything waits for that.
+ */
+export const BLANK = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+BLANK.colorSpace = THREE.SRGBColorSpace;
+BLANK.needsUpdate = true;
+
+/** What `noise` has already worked out, for each seed. */
+const grids: { period: number; across: number; at: Float64Array | null }[] = [];
 /** Smooth noise that repeats every `period` cells (`across` of them along x), so its texture has no seams. */
 export function noise(x: number, y: number, period: number, seed: number, across = period) {
+  // Every point of the grid is asked for again and again: small grids are remembered.
+  let kept = grids[seed];
+  if (!kept || kept.period !== period || kept.across !== across) {
+    const small = across * period <= 40000 && Number.isInteger(across) && Number.isInteger(period);
+    kept = { period, across, at: small ? new Float64Array(across * period).fill(-1) : null };
+    grids[seed] = kept;
+  }
+  const grid = kept.at;
   const at = (i: number, j: number) => {
-    const n =
-      Math.sin(((i + across) % across) * 127.1 + ((j + period) % period) * 311.7 + seed * 74.7) *
-      43758.5453;
-    return n - Math.floor(n);
+    const p = (i + across) % across,
+      q = (j + period) % period,
+      k = grid && p >= 0 && q >= 0 ? q * across + p : -1;
+    if (k >= 0 && grid![k] >= 0) return grid![k];
+    const n = Math.sin(p * 127.1 + q * 311.7 + seed * 74.7) * 43758.5453,
+      value = n - Math.floor(n);
+    if (k >= 0) grid![k] = value;
+    return value;
   };
   const i = Math.floor(x),
     j = Math.floor(y),

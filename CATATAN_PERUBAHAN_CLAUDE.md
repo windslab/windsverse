@@ -1592,3 +1592,12 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Perbaikan gerak: langkah dipendekkan sesuai panjang kakinya (lutut tidak lagi menekuk terus), kemiringan pinggul dibetulkan (tidak pincang), dan saat berbelok ia berputar sambil melangkah; kaki yang tertinggal ikut berputar sehingga tidak menyilang atau split. Larinya lebih tegak.
 - Di Windstopia Luna diberi sedikit cahaya sendiri supaya tidak menjadi siluet gelap. Di planetarium tidak: ruangannya memang gelap (permintaan pemilik).
 - Luna tidak berlari lagi, hanya berjalan (sedikit lebih cepat dari sebelumnya). Lingkaran untuk berjalan kini setengah tembus pandang; di iPad lebih besar dan lebih jauh dari pojok.
+
+## 90. Halaman depan lebih cepat dan lorong lebih terang (26 Desember 2026)
+
+- Halaman depan langsung menampilkan gambar pintu (`public/gallery/front-wide.webp` dan `front-tall.webp`, masing-masing di bawah 100 KB) beserta tombolnya, lalu versi 3D menggantikannya perlahan dari sudut pandang yang sama. **Kalau pintu depan, logo atau temboknya diubah, dua gambar ini harus dibuat ulang dan angka `?v=` dinaikkan.**
+- Tombol bisa ditekan sebelum semuanya siap; pintu terbuka begitu ruangannya selesai.
+- `scene.ts`: ruangan dibangun satu per satu tanpa membekukan halaman. Lorong dan 3 ruangan terdekat disiapkan dulu, sisanya dan pantulannya menyusul.
+- Gambar yang dihitung saat memuat (beton, dinding Member Room, mural Noisegasm) hasilnya sama tetapi lebih cepat dibuat.
+- Dunia Windstopia tidak lagi ikut tampil di lorong saat Luna keluar dari pintunya.
+- Lorong lebih terang, juga di ujungnya. Ruangan lain dan halaman depan tidak berubah.
