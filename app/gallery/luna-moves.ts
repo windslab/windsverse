@@ -372,11 +372,21 @@ function standing(t: number, feet: [Foot, Foot] = [flat(WIDE), flat(-WIDE)]): Po
   };
 }
 
-/** Sitting down on a seat: the top of the seat, and how far the hips move back. Lasts SIT seconds. */
+/** A seat behind her: how high its top is, how far back its front edge, how deep she sits on it, and how
+ *  far it reaches to either side of her. */
+export type Seat = { y: number; edge: number; deep: number; half: number };
+/** From the top of a seat to her hips. */
+const LAP = 0.112;
+/** Sitting down. On a high seat her feet do not reach the floor: they hang and dangle. Lasts SIT seconds. */
 export const SIT = 2.3;
-function sitting(t: number, clock: number, seat: { y: number; back: number }): Pose {
+function sitting(t: number, clock: number, seat: Seat): Pose {
   const k = t / SIT,
-    low = seat.y + 0.075,
+    low = seat.y + LAP,
+    behind = seat.edge + seat.deep,
+    // How far her heels are off the floor; a little, and she stands on her toes.
+    lift = Math.max(0, low - 0.045 - SHIN - ANKLE),
+    hangs = lift > 0.075,
+    swung = smoothstep(k, 0.56, 0.86),
     // First a little up, as one does before going down; then soft into the seat, and back up a touch.
     drop = track(
       [0, 0],
@@ -403,8 +413,8 @@ function sitting(t: number, clock: number, seat: { y: number; back: number }): P
     return {
       ...still(),
       swing: 3 - 18 * track([0, 0], [0.2, 0.2], [0.4, 1], [1, 1])(k),
-      to: vec(w * 0.33, seat.y + 0.035, -seat.back + 0.05).lerp(
-        vec(w * 0.09, low + 0.115 + air * 0.001, -seat.back + 0.235),
+      to: vec(w * Math.min(0.31, seat.half - 0.03), seat.y + 0.035, -behind + 0.03).lerp(
+        vec(w * 0.09, low + 0.115 + air * 0.001, -behind + 0.235),
         lap,
       ),
       held: facing(vec(w * 0.25, -0.35, 1), vec(0, -1, -0.1)).slerp(
@@ -412,12 +422,12 @@ function sitting(t: number, clock: number, seat: { y: number; back: number }): P
         lap,
       ),
       elbow: vec(w, 0.1, -0.7),
-      much: find,
+      much: seat.half < 0.2 ? lap : find,
       curl: lerp(14, 8, find),
     };
   };
   return {
-    hips: vec(0, lerp(0.803, low, drop), -seat.back * back),
+    hips: vec(0, lerp(0.803, low, drop), -behind * back),
     pelvis: turn(bow * 0.62),
     spine: turn(bow * 0.3 + done * (2 + air * 0.4)),
     chest: turn(bow * 0.18 + done * air * 0.8),
@@ -426,7 +436,18 @@ function sitting(t: number, clock: number, seat: { y: number; back: number }): P
       -bow * 0.5 + track([0, 0], [0.2, 16], [0.5, 10], [0.8, 0], [1, 0])(k),
       track([0, 0], [0.16, 20], [0.4, 14], [0.75, 0], [1, 0])(k) + done * Math.sin(clock * 0.4) * 6,
     ),
-    feet: [WIDE, -WIDE].map((x) => ({ ...flat(x), splay: -0.05 * drop })) as [Foot, Foot],
+    feet: [WIDE, -WIDE].map((x, i): Foot => {
+      const swing = hangs ? Math.sin(clock * 1.5 + i * 2.4) * 0.035 * done : 0,
+        z = (-behind + THIGH + 0.012 + (hangs ? 0.03 : 0) + swing) * swung,
+        tip = hangs ? 16 - swing * 160 : Math.asin(lift / 0.1) / RAD;
+      return {
+        at: vec(x, hangs ? (lift + swing * swing * 2) * swung : 0, z),
+        yaw: x > 0 ? 7 : -7,
+        tip: tip * swung,
+        splay: -0.05 * drop,
+        free: hangs && swung > 0,
+      };
+    }) as [Foot, Foot],
     arms: [arm(1), arm(-1)],
   };
 }
@@ -556,6 +577,8 @@ type Step = {
   time: number;
   /** How much of it is one movement; a step that is under way when she stops ends as it began. */
   flow: number;
+  /** 1 up a step, -1 down one, 0 on the flat. */
+  climb: number;
 };
 export type Doing = 'stand' | 'sit' | 'lie';
 
@@ -599,12 +622,18 @@ export function luna(scene: THREE.Object3D) {
     /** The floor under her as it would be without steps, and how steep it is. */
     floor: number | null = null,
     slope = 0,
+    /** How deep the steps of these stairs are, and how far her stride is out of step with them. */
+    tread = 0.3,
+    drift = 0,
+    /** How far her hips sink because a leg does not reach further, and whether that goes softly. */
+    sunk = 0,
+    sinks = 0,
     doing: Doing = 'stand',
     /** What she is getting up from. */
     was: Doing = 'stand',
     /** How far through what she does she is, in seconds. */
     along = 0,
-    seat = { y: 0.45, back: 0.36 },
+    seat: Seat = { y: 0.45, edge: 0.16, deep: 0.2, half: 0.3 },
     blend = 1;
   const planted: (Foot | null)[] = [null, null],
     steps: (Step | null)[] = [null, null],
@@ -652,8 +681,18 @@ export function luna(scene: THREE.Object3D) {
       to.copy(q);
     }
   };
+  /** The step of the stairs that lies `from` along a way: where it begins and where it ends. */
+  const ledge = (y: (along: number) => number, from: number): [number, number] => {
+    const own = y(from),
+      edge = (way: number) => {
+        let d = 0;
+        while (d < 0.64 && Math.abs(y(from + way * (d + 0.02)) - own) < 0.05) d += 0.02;
+        return from + way * (d + 0.01);
+      };
+    return [edge(-1), edge(1)];
+  };
   /** Where a foot belongs under her, so far ahead. */
-  const home = (i: number, ground: Ground, ahead = 0, turned = 0): Foot => {
+  const home = (i: number, ground: Ground, ahead = 0, turned = 0, climb = 0): Foot => {
     const w = i ? -1 : 1,
       wide = lerp(WIDE, 0.06, smoothstep(speed, 0, 0.7)),
       // In a bend the way ahead curves, and the foot already points along it.
@@ -663,17 +702,40 @@ export function luna(scene: THREE.Object3D) {
         const z = ahead + along_;
         return [at.x + c2 * w * wide + s * z, at.z - s2 * w * wide + c * z] as const;
       },
-      level = (z: number) => {
-        const y = [-0.08, 0.04, 0.15].map((d) => ground(...spot(z + d)));
+      level = (z: number, spread: number[]) => {
+        const y = spread.map((d) => ground(...spot(z + d)));
         return Math.max(...y) - Math.min(...y) < 0.03;
       };
-    // On stairs the whole shoe goes on the step.
+    // On stairs the whole shoe goes on the step; if that is too narrow, most of it.
     let off = 0;
-    for (let k = 0; k < 36; k++) {
-      const z = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.01;
-      if (level(z)) {
-        off = z;
-        break;
+    search: for (const spread of [
+      [-0.11, 0, 0.1, 0.21],
+      [-0.07, 0.04, 0.14],
+    ])
+      for (let k = 0; k < 50; k++) {
+        const z = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.01;
+        if (level(z, spread)) {
+          off = z;
+          break search;
+        }
+      }
+    if (climb) {
+      // One foot to a step, in its middle: the next one after that of the other foot.
+      const y = (d: number) => ground(...spot(d)),
+        other = planted[1 - i]?.at.y;
+      let [a, b] = ledge(y, 0);
+      if (other !== undefined && b - a < 0.62) {
+        const up = (y((a + b) / 2) - other) * climb;
+        if (up < 0.05) [a, b] = ledge(y, b + 0.03);
+        else if (up > 0.24) [a, b] = ledge(y, a - 0.03);
+      }
+      // (The shoe reaches further to the front of the ankle than behind it.)
+      if (b - a < 0.62) {
+        off =
+          climb > 0
+            ? Math.min((a + b) / 2 - 0.05, b - 0.215)
+            : Math.max((a + b) / 2 - 0.05, a + 0.115);
+        drift = clamp(off / tread, -0.5, 0.5);
       }
     }
     const [x, z] = spot(off);
@@ -685,7 +747,11 @@ export function luna(scene: THREE.Object3D) {
       // Faster than a walk she trots: longer steps, and for a moment both feet off the ground.
       trot = smoothstep(speed, 1.65, 2.5) * (1 - steep),
       // Her legs are short: with longer steps than these she would have to sink into her knees.
-      long = lerp(lerp(0.5, 0.96, smoothstep(speed, 0.1, 1.25)) + trot * 0.4, 0.58, steep),
+      long = lerp(
+        lerp(0.5, 0.96, smoothstep(speed, 0.1, 1.25)) + trot * 0.4,
+        clamp(tread * 2, 0.5, 0.96),
+        steep,
+      ),
       // Turning on the spot, too, she sets one foot after the other.
       round = Math.max(0, Math.abs(spin) - 0.35) * 0.17,
       pace = speed + round,
@@ -696,7 +762,13 @@ export function luna(scene: THREE.Object3D) {
     if (go && !going) phase = stand - 0.5;
     if (go !== going) dipping -= go ? 0.3 : 0.24;
     going = go;
-    if (go) phase = euclideanModulo(phase + Math.min(pace / long, lerp(9, 1.15, steep)) * dt, 1);
+    // A little slower or quicker, until her feet come down where the steps are.
+    drift *= Math.exp(-dt * 3) * smoothstep(steep, 0, 0.5);
+    if (go)
+      phase = euclideanModulo(
+        phase + Math.min((pace / long) * (1 - drift * 0.5), lerp(9, 1.3, steep)) * dt,
+        1,
+      );
     // On the flat, at a walk, a foot rolls and swings in one movement; on stairs it goes step by step.
     const flow = go ? (1 - steep) * (1 - trot) * smoothstep(speed, 0.2, 0.7) : 0;
     const feet = SIDES.map((_, i): Foot => {
@@ -706,11 +778,28 @@ export function luna(scene: THREE.Object3D) {
       if (go && (q >= stand || (steps[i] && q > 0.2))) {
         const before = steps[i]?.u ?? 0,
           u = clamp((q - stand) / (1 - stand), before, before + dt * 9);
-        steps[i] ??= { from: { ...planted[i]!, tip: tips[i] }, to: planted[i]!, u, time: 0, flow };
-        steps[i]!.flow = flow;
+        steps[i] ??= {
+          from: { ...planted[i]!, tip: tips[i] },
+          to: planted[i]!,
+          u,
+          time: 0,
+          flow,
+          climb: 0,
+        };
+        if (!steps[i]!.climb) steps[i]!.flow = flow;
         steps[i]!.u = u;
         // Where it will come down, if she goes on like this.
-        if (u < 0.75 || steep < 0.3) {
+        const one = steps[i]!;
+        if (u < 0.12) {
+          // Whether there is a step before her, or she is on the stairs still.
+          const reach_ = (long * (1 - q + stand * 0.5) * speed) / pace,
+            [fx, fz] = [Math.sin(yaw), Math.cos(yaw)],
+            on = ground(at.x + fx * (reach_ + 0.16), at.z + fz * (reach_ + 0.16)),
+            off = ground(one.from.at.x, one.from.at.z);
+          one.climb = Math.abs(on - off) > 0.05 ? Math.sign(on - off) : 0;
+          if (one.climb) one.flow = 0;
+        }
+        if (u < (one.climb ? 0.4 : 1)) {
           // Nearer before her than behind: she pushes herself on.
           const left = 1 - q + stand * lerp(0.46, 0.5, steep);
           steps[i]!.to = home(
@@ -718,6 +807,7 @@ export function luna(scene: THREE.Object3D) {
             ground,
             (long * left * speed) / pace,
             clamp((spin * long * left) / pace, -0.6, 0.6),
+            one.climb,
           );
         }
       } else if (steps[i] && go) {
@@ -751,6 +841,7 @@ export function luna(scene: THREE.Object3D) {
             u: 0,
             time: 0.42,
             flow: 0,
+            climb: 0,
           };
       }
       const one = steps[i];
@@ -770,18 +861,45 @@ export function luna(scene: THREE.Object3D) {
         s = lerp(smoothstep(u, 0, 1), ALONG(u), one.flow),
         rise = one.to.at.y - one.from.at.y,
         // Up it rises first, down it falls last.
-        sy = rise > 0.03 ? smoothstep(u, 0, 0.62) : rise < -0.03 ? smoothstep(u, 0.45, 1) : s,
-        place = one.from.at.clone().lerp(one.to.at, rise > 0.03 ? smoothstep(u, 0.12, 1) : s);
+        sy = rise > 0.03 ? smoothstep(u, 0, 0.55) : rise < -0.03 ? smoothstep(u, 0.5, 1) : s,
+        place = one.from.at
+          .clone()
+          .lerp(
+            one.to.at,
+            rise > 0.03 ? smoothstep(u, 0.14, 1) : rise < -0.03 ? smoothstep(u, 0, 0.84) : s,
+          );
       const last = go ? lerp(-21, slope < 0 ? 12 : 0, steep) * smoothstep(speed, 0.1, 0.6) : 0,
         even = lerp(one.from.tip, last, smoothstep(u, 0.12, 0.95)),
         tip = lerp(even, PITCH(0.6 + 0.4 * u), one.flow);
       place.y =
         lerp(one.from.at.y, one.to.at.y, sy) +
         lerp(
-          Math.sin(Math.PI * u) ** 1.5 * lerp(go ? 0.035 + trot * 0.09 : 0.03, 0.095, steep),
+          Math.sin(Math.PI * u) ** 1.5 *
+            lerp(
+              go ? 0.035 + trot * 0.09 : 0.03,
+              rise < -0.03 ? 0.075 : 0.095,
+              one.climb ? 1 : steep,
+            ),
           LIFT(u),
           one.flow,
         );
+      if (Math.abs(rise) > 0.03) {
+        // Neither toe nor heel through the edge of a step.
+        const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+        let most = -9;
+        for (let d = -0.33; d < 0.42; d += 0.03) {
+          const beyond = Math.max(0, -0.1 - d, d - 0.17);
+          most = Math.max(most, ground(place.x + fx * d, place.z + fz * d) - beyond * 1.5);
+        }
+        place.y = Math.max(
+          place.y,
+          Math.min(
+            most + 0.015,
+            one.from.at.y + 0.5 * smoothstep(u, 0, 0.45),
+            one.to.at.y + 0.5 * smoothstep(1 - u, 0, 0.45),
+          ),
+        );
+      }
       place
         .addScaledVector(
           tipped(one.from.tip, one.from.yaw),
@@ -822,7 +940,7 @@ export function luna(scene: THREE.Object3D) {
             .clone()
             .sub(at)
             .applyAxisAngle(vec(0, 1, 0), -yaw),
-          far = lerp(0.37 + trot * 0.08, 0.31, steep),
+          far = 0.37 + trot * 0.08,
           x = w * clamp(local.x * w, 0.04, 0.17),
           z = clamp(local.z, -far, far),
           turned = Math.atan2(Math.sin(f.yaw * RAD - yaw), Math.cos(f.yaw * RAD - yaw)) / RAD,
@@ -933,12 +1051,17 @@ export function luna(scene: THREE.Object3D) {
     mixed.neck.multiply(turn(dip * 120));
     give = GIVE(beat) * much * flat_ * 0.006 + dip * 0.5;
     // Never higher than both legs can reach.
+    const free = mixed.hips.y;
+    sinks = steps.some((one) => one?.climb)
+      ? Math.min(1, sinks + dt * 8)
+      : Math.max(steep, sinks - dt * 2);
+    const stairs = sinks;
     own.forEach((f, i) => {
       // (Where her ankle really is, once the foot is tipped onto its heel or its ball.)
       const off = f.free || !f.tip ? vec(0, 0, 0) : tipped(f.tip, f.yaw),
         x = f.at.x + off.x - (i ? -0.1 : 0.1),
         z = f.at.z + off.z - mixed.hips.z,
-        long_ = (THIGH + SHIN) * lerp(0.9992, 0.994, much),
+        long_ = (THIGH + SHIN) * lerp(lerp(0.9992, 0.994, much), 0.982, stairs),
         up = Math.sqrt(Math.max(0.05, long_ ** 2 - x * x - z * z));
       mixed.hips.y = lerp(
         mixed.hips.y,
@@ -952,6 +1075,10 @@ export function luna(scene: THREE.Object3D) {
           : 1,
       );
     });
+    // On stairs a leg lets go of her, and takes her weight, softly.
+    const need = free - mixed.hips.y;
+    sunk = lerp(need, clamp(need, sunk - dt * 0.55, sunk + dt * 0.8), sinks);
+    mixed.hips.y = free - sunk;
     return mixed;
   };
   return {
@@ -972,7 +1099,7 @@ export function luna(scene: THREE.Object3D) {
       floor = null;
       doing = was = 'stand';
       along = speed = push = lean = leaning = spin = 0;
-      dip = dipping = give = 0;
+      dip = dipping = give = sunk = sinks = drift = 0;
       loose_.rest();
       for (const one of loose) {
         one.at = null;
@@ -982,9 +1109,9 @@ export function luna(scene: THREE.Object3D) {
       steps.fill(null);
       tips.fill(0);
     },
-    /** She stands with her back to it: how high the seat is, and how far behind her. */
-    sit(y = 0.45, back = 0.36) {
-      seat = { y, back };
+    /** She stands with her back to it. */
+    sit(on: Seat) {
+      seat = on;
       doing = 'sit';
       was = 'sit';
       along = 0;
@@ -1023,7 +1150,7 @@ export function luna(scene: THREE.Object3D) {
         bank +=
           (clamp(spin / 3, -1, 1) * smoothstep(speed, 0.2, 1) - bank) * (1 - Math.exp(-dt * 6));
         // On stairs she takes it slower.
-        const steep = smoothstep(Math.abs(slope), 0.12, 0.4);
+        const steep = Math.max(smoothstep(Math.abs(slope), 0.12, 0.4), sinks * 0.9);
         const goal =
             pace *
             lerp(1, pace > 1.6 ? 0.32 : 0.46, steep) *
@@ -1038,18 +1165,23 @@ export function luna(scene: THREE.Object3D) {
         at.x += Math.sin(yaw) * speed * dt;
         at.z += Math.cos(yaw) * speed * dt;
         const [s, c] = [Math.sin(yaw), Math.cos(yaw)],
-          wide = lerp(0.03, 0.29, smoothstep(speed, 0, 0.4)),
-          high = Array.from({ length: 13 }, (_, k) => {
-            const d = (k / 6 - 1) * wide;
+          // Over one whole step of the stairs the way up is an even slope.
+          wide = lerp(0.03, lerp(0.29, tread / 2, steep), smoothstep(speed, 0, 0.4)),
+          high = Array.from({ length: 25 }, (_, k) => {
+            const d = (k / 12 - 1) * wide;
             return ground(at.x + s * d, at.z + c * d);
           }),
-          mean = high.reduce((n, y) => n + y, 0) / 13,
+          mean = high.reduce((n, y) => n + y, 0) / 25,
           rise =
-            (high.slice(9).reduce((n, y) => n + y, 0) -
-              high.slice(0, 4).reduce((n, y) => n + y, 0)) /
-            4 /
-            (wide * 1.5);
+            (high.slice(17).reduce((n, y) => n + y, 0) -
+              high.slice(0, 8).reduce((n, y) => n + y, 0)) /
+            8 /
+            (wide * 1.42);
         slope += ((speed > 0.05 ? rise : 0) - slope) * (1 - Math.exp(-dt * 7));
+        if (Math.abs(slope) > 0.1 && speed > 0.05) {
+          const [a, b] = ledge((d) => ground(at.x + s * d, at.z + c * d), 0);
+          if (b - a < 0.62) tread += (clamp(b - a, 0.25, 0.48) - tread) * (1 - Math.exp(-dt * 6));
+        }
         floor = floor === null ? mean : floor + (mean - floor) * (1 - Math.exp(-dt * 14));
         at.y = floor;
       } else speed = push = leaning = spin = 0;
@@ -1082,6 +1214,7 @@ export function luna(scene: THREE.Object3D) {
       const thin = 1 / Math.sqrt(1 + give);
       scene.scale.set(size.x * thin, size.y * (1 + give), size.z * thin);
       const world = (p: THREE.Vector3) => p.applyAxisAngle(vec(0, 1, 0), yaw).add(at);
+      loose_.sits(was === 'sit' && busy ? seat : null, size);
       loose_.run(dt, world(body.head()), world(body.hips.position.clone()), yaw, spin);
     },
   };

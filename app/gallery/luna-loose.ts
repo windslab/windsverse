@@ -11,6 +11,16 @@ const HAIR = `
   float loose = pow(clamp((1.0 - position.y) / .32, 0., 1.), 1.6) * (1. - smoothstep(.24, .3, abs(position.x)));
   transformed += uHem * loose + vec3(position.z, 0., -position.x) * uTwist * .25 * loose;`;
 
+/** Cloth lies on the seat she sits on: over its edge, up onto its top or out in front of it. */
+const SEAT = `
+  if (uSeat.z > 0. && abs(transformed.x) < uSeat.z) {
+    vec2 in_ = vec2(uSeat.y - transformed.z, uSeat.x - transformed.y);
+    if (in_.x > 0. && in_.y > 0.) {
+      if (in_.y < in_.x + .03) transformed.y = uSeat.x + .002 * fract(position.x * 91.);
+      else transformed.z = uSeat.y + .002;
+    }
+  }`;
+
 /** The waistband, which nobody sees, is drawn in: it would come through the shirt as she turns her hips. */
 const WAIST = `#include <begin_vertex>
   transformed.xz *= 1. - .17 * smoothstep(.75, .84, position.y);`;
@@ -41,34 +51,34 @@ export function loosen(scene: THREE.Object3D) {
     uSway: { value: new THREE.Vector3() },
     uHem: { value: new THREE.Vector3() },
     uTwist: { value: 0 },
+    /** How high the top of a seat is, where its edge, and how far it reaches to either side. */
+    uSeat: { value: new THREE.Vector3() },
   };
   scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const old = o.material as THREE.MeshStandardMaterial,
       hair = /^(Rambut|Jepit)$/.test(old.name),
       waist = old.name === 'Celana';
-    if (!hair && !waist && !/^(Kaos|Rib)$/.test(old.name)) return;
+    if (!hair && !waist && !/^(Kaos|Rib|Saku)$/.test(old.name)) return;
     // Her own: the mannequin in the Member Room stands still.
     const m = old.clone(),
       key = old.customProgramCacheKey();
     m.onBeforeCompile = (shader, renderer) => {
       old.onBeforeCompile.call(m, shader, renderer);
-      if (waist) {
-        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', WAIST);
-        return;
-      }
       Object.assign(shader.uniforms, uniforms);
+      if (waist)
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', WAIST);
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform vec3 uSway, uHem;\nuniform float uTwist;',
+          '#include <common>\nuniform vec3 uSway, uHem, uSeat;\nuniform float uTwist;',
         )
         .replace(
           '#include <skinning_vertex>',
-          `#include <skinning_vertex>\n{${hair ? HAIR : HEM}\n}`,
+          `#include <skinning_vertex>\n{${hair ? HAIR : (/^(Kaos|Rib)$/.test(old.name) ? HEM : '') + SEAT}\n}`,
         );
     };
-    m.customProgramCacheKey = () => key + (hair ? ' hair' : waist ? ' waist' : ' hem');
+    m.customProgramCacheKey = () => key + ' loose ' + old.name;
     o.material = m;
   });
   const hair = new Spring(13, 0.24),
@@ -89,6 +99,11 @@ export function loosen(scene: THREE.Object3D) {
         one.at.set(0, 0, 0);
         one.by.set(0, 0, 0);
       }
+    },
+    /** What she sits on, as she sees it. */
+    sits(on: { y: number; edge: number; half: number } | null, size: THREE.Vector3) {
+      if (on) uniforms.uSeat.value.set(on.y / size.y, -on.edge / size.z, on.half / size.x);
+      else uniforms.uSeat.value.set(0, 0, 0);
     },
     run(dt: number, head: THREE.Vector3, hips: THREE.Vector3, yaw: number, spin: number) {
       const h = Math.max(dt, 1e-3),

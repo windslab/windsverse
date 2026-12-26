@@ -1612,3 +1612,10 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Bagian celana di balik kaos sedikit dikecilkan (hanya saat digambar) supaya tidak menembus kaos ketika pinggang memutar.
 - Sendinya lalu dibuat lebih banyak bermain: lutut menekuk sampai sekitar 75° saat kaki mengayun, siku 15–65°, dan punggung melentur, miring dan memutar mengikuti langkah.
 - Lalu disesuaikan dengan cara manusia berjalan: kepala ditahan tetap tegak di ruang (anggukan 2°, sebelumnya 16°), panggul dan bahu berputar berlawanan hanya beberapa derajat, siku 22–48°. Lengan dibuka secukupnya supaya tangan tidak menembus celana dan lengan baju tidak menabrak kaos; ini diukur pada permukaan modelnya. **Kalau bajunya diganti, sudut lengan (`out` di `luna-moves.ts`) perlu diukur ulang.**
+
+## 92. Tangga dan kursi untuk Luna (26 Desember 2026)
+
+- **Tangga**: langkahnya mengikuti lebar anak tangga yang sebenarnya (library ±44 cm, planetarium 29 cm). Satu kaki per anak tangga, telapak seluruhnya di atas pijakan, dan kaki tidak lagi menembus tepi tangga. Pinggulnya naik dan turun dengan lembut.
+- **Duduk**: tinggi dan tepi depan tiap kursi diukur dari model perabotnya. Celana dan ujung kaos rata di atas dudukan (shader di `luna-loose.ts`). Di kursi tinggi kakinya menggantung dan berayun pelan.
+- **Tempat duduk** (tombol Duduk atau tombol E): kursi baca dan 7 tempat di bangku panjang library, bangku kayu Story of Winds, bangku Noisegasm, 4 tempat di sofa dan kursi kulit Member Room. Daftarnya `REST` di `wander.ts`. **Kalau perabot dipindah, angkanya harus ikut diubah.**
+- Belum bisa diduduki: bantal di jendela library (harus memanjat tangga kecil) dan bantal di tepi balkon atas.

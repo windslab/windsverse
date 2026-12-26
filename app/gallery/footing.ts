@@ -68,13 +68,15 @@ export const PLANS: Record<string, Plan> = {
 
 const RAD = Math.PI / 180;
 /** The library: the steps climb along the wall of the tower to a gallery (library.ts). */
-const tower = (x: number, z: number) => {
+const tower = (x: number, z: number, y = 0) => {
   const r = Math.hypot(x, z + 3.6);
   let a = Math.atan2(-(z + 3.6), x);
   if (a < -0.8) a += Math.PI * 2;
   const first = 8 * RAD,
     turn = (120 * RAD) / 18;
   if (r < 3.2 || a <= first || a > 218 * RAD) return 0.02;
+  // Under the gallery stands the long bench.
+  if (a > 128 * RAD && y < 1.5) return 0.02;
   return Math.min(18, Math.ceil((a - first) / turn - 1e-6)) * 0.17;
 };
 /** The planetarium: nine steps up, three levels of carpet, and steps between the rows (planetarium.ts). */
@@ -91,7 +93,7 @@ const dome = (x: number, z: number) => {
   return level + (r < 2.2 ? 0 : r < 3.8 ? 0.36 : 0.72);
 };
 /** How high the floor of a room is at a place in it. */
-export const FLOORS: Record<string, (x: number, z: number) => number> = {
+export const FLOORS: Record<string, (x: number, z: number, y?: number) => number> = {
   library: tower,
   telescope: dome,
   radio: (_, z) => (z < -3.218 ? 0.26 : 0),

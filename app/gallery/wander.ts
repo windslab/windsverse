@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AFLOAT, HILLS } from './afield';
 import { FLOORS, footing, PLANS } from './footing';
-import { luna as awaken, type Doing } from './luna-moves';
+import { luna as awaken, type Doing, type Seat } from './luna-moves';
 import { fetchLuna } from './mannequin';
 import { SEATS } from './sky-seats';
 
@@ -17,11 +17,40 @@ const GIRTH = 0.24,
   /** What the eye looks at, over her feet, and how far behind her it stays. */
   CHEST = 1.18,
   AWAY = 3;
-/** Somewhere to sit or lie: in the room, which way she faces, how high the seat, how far behind her. */
-type Spot = { x: number; z: number; way: number; y: number; back: number; lie?: number };
+/** Somewhere to sit or lie: where she stands before it, in the room, and which way she faces then. */
+type Spot = { x: number; z: number; way: number; on?: Seat; lie?: number; round?: boolean };
+/** How far from the edge of a seat she stands before she sits down. */
+const BEFORE = 0.16;
+/**
+ * A seat by the middle of its front edge, as measured on the furniture itself: `y` is how high its top is
+ * over the floor before it. When furniture moves, this has to follow.
+ */
+const sits = (x: number, z: number, way: number, y: number, half: number, deep = 0.2): Spot => ({
+  x: x + Math.sin(way) * BEFORE,
+  z: z + Math.cos(way) * BEFORE,
+  way,
+  on: { y, edge: BEFORE, deep, half },
+});
+/** The stool in the photo studio: she sits down on it from whichever side she comes. */
+const STOOL = { x: 1.5, z: -5.5, r: 0.17 };
 const REST: Record<string, Spot[]> = {
-  library: [{ x: -0.065, z: -3.135, way: -0.14, y: 0.5, back: 0.45 }],
-  member: [-4.85, -3.75].map((z) => ({ x: -2.18, z, way: Math.PI / 2, y: 0.42, back: 0.44 })),
+  library: [
+    sits(-0.056, -3.2, -0.14, 0.545, 0.27),
+    // The long bench along the wall, a place on each of its cushions.
+    ...Array.from({ length: 7 }, (_, k) => {
+      const a = ((128 + (k + 0.5) * (90 / 7)) * Math.PI) / 180,
+        [c, s] = [Math.cos(a), Math.sin(a)];
+      return sits(c * 3.33, -3.6 - s * 3.33, Math.atan2(-c, s), 0.49, 0.32);
+    }),
+  ],
+  camera: [
+    { ...STOOL, way: 0, on: { y: 0.605, edge: BEFORE, deep: STOOL.r, half: STOOL.r }, round: true },
+  ],
+  radio: [sits(0.72, -4.5, 0, 0.482, 0.3)],
+  member: [
+    ...[-5.05, -4.65, -3.75, -3.35].map((z) => sits(-2.44, z, Math.PI / 2, 0.51, 0.3)),
+    sits(1.02, -5.45, -0.75, 0.5, 0.27),
+  ],
   telescope: SEATS.map(({ x, z, row }, i) => {
     const a = Math.atan2(x, z),
       r = [1.93, 3.53, 5.03][row];
@@ -29,8 +58,6 @@ const REST: Record<string, Spot[]> = {
       x: Math.sin(a) * r,
       z: -6.35 + Math.cos(a) * r,
       way: a + Math.PI,
-      y: 0,
-      back: 0,
       lie: i,
     };
   }),
@@ -181,7 +208,7 @@ export function wander(world: {
       [u, v] = into(i, x, z);
     if (v < 0.05 && Math.abs(u) < 14 && (room !== null || Math.abs(u) < 1.6)) {
       if (ids[i] === 'windstopia') return hill?.(u, v) ?? 0.012;
-      return FLOORS[ids[i]]?.(u, v) ?? 0;
+      return FLOORS[ids[i]]?.(u, v, her?.root.position.y ?? 0) ?? 0;
     }
     return z > 0.86 ? 0.05 : z > 0.02 ? 0.09 : 0;
   };
@@ -209,7 +236,7 @@ export function wander(world: {
       state: LunaState = {
         ready: !!her && active && !entering,
         room,
-        rest: near ? (near.lie === undefined ? 'sit' : 'lie') : null,
+        rest: near ? (near.on ? 'sit' : 'lie') : null,
         doing: her?.doing ?? 'stand',
         seat,
       },
@@ -227,10 +254,20 @@ export function wander(world: {
     let best: Spot | null = null,
       least = 1.15;
     for (const spot of REST[ids[room]] ?? []) {
-      const d = Math.hypot(spot.x - u, spot.z - v);
-      if (spot.lie !== undefined && Math.abs(height(...outOf(room, spot.x, spot.z)) - floor) > 0.1)
-        continue;
-      if (d < least) [best, least] = [spot, d];
+      let one = spot;
+      if (spot.round) {
+        const way = Math.atan2(u - spot.x, v - spot.z),
+          far = STOOL.r + BEFORE;
+        one = { ...spot, way, x: spot.x + Math.sin(way) * far, z: spot.z + Math.cos(way) * far };
+      }
+      const d = Math.hypot(one.x - u, one.z - v);
+      if (d >= least || Math.abs(height(...outOf(room, one.x, one.z)) - floor) > 0.1) continue;
+      // Nothing may stand between her and the seat.
+      let free = true;
+      for (let k = 0.35; k < d && free; k += 0.1)
+        free =
+          clear(...outOf(room, one.x + ((u - one.x) * k) / d, one.z + ((v - one.z) * k) / d)) > 0.1;
+      if (free) [best, least] = [one, d];
     }
     return best;
   };
@@ -512,10 +549,10 @@ export function wander(world: {
         at.x += (sx - at.x) * (1 - Math.exp(-dt * 6));
         at.z += (sz - at.z) * (1 - Math.exp(-dt * 6));
         if (Math.abs(turnBy(root.rotation.y - to)) < 0.06 && her.speed < 0.05) {
-          if (then.lie === undefined) her.sit(then.y, then.back);
+          if (then.on) her.sit(then.on);
           else {
             her.lie();
-            seat = then.lie;
+            seat = then.lie ?? null;
           }
           then = null;
         }
