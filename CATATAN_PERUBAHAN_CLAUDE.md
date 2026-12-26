@@ -1604,7 +1604,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 ## 91. Jalan Luna dengan 12 prinsip animasi (26 Desember 2026)
 
-- `luna-moves.ts`: jalannya ditulis ulang dari empat pose kunci (menapak, turun, melintas, naik). Langkahnya lebih panjang dan lebih tenang (1,3 m/detik), tumit menapak dulu dan ujung kaki mendorong, ayunan tangan melengkung dengan siku dan tangan menyusul, dan sisi kiri dan kanan tidak persis sama.
+- `luna-moves.ts`: jalannya ditulis ulang dari empat pose kunci (menapak, turun, melintas, naik). Langkahnya lebih panjang dan lebih tenang (1,2 m/detik), tumit menapak dulu dan ujung kaki mendorong, ayunan tangan melengkung dengan siku dan tangan menyusul, dan sisi kiri dan kanan tidak persis sama.
 - Badan sedikit memipih saat menapak dan memanjang saat naik; ia menekuk lutut sebelum berangkat dan saat berhenti, lalu merapatkan kakinya.
 - `luna-loose.ts` (baru): rambut dan ujung kaos menyusul gerakan badan lalu mereda. Dihitung di kartu grafis, tanpa tulang tambahan; manekin Member Room tidak ikut bergerak.
 - Diperbaiki: pinggul yang turun mendadak tiap kaki menapak, dan lutut yang menekuk saat berdiri (kini lurus seperti modelnya).
+- Lalu dihaluskan lagi: telapak kaki berputar dalam satu gerakan utuh (tumit, telapak, ujung kaki, mengayun), pinggul naik turun tanpa berhenti, dan tangan berayun seperti bandul dengan lengan bawah sedikit menyilang ke depan badan.
+- Bagian celana di balik kaos sedikit dikecilkan (hanya saat digambar) supaya tidak menembus kaos ketika pinggang memutar.
