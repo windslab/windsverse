@@ -879,9 +879,9 @@ function perching(t: number, clock: number, on: Brink) {
 const HEIGHT = (t: number) => 0.0065 * Math.cos((t - 0.5) * Math.PI * 2),
   /** Down a step: she gives as she lands, comes up again on that leg, and lets herself down to the next. */
   LAND = loop([0, -0.004], [0.2, -0.016], [0.5, 0], [0.8, 0]),
-  BOUNCE = (t: number) => -0.005 + 0.006 * Math.cos((t - 0.4) * Math.PI * 2),
+  BOUNCE = loop([0.1, 0], [0.42, 0], [0.62, -0.003], [0.86, -0.017]),
   /** When she goes over from one step of the stairs to the next, in steps from the moment a foot lands. */
-  CARRY = { up: [-0.27, 0.4], down: [-0.45, 0.14] } as const,
+  CARRY = { up: [-0.18, 0.42], down: [-0.45, 0.14] } as const,
   /** The body gives as she drops, and stretches as she rises. */
   GIVE = loop([0, 0.1], [0.24, -1], [0.54, 0.2], [0.8, 1]),
   /** How a foot tips, from the moment its heel lands to the next time: over the heel, flat, up onto the
@@ -1100,7 +1100,7 @@ export function luna(scene: THREE.Object3D) {
       pace = speed + round,
       // Coming to a stop she does not hang in the middle of a step: she sets her feet together.
       go = pace > (wanted ? 0.04 : 0.45),
-      stand = lerp(lerp(0.58, 0.38, trot), slope > 0 ? 0.53 : 0.54, steep);
+      stand = lerp(lerp(0.58, 0.38, trot), slope > 0 ? 0.52 : 0.54, steep);
     // From rest her right foot goes first, at once.
     if (go && !going) phase = stand - 0.5;
     if (go !== going) dipping -= go ? 0.3 : 0.24;
@@ -1199,7 +1199,7 @@ export function luna(scene: THREE.Object3D) {
             // stands on stays straight; then she pushes off her toes.)
             smoothstep(
               q,
-              stand * lerp(0.52, slope > 0 ? 0.68 : 0.62, steep),
+              stand * lerp(0.52, slope > 0 ? 0.78 : 0.62, steep),
               stand * lerp(1.04, slope > 0 ? 1 : 1.04, steep),
             ) * lerp(44, slope > 0 ? 58 : 30, steep);
         const tip = go
@@ -1316,6 +1316,8 @@ export function luna(scene: THREE.Object3D) {
       // No two steps are quite the same, and no two sides.
       odd = Math.sin(clock * 0.9) * 0.5 + Math.sin(clock * 0.37 + 1) * 0.5,
       flat_ = 1 - steep,
+      // Up the stairs she bends into the push and straightens as she comes up, not the other way round.
+      rising = Math.max(0, upward),
       walk: Pose = {
         // Over whichever foot she stands on: the hips lead, and what hangs on what follows a little later:
         // back, chest, neck, head.
@@ -1331,17 +1333,17 @@ export function luna(scene: THREE.Object3D) {
           0.012 + 0.006 * wave(2.6) + 0.012 * Math.max(0, upward),
         ),
         pelvis: turn(
-          2.5 + 1.3 * wave(1.6) + 2 * Math.max(0, upward) + trot * 3,
+          2.5 + (1.3 + rising) * wave(1.6 - 2.7 * rising) + 2 * Math.max(0, upward) + trot * 3,
           -8 * c * w,
           4.4 * Math.sin(a + 0.1) * w,
         ),
         spine: turn(
-          1 + 8 * Math.max(0, upward) + trot * 2 + 1.8 * wave(1.9),
+          1 + 8 * Math.max(0, upward) + trot * 2 + (1.8 + rising) * wave(1.9 - 2.7 * rising),
           7.5 * Math.cos(a + 0.1) * w,
           -4.4 * Math.sin(a + 0.1) * w - bank * 4,
         ),
         chest: turn(
-          0.5 + 6 * Math.max(0, upward) + 1.6 * wave(2.5),
+          0.5 + 6 * Math.max(0, upward) + (1.6 + rising) * wave(2.5 - 2.7 * rising),
           (9 + odd * 0.8) * Math.cos(a + 0.05) * w,
           -1.4 * Math.sin(a) * w - bank * 3,
         ),
@@ -1406,15 +1408,19 @@ export function luna(scene: THREE.Object3D) {
     // She bows into it as she gives in her knees, and straightens again.
     mixed.spine.multiply(turn(-dip * 220));
     mixed.neck.multiply(turn(dip * 120));
-    give = GIVE(beat) * much * (flat_ + 1.3 * steep) * 0.006 + dip * 0.5;
+    give =
+      GIVE(beat + 0.22 * Math.max(0, upward)) * much * (flat_ + 1.3 * steep) * 0.006 + dip * 0.5;
     // On stairs she stands on a straight leg and goes over to the next one in a single movement, about the
     // moment it lands: only the leg in the air is bent.
     const lands = euclideanModulo(beat, 1),
       moves = (carry += ((go ? Math.abs(upward) : 0) - carry) * (1 - Math.exp(-dt * 9)));
     const b_ = lands < 0.5 ? lands : lands - 1,
       [s0, s1] = upward > 0 ? CARRY.up : CARRY.down,
-      // (Up evenly, or it would look like a hop.)
-      carried = upward > 0 ? smoothstep(b_, s0, s1) : THREE.MathUtils.smootherstep(b_, s0, s1);
+      // (Up as anything goes that is pushed: quickest just after the push, and slower and slower to the top.)
+      carried =
+        upward > 0
+          ? 1 - (1 - clamp((b_ - s0) / (s1 - s0), 0, 1) ** 1.4) ** 2.2
+          : THREE.MathUtils.smootherstep(b_, s0, s1);
     // (The foot that lands about now, and the one she leaves.)
     const lead = (() => {
       const q0 = euclideanModulo(phase, 1);

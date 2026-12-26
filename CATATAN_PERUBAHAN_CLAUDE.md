@@ -1673,3 +1673,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 ## 101. Naik tangga tanpa melompat (26 Desember 2026)
 
 - Badan Luna dulu berpindah ke anak tangga berikutnya terlalu cepat (sampai 1,3 meter per detik) dan kedua kakinya sempat lepas dari lantai. Sekarang perpindahannya lebih panjang dan rata (paling cepat 0,67 meter per detik), dan kaki belakang baru lepas setelah kaki depan mendarat. Kaki yang menapak tetap lurus.
+
+## 102. Dorongan naik tangga yang benar (26 Desember 2026)
+
+- Pantulannya dulu terbalik: kecepatan naiknya merata, dan badan paling condong justru di puncak. Sekarang badan turun sedikit sebelum kaki mendarat, mendorong cepat, lalu makin pelan sampai puncak, seperti benda yang dilempar ke atas.
+- Badan paling condong saat mendorong (sekitar 18 derajat) dan tegak lagi di puncak (sekitar 8 derajat).
