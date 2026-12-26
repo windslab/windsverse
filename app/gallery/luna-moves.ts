@@ -455,13 +455,16 @@ function sitting(t: number, clock: number, seat: Seat): Pose {
 /** Lying back against the slope behind a row of the planetarium. Lasts LIE seconds. */
 export const LIE = 5.4;
 const DOWN = {
-  // (She sits down first, and moves forward as she leans back: with her head before the head rest.)
+  // (One leg goes out before her as she lets herself down on her hands, and the other as she lands: so
+  // that no knee comes up against her chest. As she leans back she moves forward, with her head before
+  // the head rest.)
   hips: track3(
     [0, [0, 0.8, 0]],
-    [0.3, [0.01, 0.776, 0.015]],
-    [1.15, [0.05, 0.36, -0.1]],
-    [1.65, [0.03, 0.127, -0.165]],
-    [1.85, [0.02, 0.12, -0.17]],
+    [0.3, [0.02, 0.776, 0]],
+    [0.85, [-0.04, 0.6, -0.05]],
+    [1.35, [-0.03, 0.36, -0.14]],
+    [1.75, [0, 0.127, -0.165]],
+    [1.95, [0, 0.12, -0.17]],
     [2.5, [0, 0.12, -0.165]],
     [3.8, [0, 0.125, 0.06]],
     [4.5, [0, 0.125, 0.09]],
@@ -471,15 +474,16 @@ const DOWN = {
   pelvis: track(
     [0, 0],
     [0.3, 5],
-    [1.1, 30],
-    [1.7, -8],
-    [2.4, -16],
+    [0.8, 14],
+    [1.35, -8],
+    [1.75, -17],
+    [2.4, -21],
     [3.8, -73],
     [4.6, -78],
     [LIE, -78],
   ),
-  spine: track([0, 0], [1.1, 16], [1.7, 12], [2.4, 14], [3.6, 16], [LIE, 12]),
-  chest: track([0, 0], [1.1, 8], [1.7, 8], [2.4, 12], [3.6, 18], [LIE, 16]),
+  spine: track([0, 0], [0.8, 8], [1.4, 3], [2.4, 4], [3.6, 16], [LIE, 12]),
+  chest: track([0, 0], [0.8, 4], [1.4, 3], [2.4, 6], [3.6, 18], [LIE, 16]),
   neck: track([0, 0], [1.1, -8], [1.7, 2], [2.6, 8], [3.6, 15], [LIE, 8]),
   head: track([0, 0], [0.35, 14], [1.1, -4], [1.7, 6], [2.6, 8], [3.7, 9], [4.7, 1], [LIE, 1]),
   look: track([0, 0], [0.35, -26], [1.1, -20], [1.8, -6], [2.5, 0], [LIE, 0]),
@@ -489,16 +493,16 @@ const DOWN = {
   belly: track([0, 0], [3.4, 0], [4.4, 1], [LIE, 1]),
   /** The legs go out one after the other, and the ankles cross. */
   far: [
-    track([0, 0], [2.0, 0], [2.65, 0.4], [3.8, 0.66], [LIE, 0.69]),
-    track([0, 0], [2.45, 0], [3.1, 0.44], [3.9, 0.66], [4.6, 0.715], [LIE, 0.72]),
+    track([0, 0], [0.3, 0], [0.85, 0.42], [1.75, 0.47], [2.5, 0.47], [3.8, 0.66], [LIE, 0.69]),
+    track([0, 0], [0.75, 0], [1.4, 0.46], [2.5, 0.49], [3.9, 0.66], [4.6, 0.715], [LIE, 0.72]),
   ],
   lift: [
-    track([0, 0], [2.0, 0], [2.3, 0.045], [2.65, 0], [LIE, 0]),
+    track([0, 0], [0.3, 0], [0.58, 0.06], [0.88, 0], [LIE, 0]),
     track(
       [0, 0],
-      [2.45, 0],
-      [2.75, 0.045],
-      [3.1, 0],
+      [0.75, 0],
+      [1.08, 0.05],
+      [1.42, 0],
       [3.9, 0],
       [4.25, 0.15],
       [4.6, 0.085],
@@ -522,7 +526,9 @@ function lying(t: number, clock: number): Pose {
       at: vec(lerp(w * WIDE, i ? 0.05 : 0.07, i ? cross : cross * 0.6), up, out + 0.01),
       yaw: lerp(w * 7, w * (i ? -4 : 18), smoothstep(out, 0, 0.4)),
       tip: tip + (i ? 0 : 0) + Math.sin(clock * 0.8 + i) * 2 * cross,
-      splay: lerp(0.05, 0.3, smoothstep(t, 0.7, 1.6)) * (1 - 0.6 * smoothstep(out, 0, 0.3)),
+      splay:
+        lerp(0.05, 0.12, smoothstep(t, 0.7, 1.6)) +
+        0.45 * Math.sin(Math.PI * smoothstep(t, i ? 0.7 : 0.3, i ? 2.3 : 1.7)),
     };
   };
   const arm = (w: 1 | -1): Arm => ({
@@ -557,9 +563,9 @@ function lying(t: number, clock: number): Pose {
 
 /**
  * A ladder up to a window seat (library.ts), from where she stands before it: how high the cushion is, how
- * many rungs there are, and on which side of the window the pillow lies: 1 for her left.
+ * many rungs there are, on which side of the window the pillow lies (1 for her left), and half its width.
  */
-export type Ladder = { seat: number; rungs: number; side: 1 | -1 };
+export type Ladder = { seat: number; rungs: number; side: 1 | -1; half: number };
 const RUNG = (k: number) => (k ? 0.02 + 0.25 * k : 0),
   /** When the first foot goes up, and how long each rung takes. */
   UP_ = 0.4,
@@ -591,7 +597,9 @@ const moves =
   };
 /** Told as one sees it standing before the ladder: x to her left, z into the window. */
 function climbing(t: number, clock: number, on: Ladder) {
-  const { seat, rungs, side: s } = on,
+  const { seat, rungs, side: s, half } = on,
+    /** Where she sits, how far to the side: before the pillow. */
+    x = half - 0.35,
     top = UP_ + BEAT * rungs,
     // The foot that goes first, so that the last rung is stepped on by the right one.
     first = rungs % 2 ? 1 : 0,
@@ -615,14 +623,15 @@ function climbing(t: number, clock: number, on: Ladder) {
       [
         top + 0.9 + late * 0.9,
         top + 1.3 + late * 0.9,
-        [-s * 0.12, seat, 0.84 + s * w * 0.09],
+        [s * (x - 0.22), seat, 0.84 + s * w * 0.09],
         0,
         0.05,
       ],
       [
-        top + 2.35 + late * 0.6,
-        top + 2.8 + late * 0.6,
-        [-s * 0.33, seat, 0.84 + s * w * 0.085],
+        // Out before her already as she goes down, so that her knees stay off her chest.
+        top + 1.66 + late * 0.75,
+        top + 2.08 + late * 0.75,
+        [s * (x - 0.63), seat, 0.84 + s * w * 0.085],
         0,
         0.03,
       ],
@@ -651,21 +660,23 @@ function climbing(t: number, clock: number, on: Ladder) {
   hip.push(
     [top + 0.45, [0, RUNG(rungs) + 0.68, 0.24]],
     [top + 0.95, [0, seat + 0.62, 0.53]],
-    [top + 1.45, [-s * 0.03, seat + 0.66, 0.78]],
-    [top + 1.65, [-s * 0.03, seat + 0.64, 0.83]],
-    [top + 2.35, [s * 0.09, seat + 0.13, 0.84]],
-    [top + 2.6, [s * 0.1, seat + 0.108, 0.84]],
-    [top + 3.4, [s * 0.12, seat + 0.11, 0.84]],
+    [top + 1.45, [s * (x - 0.22), seat + 0.68, 0.78]],
+    [top + 1.7, [s * (x - 0.2), seat + 0.67, 0.83]],
+    [top + 2.15, [s * (x - 0.08), seat + 0.46, 0.84]],
+    [top + 2.6, [s * (x - 0.02), seat + 0.13, 0.84]],
+    [top + 2.8, [s * x, seat + 0.108, 0.84]],
+    [top + 3.4, [s * x, seat + 0.11, 0.84]],
   );
   const hips = track3(...hip)(t),
     /** From the ladder to the seat, round to the side, and down. */
     in_ = smoothstep(t, top + 0.2, top + 1),
     round = track([0, 0], [top + 0.75, 0], [top + 1.75, 1], [top + 3, 1])(t),
-    down = track([0, 0], [top + 1.55, 0], [top + 2.4, 1], [top + 3, 1])(t),
+    down = track([0, 0], [top + 1.6, 0], [top + 2.65, 1], [top + 3, 1])(t),
     done = smoothstep(t, top + 2.5, top + 3.5),
+    lean = smoothstep(t, top + 1.8, top + 2.4),
     climb = smoothstep(t, 0.1, 0.7) * (1 - in_),
     beat = Math.sin(((t - UP_) / BEAT) * Math.PI) * climb * (first ? 1 : -1),
-    bow = Math.sin(Math.PI * smoothstep(t, top + 1.5, top + 2.75)),
+    bow = Math.sin(Math.PI * smoothstep(t, top + 1.5, top + 2.6)),
     air = Math.sin(clock * 1.6) * done,
     // Out of the window for a while, and back into the room.
     gaze = lerp(-12, 40, 0.5 + 0.5 * Math.tanh(Math.sin(clock * 0.33 + 1.2) * 3)) * done * s,
@@ -677,8 +688,8 @@ function climbing(t: number, clock: number, on: Ladder) {
   hips.x += beat * -0.018;
   const pose: Pose = {
     hips: vec(0, hips.y - base, 0),
-    pelvis: turn(9 * climb + 16 * in_ * (1 - down) + bow * 22 - 15 * done, beat * 5, beat * 4),
-    spine: turn(3 * climb + 8 * in_ * (1 - down) + bow * 8 + 6 * done, beat * -4, beat * -5),
+    pelvis: turn(9 * climb + 16 * in_ * (1 - down) + bow * 5 - 17 * lean, beat * 5, beat * 4),
+    spine: turn(3 * climb + 8 * in_ * (1 - down) + bow * 3 + 6 * done, beat * -4, beat * -5),
     chest: turn(
       2 * climb + 4 * in_ * (1 - down) + 7 * done + air * 0.8,
       beat * -5 + gaze * 0.1,
@@ -698,7 +709,10 @@ function climbing(t: number, clock: number, on: Ladder) {
         yaw: lerp(w * 5, -s * 90 + w * 6, on_) - face,
         tip: 14 * busy + 4 * climb,
         free: busy > 0,
-        splay: 0.22 * climb * (0.4 + busy) + 0.05 * done,
+        splay:
+          0.22 * climb * (0.4 + busy) +
+          0.05 * done +
+          0.45 * Math.sin(Math.PI * smoothstep(t, top + 1.6, top + 2.9)),
       };
     }) as [Foot, Foot],
     arms: hands.map(({ p }, i): Arm => {
@@ -716,14 +730,14 @@ function climbing(t: number, clock: number, on: Ladder) {
         to:
           lap || prop
             ? vec(w * 0.24, Math.max(0.05, hips.y - base - 0.09), -0.02).lerp(
-                vec(w * 0.1, 0.475 + air * 0.002, 0.235),
+                vec(w * 0.1, 0.4 + air * 0.002, 0.24),
                 lap,
               )
             : own(p),
         held:
           lap || prop
             ? facing(vec(w * 0.4, -0.3, 1), vec(0, -1, -0.1)).slerp(
-                facing(vec(-w * 0.25, -0.62, 0.8), vec(0, -0.8, -0.62)),
+                facing(vec(-w * 0.3, 0.1, 1), vec(0, -1, 0.1)),
                 lap,
               )
             : out.clone().multiply(facing(vec(-w * 0.2, 0.3, 1), vec(-w, 0, 0.1))),
@@ -746,95 +760,76 @@ function climbing(t: number, clock: number, on: Ladder) {
  * `edge`, and a ledge so far below it that her feet hang over that.
  */
 export type Brink = { near: number; edge: number; top: number; drop: number };
-const PERCH = 3.9;
-/** She steps onto the cushion, lets herself down on it, and swings her legs over the edge. */
+/** When she stands on the ledge, and when she sits. */
+const DOWN_ON = 2.15,
+  PERCH = DOWN_ON + SIT;
+/** Over the cushion and down onto the ledge, one foot after the other; there she sits down as on a chair. */
 function perching(t: number, clock: number, on: Brink) {
-  const { edge, top, drop } = on,
-    mid = edge - 0.19,
-    sat = edge - 0.2,
-    hips = track3(
+  const { near, edge, top, drop } = on,
+    low = top - drop,
+    end = edge + 0.16,
+    seat: Seat = { y: drop, edge: 0.16, deep: 0.2, half: 0.4 };
+  if (t >= DOWN_ON)
+    return {
+      pose: sitting(t - DOWN_ON, clock, seat),
+      at: vec(0, low, end),
+      face: 0,
+      sits: seat as Seat | null,
+    };
+  const hips = track3(
       [0, [0, 0.8, 0]],
-      [0.3, [0.02, 0.785, 0.01]],
-      [0.8, [-0.03, 0.8, mid * 0.5]],
-      [1.25, [0.01, top + 0.77, mid - 0.04]],
-      [1.5, [0, top + 0.7, mid - 0.06]],
-      [2.2, [0, top + 0.14, mid - 0.17]],
-      [2.4, [0, top + 0.108, mid - 0.17]],
-      [2.75, [-0.012, top + 0.13, mid - 0.1]],
-      [3.2, [0, top + LAP, sat]],
-      [PERCH, [0, top + LAP, sat]],
+      [0.3, [0.025, 0.785, 0.02]],
+      [0.72, [-0.02, 0.81, near + 0.08]],
+      [1.05, [0.03, 0.79, edge - 0.17]],
+      [1.55, [0.02, low + 0.79, end - 0.09]],
+      [1.9, [-0.01, low + 0.775, end - 0.01]],
+      [DOWN_ON, [0, low + 0.803, end]],
     )(t),
-    down = smoothstep(t, 1.45, 2.3),
-    over = smoothstep(t, 2.3, 3.2),
-    done = smoothstep(t, 2.9, PERCH),
-    bow = track(
-      [0, 0],
-      [0.4, 9],
-      [1.2, 8],
-      [1.85, 40],
-      [2.4, 10],
-      [2.8, -14],
-      [3.3, -2],
-      [PERCH, -3],
-    )(t),
-    look = track([0, 0], [0.3, 20], [1.3, 24], [2, 6], [2.7, 16], [3.4, 4], [PERCH, 0])(t),
-    air = Math.sin(clock * 1.7),
-    base = lerp(hips.y - 0.8, top - drop, down),
-    // Her soles do not reach the ledge: they hang above it, and swing a little.
-    hang = top + LAP - 0.045 - SHIN - ANKLE,
-    own = (p: THREE.Vector3) => p.sub(vec(hips.x, base, hips.z));
+    sinks = Math.sin(Math.PI * smoothstep(t, 0.95, 1.95)),
+    look = track([0, 0], [0.3, 20], [1.3, 26], [1.9, 8], [DOWN_ON, 0])(t),
+    base = track([0, 0], [0.9, 0], [1.6, low], [DOWN_ON, low])(t),
+    at = vec(hips.x, base, hips.z);
   const pose: Pose = {
     hips: vec(0, hips.y - base, 0),
-    pelvis: turn(bow * 0.62),
-    spine: turn(bow * 0.3 + done * (2 + air * 0.4)),
-    chest: turn(bow * 0.18 + done * air * 0.8),
-    neck: turn(-bow * 0.2 + look * 0.3),
-    head: turn(-bow * 0.5 + look * 0.7 + done * 5, done * Math.sin(clock * 0.4) * 16),
+    pelvis: turn(sinks * 4),
+    spine: turn(sinks * 3),
+    chest: turn(sinks * 2),
+    neck: turn(look * 0.3),
+    head: turn(look * 0.7 - sinks * 6),
     feet: [0, 1].map((i): Foot => {
       const w = i ? -1 : 1,
         // Her right foot goes first.
-        late = i ? 0 : 0.45,
-        swing = Math.sin(clock * 1.5 + i * 2.4) * 0.035 * done,
         { p, busy } = moves(
           [w * WIDE, 0, 0],
-          [0.32 + late, 0.8 + late, [w * 0.095, top, mid], 0, 0.06],
-          [2.35 + late * 0.75, 2.9 + late * 0.75, [w * WIDE, hang, sat + THIGH + 0.042], 0, 0.035],
-        )(t),
-        out = smoothstep(t, 2.5 + late * 0.75, 3 + late * 0.75);
-      p.z += swing;
-      p.y += swing * swing * 2;
+          ...((i
+            ? [
+                [0.25, 0.68, [w * 0.1, top, near + 0.16], 0, 0.05],
+                [1.0, 1.5, [w * WIDE, low, end], 0, 0.05],
+              ]
+            : [
+                [0.6, 1.02, [w * 0.1, top, edge - 0.14], 0, 0.05],
+                [1.5, 1.98, [w * WIDE, low, end], 0, 0.06],
+              ]) as [number, number, V3, number, number][]),
+        )(t);
       return {
-        at: own(p),
+        at: p.sub(at),
         yaw: w * 7,
-        tip: 12 * busy * (1 - out) + (16 - swing * 160) * out,
-        splay: 0.12 * down * (1 - over) - 0.05 * over,
-        free: busy > 0 || out > 0,
+        tip: 14 * busy,
+        splay: 0.15 * sinks,
+        free: busy > 0,
       };
     }) as [Foot, Foot],
-    arms: [0, 1].map((i): Arm => {
-      const w = i ? -1 : 1,
-        prop = smoothstep(t, 1.55 + i * 0.1, 2.1 + i * 0.1),
-        lap = smoothstep(t, 3 + i * 0.14, 3.7 + i * 0.14);
-      return {
+    // Her arms go out to the sides to keep her balance.
+    arms: [0, 1].map(
+      (): Arm => ({
         ...still(),
-        swing: 3 - 14 * Math.sin(Math.PI * smoothstep(t, 0.4, 1.9)),
-        to: vec(w * 0.29, top + 0.035 - base, -0.03).lerp(
-          vec(w * 0.09, top + LAP + 0.115 - base + air * 0.001, 0.235),
-          lap,
-        ),
-        held: facing(vec(w * 0.25, -0.35, 1), vec(0, -1, -0.1)).slerp(
-          facing(vec(-w * 0.55, -0.18, 0.8), vec(0, -1, -0.1)),
-          lap,
-        ),
-        elbow: vec(w, 0.1, -0.7),
-        much: prop,
-        curl: lerp(14, 8, prop),
-      };
-    }) as [Arm, Arm],
+        swing: 3 - 10 * sinks,
+        out: still().out + 16 * sinks,
+        bend: 16 + 14 * sinks,
+      }),
+    ) as [Arm, Arm],
   };
-  const lies: Seat | null =
-    down > 0.05 ? { y: top - base, edge: hips.z - edge, deep: 0.4, half: 0.6 } : null;
-  return { pose, at: vec(hips.x, base, hips.z), face: 0, sits: lies };
+  return { pose, at, face: 0, sits: null };
 }
 
 // ---- The walk. The four poses it goes through, told for one step from the moment a heel lands: contact,
@@ -926,7 +921,7 @@ export function luna(scene: THREE.Object3D) {
     was: Doing = 'stand',
     /** How far through what she does she is, in seconds. */
     along = 0,
-    ladder: Ladder | Brink = { seat: 1.9, rungs: 7, side: 1 },
+    ladder: Ladder | Brink = { seat: 1.9, rungs: 7, side: 1, half: 0.7 },
     seat: Seat = { y: 0.45, edge: 0.16, deep: 0.2, half: 0.3 },
     blend = 1;
   /** Where she stood, and which way she looked, before she went up. */

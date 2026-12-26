@@ -1627,3 +1627,5 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - **Tepi balkon library**: 6 bantal di tepi balkon atas bisa diduduki, dengan kaki menggantung di atas undakan di bawahnya.
 - Kamera di tangga dan balkon library tidak lagi terjepit di rak buku.
 - Tempat-tempatnya ada di `REST` (`up`) di `wander.ts`; gerakannya `climbing` dan `perching` di `luna-moves.ts`.
+- **Lutut tidak lagi menembus dada** saat duduk dan berdiri (planetarium, jendela, balkon): satu kaki diluruskan ke depan dulu, kaki kedua menyusul saat badannya mendarat. Di balkon dia melangkah turun ke undakan, lalu duduk seperti di kursi. Diukur di model: dari 28 cm menjadi 0-1 cm.
+- **Jendela library diperbesar**: 0,96 x 1,8 m menjadi 1,4 x 2,3 m, supaya kakinya bisa berselonjor. **Kalau lebarnya diubah lagi, ubah juga `half` (setengah lebar) di `REST`, `wander.ts`.**

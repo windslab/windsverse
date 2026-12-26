@@ -94,8 +94,9 @@ const WINDOWS = [
   k: w.k,
   a: FIRST + (w.k + 0.5) * TURN,
   y: Math.round((w.y - 0.2) / COURSE) * COURSE + 0.2,
-  w: 0.96,
-  h: 1.8,
+  // Wide enough to sit in sideways with one's legs out.
+  w: 1.4,
+  h: 2.3,
 }));
 
 /** One brick, one unit wide and high, with its edges knocked off. */
@@ -239,7 +240,7 @@ function masonry(coarse: boolean) {
         put.push(m);
       };
     const sill = one.w / 2 + RIM,
-      count = 9;
+      count = Math.round((sill * 2) / 0.151);
     for (let i = 0; i < count; i++)
       brick(((i + 0.5) / count - 0.5) * sill * 2, -RIM / 2, Math.PI / 2, RIM, (sill * 2) / count);
     // From the sill up to the point, on either side.
@@ -733,7 +734,7 @@ function joinery(
       deep = R + NICHE - front,
       foot = (one.k + 1) * RISE;
     piece(one.a, 0, front + deep / 2, one.y - 0.045, one.w + 0.02, 0.052, deep);
-    for (const off of [-0.34, 0.34])
+    for (const off of [-0.5, 0.5])
       piece(one.a, off, (front + R) / 2 + 0.02, one.y - 0.2, 0.04, 0.155, R - front - 0.08);
     for (const off of [-0.19, 0.19])
       piece(one.a, off, front - 0.045, foot, 0.036, one.y + 0.34 - foot, 0.05);

@@ -52,7 +52,7 @@ const REST: Record<string, Spot[]> = {
     // Up the ladders on the stairs to the seats in the windows.
     ...[3, 8, 13].map((k, i) => ({
       ...round(8 + ((k + 0.5) * 120) / 18, 3.72, 1),
-      up: { seat: [1.895, 1.917, 1.939][i], rungs: 7, side: i % 2 ? -1 : 1 } as Ladder,
+      up: { seat: [1.895, 1.917, 1.939][i], rungs: 7, side: i % 2 ? -1 : 1, half: 0.7 } as Ladder,
     })),
     // The cushions along the edge of the gallery, with one's feet over the ledge.
     ...Array.from({ length: 6 }, (_, k) => ({
