@@ -877,6 +877,8 @@ function perching(t: number, clock: number, on: Brink) {
 /** How high her hips are: low while both feet are on the ground, high as she passes over one, and always
  *  on the way from one to the other. */
 const HEIGHT = (t: number) => 0.0065 * Math.cos((t - 0.5) * Math.PI * 2),
+  /** Down a step: she gives as she lands, comes up again on that leg, and lets herself down to the next. */
+  LAND = loop([0, -0.042], [0.13, -0.034], [0.4, 0.02], [0.57, 0.016], [0.83, -0.034]),
   BOUNCE = (t: number) => -0.02 + 0.022 * Math.cos((t - 0.68) * Math.PI * 2),
   /** The body gives as she drops, and stretches as she rises. */
   GIVE = loop([0, 0.1], [0.24, -1], [0.54, 0.2], [0.8, 1]),
@@ -1095,7 +1097,7 @@ export function luna(scene: THREE.Object3D) {
       pace = speed + round,
       // Coming to a stop she does not hang in the middle of a step: she sets her feet together.
       go = pace > (wanted ? 0.04 : 0.45),
-      stand = lerp(lerp(0.58, 0.38, trot), slope > 0 ? 0.55 : 0.6, steep);
+      stand = lerp(lerp(0.58, 0.38, trot), slope > 0 ? 0.48 : 0.56, steep);
     // From rest her right foot goes first, at once.
     if (go && !going) phase = stand - 0.5;
     if (go !== going) dipping -= go ? 0.3 : 0.24;
@@ -1186,7 +1188,9 @@ export function luna(scene: THREE.Object3D) {
       if (!one) {
         const f = planted[i]!;
         // It lands on the heel, rolls over, and leaves from the ball.
-        const land = (1 - smoothstep(q, 0, 0.11)) * lerp(-21, slope < 0 ? 22 : 0, steep),
+        const land =
+            (1 - smoothstep(q, 0, lerp(0.11, slope < 0 ? 0.24 : 0.11, steep))) *
+            lerp(-21, slope < 0 ? 22 : 0, steep),
           leave =
             // (Up the stairs she is on her toes behind before the other foot takes her weight: that carries her
             // up, and keeps her from sinking between the steps.)
@@ -1222,7 +1226,7 @@ export function luna(scene: THREE.Object3D) {
           Math.sin(Math.PI * u) ** 1.5 *
             lerp(
               go ? 0.035 + trot * 0.09 : 0.03,
-              rise < -0.03 ? 0.03 : 0.085,
+              rise < -0.03 ? 0.03 : 0.06,
               one.climb ? 1 : steep,
             ),
           LIFT(u),
@@ -1322,23 +1326,23 @@ export function luna(scene: THREE.Object3D) {
             // Up the stairs every step is a small spring: she gives as she takes her weight on the new foot,
             // pushes herself up over it, and is lightest just before the next one lands.
             BOUNCE(beat) * Math.max(0, upward) +
-            0.009 * Math.cos((beat - 0.75) * Math.PI * 2) * Math.max(0, -upward) -
+            LAND(beat) * Math.max(0, -upward) -
             // (Down a step she goes with softer knees.)
             0.024 * Math.max(0, -upward),
           0.012 + 0.006 * wave(2.6) + 0.012 * Math.max(0, upward),
         ),
         pelvis: turn(
-          2.5 + 1.3 * wave(1.6) + 6 * Math.max(0, upward) + trot * 3,
+          2.5 + 1.3 * wave(1.6) + 2 * Math.max(0, upward) + trot * 3,
           -8 * c * w,
           4.4 * Math.sin(a + 0.1) * w,
         ),
         spine: turn(
-          1 + 6 * Math.max(0, upward) + trot * 2 + 1.8 * wave(1.9),
+          1 + 8 * Math.max(0, upward) + trot * 2 + 1.8 * wave(1.9),
           7.5 * Math.cos(a + 0.1) * w,
           -4.4 * Math.sin(a + 0.1) * w - bank * 4,
         ),
         chest: turn(
-          0.5 + 4 * Math.max(0, upward) + 1.6 * wave(2.5),
+          0.5 + 6 * Math.max(0, upward) + 1.6 * wave(2.5),
           (9 + odd * 0.8) * Math.cos(a + 0.05) * w,
           -1.4 * Math.sin(a) * w - bank * 3,
         ),
@@ -1403,7 +1407,7 @@ export function luna(scene: THREE.Object3D) {
     // She bows into it as she gives in her knees, and straightens again.
     mixed.spine.multiply(turn(-dip * 220));
     mixed.neck.multiply(turn(dip * 120));
-    give = GIVE(beat) * much * (flat_ + 1.3 * Math.max(0, upward)) * 0.006 + dip * 0.5;
+    give = GIVE(beat) * much * (flat_ + 1.3 * steep) * 0.006 + dip * 0.5;
     // Never higher than both legs can reach.
     const free = mixed.hips.y;
     sinks = steps.some((one) => one?.climb)
@@ -1432,7 +1436,7 @@ export function luna(scene: THREE.Object3D) {
     // On stairs a leg lets go of her, and takes her weight, softly.
     const need = free - mixed.hips.y;
     const step_ = clamp(need, sunk - dt * 0.7, sunk + dt * 0.8);
-    if (upward > 0.05 && dt > 0) {
+    if (Math.abs(upward) > 0.05 && dt > 0) {
       // Up she comes like a spring let go: slowly first, then quickly, and it dies away at the top.
       const was_ = sunk;
       sinking += ((need - sunk) * 340 - sinking * 24) * Math.min(dt, 0.034);

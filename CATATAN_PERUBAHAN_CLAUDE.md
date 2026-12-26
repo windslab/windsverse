@@ -1658,3 +1658,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 - Dulu badan Luna naik mendadak di setiap anak tangga, lalu datar. Sekarang badannya turun sedikit saat kaki mendarat, terdorong naik seperti pegas, dan melambat halus di puncak (`BOUNCE` dan `sinking` di `luna-moves.ts`).
 - Kaki belakang lepas sedikit lebih awal, supaya dorongannya tidak tertahan.
+
+## 99. Kaki lebih lurus saat naik, dan memantul saat turun (26 Desember 2026)
+
+- **Naik**: kaki belakang lepas tepat saat kaki depan mendarat, sehingga kedua lutut tidak lagi menekuk bersamaan. Condongnya sekarang dari punggung, bukan dari pinggul yang menonjol ke belakang, dan kaki tidak diangkat setinggi dulu.
+- **Turun**: badan memberi saat mendarat, naik lagi di atas kaki itu, lalu turun halus ke anak tangga berikutnya (`LAND` di `luna-moves.ts`). Kecepatan jatuhnya turun dari 1,2 menjadi di bawah 1 meter per detik.
