@@ -13,7 +13,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const GIRTH = 0.24,
   /** On the stairs of the library, where there is hardly more room than she needs. */
   SLIM = 0.12,
-  WALK = 1.45,
+  WALK = 1.3,
   /** What the eye looks at, over her feet, and how far behind her it stays. */
   CHEST = 1.18,
   AWAY = 3;
