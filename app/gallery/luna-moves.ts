@@ -141,6 +141,8 @@ const SIDES = ['Left', 'Right'] as const,
   SHIN = 0.408,
   UPPER = 0.275,
   LOWER = 0.197,
+  /** How much of the upper arm's way out the forearm keeps: the rest hangs down. */
+  HANG = 0.5,
   /** How far apart her feet stand. */
   WIDE = 0.105;
 
@@ -231,6 +233,16 @@ function skeleton(scene: THREE.Object3D) {
     limb = (name: string, way: THREE.Vector3, front: THREE.Vector3) =>
       by(name, facing(way, front).multiply(facing(dir(name), ahead).invert()));
   return {
+    /** The head held in space, whatever the back beneath it does: by 1 wholly, by 0 not at all. */
+    steady(way: THREE.Quaternion, by_: number) {
+      const under = new THREE.Quaternion(),
+        head = bones.get('Head')!;
+      for (const name of ['Hips', 'Spine', 'Chest', 'Neck'])
+        under.multiply(bones.get(name)!.quaternion);
+      const own = under.clone().multiply(head.quaternion);
+      own.slerp(way.clone().multiply(rest.get('Head')!), by_);
+      head.quaternion.copy(under.invert().multiply(own));
+    },
     /** Where her head is, once she is set. */
     head: () => where('Head'),
     bones: [...bones.values()],
@@ -281,7 +293,7 @@ function skeleton(scene: THREE.Object3D) {
           up = vec(w * Math.sin(out * RAD), -Math.cos(out * RAD), 0)
             .applyQuaternion(turn(-swing))
             .applyQuaternion(chest),
-          low = vec(w * Math.sin(out * RAD * 0.35), -Math.cos(out * RAD * 0.35), 0)
+          low = vec(w * Math.sin(out * RAD * HANG), -Math.cos(out * RAD * HANG), 0)
             .applyQuaternion(turn(-swing - bend))
             .applyQuaternion(turn(0, -w * cross))
             .applyQuaternion(chest),
@@ -292,7 +304,7 @@ function skeleton(scene: THREE.Object3D) {
         };
         let hand = facing(
           wrist
-            ? vec(w * Math.sin(out * RAD * 0.35), -Math.cos(out * RAD * 0.35), 0)
+            ? vec(w * Math.sin(out * RAD * HANG), -Math.cos(out * RAD * HANG), 0)
                 .applyQuaternion(turn(-swing - bend - wrist))
                 .applyQuaternion(turn(0, -w * cross))
                 .applyQuaternion(chest)
@@ -352,7 +364,7 @@ function standing(t: number, feet: [Foot, Foot] = [flat(WIDE), flat(-WIDE)]): Po
     arms: [1, -1].map(
       (w): Arm => ({
         swing: 2 + later * 1.2 + side * w * 2,
-        out: 22 + later * 0.8 - side * w * 2,
+        out: 31 + later * 0.8 - side * w,
         bend: 15 + side * w * 4 + air,
         curl: 16 + later * 2,
       }),
@@ -562,9 +574,12 @@ export function luna(scene: THREE.Object3D) {
   });
   const loose_ = loosen(scene),
     size = scene.scale.clone();
+  const look = new THREE.Quaternion();
   /** How far she gives in her knees as she sets off or stops: down first, then up again. */
   let dip = 0,
     dipping = 0,
+    /** Which way her head is held as she walks, and how firmly. */
+    steadied = 0,
     /** How much her body is pressed together or stretched. */
     give = 0,
     yaw = 0,
@@ -834,37 +849,30 @@ export function luna(scene: THREE.Object3D) {
       walk: Pose = {
         // Over whichever foot she stands on: the hips lead, and what hangs on what follows a little later:
         // back, chest, neck, head.
+        // (As people do: hips and shoulders turn against each other by a few degrees, the back takes up
+        // what the hips tilt, and the head travels almost level.)
         hips: vec(
-          0.027 * Math.sin(a - 0.35) * (1 - 0.5 * trot),
+          0.02 * Math.sin(a - 0.35) * (1 - 0.5 * trot),
           0.786 + lerp(HEIGHT(beat), 0.026 * wave(0.2), trot) * lerp(1, 0.6, steep) - 0.02 * steep,
           0.012 + 0.006 * wave(2.6) + 0.03 * Math.max(0, upward),
         ),
         pelvis: turn(
-          4 + 2.4 * wave(1.6) + 6 * Math.max(0, upward) + trot * 3,
-          -11 * c * w,
-          5 * Math.sin(a + 0.1) * w,
+          4 + 1.3 * wave(1.6) + 6 * Math.max(0, upward) + trot * 3,
+          -6 * c * w,
+          3.6 * Math.sin(a + 0.1) * w,
         ),
         spine: turn(
-          3 + 3 * Math.max(0, upward) + trot * 2 + 4 * wave(1.8),
-          10 * Math.cos(a + 0.1) * w,
-          -6.5 * Math.sin(a + 0.1) * w - bank * 4,
+          1.5 + 3 * Math.max(0, upward) + trot * 2 + 1.8 * wave(1.9),
+          5.5 * Math.cos(a + 0.1) * w,
+          -3.6 * Math.sin(a + 0.1) * w - bank * 4,
         ),
         chest: turn(
-          1 + 2 * Math.max(0, upward) + 4.5 * wave(2.4),
-          (14 + odd) * Math.cos(a + 0.1) * w,
-          -5 * Math.sin(a - 0.1) * w - bank * 3,
+          0.5 + 2 * Math.max(0, upward) + 1.6 * wave(2.5),
+          (6.5 + odd * 0.6) * Math.cos(a + 0.05) * w,
+          -1.4 * Math.sin(a) * w - bank * 3,
         ),
-        neck: turn(
-          -3 - trot * 4 - 3 * wave(2.5),
-          -6.5 * Math.cos(a) * w + bank * 5,
-          4 * Math.sin(a - 0.1) * w,
-        ),
-        head: turn(
-          -6 - 4 * wave(2.8) + (upward < 0 ? 11 : -4) * steep - trot * 4,
-          -6.5 * Math.cos(a - 0.1) * w + bank * 13 + odd * 3 * flat_,
-          // Tilted a little with each step, as if she hummed a tune.
-          4 * Math.sin(a - 0.5) * w + odd * 1.2 - bank * 3,
-        ),
+        neck: turn(-2 - trot * 4, -3 * Math.cos(a) * w + bank * 5, 0.7 * Math.sin(a) * w),
+        head: turn(-3 + (upward < 0 ? 11 : -4) * steep - trot * 4, bank * 10, -bank * 3),
         feet: own,
         arms: [0, 1].map((i): Arm => {
           // A pendulum, never held: each arm goes with the other leg, the elbow comes after the shoulder and
@@ -873,13 +881,14 @@ export function luna(scene: THREE.Object3D) {
             [f, g, k] = [0.45, 0.05, -0.45].map((early) => Math.cos(on + early)),
             much_ = (i ? 0.92 : 1) * (1 + 0.07 * odd * (i ? -1 : 1)) * w;
           return {
-            swing: -3 + lerp(27, 32, trot) * f * much_ - trot * 6,
-            // In a curve: closer to her as it comes forward, and the forearm across her.
-            out: (i ? 18 : 17) - 3 * f - trot * 2,
-            cross: 17,
-            bend: lerp(39 + 27 * g * much_, 78 + 14 * g, trot) + 8 * steep,
+            swing: 1 + lerp(20, 32, trot) * f * much_ - trot * 6,
+            // Far enough out for the wide sleeves to pass the wide shirt, and the hands the trousers; a
+            // little closer as they come forward, in a curve.
+            out: (i ? 34.5 : 33.5) - 2 * f,
+            cross: 12,
+            bend: lerp(33 + 17 * g * much_, 78 + 14 * g, trot) + 8 * steep,
             wrist: 12 * (k - g) * much_ * (1 - trot),
-            shrug: 6 * f * much_,
+            shrug: 4 * f * much_,
             curl: lerp(20 + 5 * k, 46, trot),
           };
         }) as [Arm, Arm],
@@ -905,6 +914,15 @@ export function luna(scene: THREE.Object3D) {
         };
       }) as [Arm, Arm],
     };
+    // Where she looks while she walks: ahead, into a bend before the rest of her, now and then a little aside.
+    look.copy(
+      turn(
+        -1 + (upward < 0 ? 12 : -5) * steep + 0.7 * wave(2.9),
+        bank * 16 + odd * 4 * flat_,
+        -bank * 3 + 0.8 * Math.sin(a - 0.6) + odd * 0.8,
+      ),
+    );
+    steadied = much * 0.88;
     // Setting off she leans forward, stopping she leans back, and her head stays up.
     mixed.pelvis.multiply(turn(clamp(lean * 1.3, -5, 6)));
     mixed.spine.multiply(turn(clamp(lean * 1.2, -5, 6)));
@@ -1043,7 +1061,7 @@ export function luna(scene: THREE.Object3D) {
           dip += dipping * h;
         }
       }
-      give = 0;
+      give = steadied = 0;
       body.set(
         !busy
           ? walking(dt, ground)
@@ -1058,6 +1076,7 @@ export function luna(scene: THREE.Object3D) {
         body.hips.position.copy(oldHips.clone().lerp(body.hips.position, s));
       }
       trail(dt);
+      if (steadied) body.steady(look, steadied);
       root.rotation.y = yaw;
       // Pressed together she is a little wider, stretched a little slimmer: there is as much of her.
       const thin = 1 / Math.sqrt(1 + give);

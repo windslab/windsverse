@@ -9,7 +9,7 @@ const HAIR = `
   transformed += uSway * loose + vec3(position.z, 0., -position.x) * uTwist * loose;`,
   HEM = `
   float loose = pow(clamp((1.0 - position.y) / .32, 0., 1.), 1.6) * (1. - smoothstep(.24, .3, abs(position.x)));
-  transformed += uHem * loose + vec3(position.z, 0., -position.x) * uTwist * .45 * loose;`;
+  transformed += uHem * loose + vec3(position.z, 0., -position.x) * uTwist * .25 * loose;`;
 
 /** The waistband, which nobody sees, is drawn in: it would come through the shirt as she turns her hips. */
 const WAIST = `#include <begin_vertex>
@@ -111,8 +111,8 @@ export function loosen(scene: THREE.Object3D) {
       spun = spin;
       for (let k = 0; k < parts; k++) twist.step(push, Math.min(dt, 0.05) / parts);
       fresh = false;
-      within(hair.at, 0.04, uniforms.uSway.value);
-      within(hem.at, 0.017, uniforms.uHem.value);
+      within(hair.at, 0.024, uniforms.uSway.value);
+      within(hem.at, 0.009, uniforms.uHem.value);
       uniforms.uTwist.value = twist.at.x / Math.hypot(1, twist.at.x / 0.22);
     },
   };
