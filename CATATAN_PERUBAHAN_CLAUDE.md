@@ -1629,3 +1629,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Tempat-tempatnya ada di `REST` (`up`) di `wander.ts`; gerakannya `climbing` dan `perching` di `luna-moves.ts`.
 - **Lutut tidak lagi menembus dada** saat duduk dan berdiri (planetarium, jendela, balkon): satu kaki diluruskan ke depan dulu, kaki kedua menyusul saat badannya mendarat. Di balkon dia melangkah turun ke undakan, lalu duduk seperti di kursi. Diukur di model: dari 28 cm menjadi 0-1 cm.
 - **Jendela library diperbesar**: 0,96 x 1,8 m menjadi 1,4 x 2,3 m, supaya kakinya bisa berselonjor. **Kalau lebarnya diubah lagi, ubah juga `half` (setengah lebar) di `REST`, `wander.ts`.**
+
+## 94. Tangga tegak, jalan ringan, dan ancang-ancang bangun (26 Desember 2026)
+
+- **Tangga**: badannya dulu tertinggal sekitar 5 cm di bawah anak tangga yang diinjak, sehingga lututnya selalu menekuk 40-50 derajat (seperti jalan jongkok). Sekarang kaki tumpuannya lurus dan kaki belakang mendorong. Iramanya sama di tangga dalam maupun pendek; saat turun kakinya tidak lagi terangkat tinggi.
+- **Jalan**: langkah sedikit lebih panjang dan iramanya lebih santai, ayunan kaki lebih rendah dan lancar, pinggul naik turun lebih terasa, badan lebih tegak, dan tangan berayun lebih lepas.
+- **Bangun** (rebahan, jendela, kursi, balkon) bukan lagi gerakan duduk yang diputar mundur: dia mengambil ancang-ancang ke belakang, mengayun duduk, berhenti sejenak, mengumpulkan tenaga lagi, lalu mendorong berdiri dan lututnya memberi sedikit. Urutannya di `up()` dan `heave()` di `luna-moves.ts`.
