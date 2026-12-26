@@ -1669,3 +1669,7 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Di tangga, tinggi badan Luna sekarang mengikuti kaki yang menapak, dan berpindah ke anak tangga berikutnya dalam satu gerakan di sekitar saat kaki mendarat (`CARRY` di `luna-moves.ts`). Lutut kaki yang menapak saat naik hanya menekuk 6-12 derajat hampir sepanjang langkah (dulu sampai 50-60). Yang menekuk adalah kaki yang sedang naik.
 - Telapak tetap rata sampai badan berpindah, baru mendorong dari ujung jari.
 - Ini menggantikan pegas dari bagian 98. Saat berhenti di tengah tangga gerakannya memudar halus.
+
+## 101. Naik tangga tanpa melompat (26 Desember 2026)
+
+- Badan Luna dulu berpindah ke anak tangga berikutnya terlalu cepat (sampai 1,3 meter per detik) dan kedua kakinya sempat lepas dari lantai. Sekarang perpindahannya lebih panjang dan rata (paling cepat 0,67 meter per detik), dan kaki belakang baru lepas setelah kaki depan mendarat. Kaki yang menapak tetap lurus.
