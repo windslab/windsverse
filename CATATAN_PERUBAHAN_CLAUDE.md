@@ -1610,3 +1610,4 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Diperbaiki: pinggul yang turun mendadak tiap kaki menapak, dan lutut yang menekuk saat berdiri (kini lurus seperti modelnya).
 - Lalu dihaluskan lagi: telapak kaki berputar dalam satu gerakan utuh (tumit, telapak, ujung kaki, mengayun), pinggul naik turun tanpa berhenti, dan tangan berayun seperti bandul dengan lengan bawah sedikit menyilang ke depan badan.
 - Bagian celana di balik kaos sedikit dikecilkan (hanya saat digambar) supaya tidak menembus kaos ketika pinggang memutar.
+- Sendinya lalu dibuat lebih banyak bermain: lutut menekuk sampai sekitar 75° saat kaki mengayun, siku 15–65°, dan punggung melentur, miring dan memutar mengikuti langkah.
