@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { noise } from './building';
+import { BLANK, noise } from './building';
 import {
   advance,
   BOARD,
@@ -462,9 +462,10 @@ export function menuBook(
 
   // The front cover: a painting in a thick frame, set into the leather.
   const cover = new THREE.Group(),
-    painting = new THREE.MeshStandardMaterial({ color: 0x59655a, roughness: 0.92 }),
-    framed = new THREE.MeshStandardMaterial({ color: 0x6d4c26, roughness: 0.92 }),
+    painting = new THREE.MeshStandardMaterial({ map: BLANK, color: 0x59655a, roughness: 0.92 }),
+    framed = new THREE.MeshStandardMaterial({ map: BLANK, color: 0x6d4c26, roughness: 0.92 }),
     lining = paper(new THREE.Color(PRINT, PRINT, PRINT));
+  lining.map = heaven.map = BLANK;
   book.add(cover);
   add(cover, bound(wide, high, BOARD), GAP + wide / 2, 0, 0);
   const endpaper = add(cover, new THREE.Mesh(new THREE.PlaneGeometry(W - 0.5, H - 0.5), lining));
@@ -578,8 +579,8 @@ export function menuBook(
   const sheets = Array.from({ length: SHEETS }, () => {
     const geometry = new THREE.PlaneGeometry(W, H, FOLDS, 1),
       look = { roughness: 0.92, alphaTest: 0.5, alphaToCoverage: true },
-      front = new THREE.MeshStandardMaterial({ ...look, shadowSide: THREE.DoubleSide }),
-      back = new THREE.MeshStandardMaterial({ ...look, side: THREE.BackSide }),
+      front = new THREE.MeshStandardMaterial({ ...look, map: BLANK, shadowSide: THREE.DoubleSide }),
+      back = new THREE.MeshStandardMaterial({ ...look, map: BLANK, side: THREE.BackSide }),
       one = add(book, new THREE.Group()),
       face = new THREE.Mesh(geometry, front),
       rear = new THREE.Mesh(geometry, back);
@@ -650,7 +651,10 @@ export function menuBook(
       { art, front, back } = sheets[i],
       side = rear ? back : front;
     if (!art) return;
-    const c = (side.map?.image as HTMLCanvasElement) ?? document.createElement('canvas');
+    const c =
+      side.map === BLANK
+        ? document.createElement('canvas')
+        : (side.map!.image as HTMLCanvasElement);
     c.width = coarse ? 820 : art.naturalWidth;
     c.height = Math.round((c.width * ART.h) / ART.w);
     const x = c.getContext('2d')!;
@@ -659,7 +663,7 @@ export function menuBook(
     if (i) grain(x, 0.75);
     x.setTransform(c.width / ART.w, 0, 0, c.height / ART.h, 0, 0);
     if (lettered && pages[page]) write(x, pages[page], i, rear);
-    if (!side.map) {
+    if (side.map === BLANK) {
       side.map = new THREE.CanvasTexture(c);
       side.map.colorSpace = THREE.SRGBColorSpace;
       side.map.anisotropy = 8;
@@ -671,8 +675,8 @@ export function menuBook(
       }
       side.color.setScalar(PRINT);
       side.needsUpdate = true;
-    } else side.map.needsUpdate = true;
-    sheets[i].one.visible = !!front.map && !!back.map;
+    } else side.map!.needsUpdate = true;
+    sheets[i].one.visible = front.map !== BLANK && back.map !== BLANK;
     dirty = true;
   };
   const again = () => sheets.forEach((_, i) => stale.add(i * 2).add(i * 2 + 1));

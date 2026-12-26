@@ -17,6 +17,17 @@
   font-size: 16px;
   line-height: 1.5;
 }
+/* A still of the closed door, seen from the same spot, until the real one is there. */
+.still {
+  position: absolute;
+  inset: 0;
+  background: url('/gallery/front-wide.webp?v=1') center / auto 100% no-repeat;
+}
+@media (max-aspect-ratio: 84/100) {
+  .still {
+    background-image: url('/gallery/front-tall.webp?v=1');
+  }
+}
 .canvas {
   position: absolute;
   inset: 0;
@@ -877,7 +888,7 @@
     display: none;
   }
 }
-@media (max-width: 760px), (max-aspect-ratio: 85/100) {
+@media (max-width: 760px), (max-aspect-ratio: 84/100) {
   .reading {
     flex-wrap: wrap;
   }

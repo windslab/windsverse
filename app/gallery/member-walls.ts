@@ -11,9 +11,12 @@ const lots = new Float32Array(65536).map((_, i) => {
   lot = (i: number, j: number) => lots[(i & 255) | ((j & 255) << 8)],
   /** Smooth noise that repeats after 1, `f` waves across. */
   noise = (u: number, v: number, f: number) => {
-    const [x, y] = [u * f, v * f],
-      [i, j] = [Math.floor(x), Math.floor(y)],
-      [p, q] = [x - i, y - j],
+    const x = u * f,
+      y = v * f,
+      i = Math.floor(x),
+      j = Math.floor(y),
+      p = x - i,
+      q = y - j,
       a = p * p * (3 - 2 * p),
       b = q * q * (3 - 2 * q),
       at = (m: number, n: number) => lot((((m % f) + f) % f) + f * 5, (((n % f) + f) % f) + f * 3);

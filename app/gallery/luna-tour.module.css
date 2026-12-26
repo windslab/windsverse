@@ -90,13 +90,14 @@
   border: 1px solid #f3f0e859;
   border-radius: 50%;
   background: #0b0c0b59;
+  opacity: 0.5;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 .stick i {
-  width: 52px;
-  height: 52px;
+  width: 42%;
+  height: 42%;
   border-radius: 50%;
   background: #f3f0e8d9;
 }
@@ -126,5 +127,17 @@
   }
   .ways {
     right: 16px;
+  }
+}
+/* On a tablet the thumb rests further from the corner. */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  .stick {
+    left: calc(60px + env(safe-area-inset-left));
+    bottom: calc(132px + env(safe-area-inset-bottom));
+    width: 164px;
+    height: 164px;
+  }
+  .where {
+    left: calc(244px + env(safe-area-inset-left));
   }
 }
