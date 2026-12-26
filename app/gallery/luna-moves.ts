@@ -876,7 +876,7 @@ function perching(t: number, clock: number, on: Brink) {
 // down, passing, up. Everything else is a wave that comes a little later the further out it hangs.
 /** How high her hips are: low while both feet are on the ground, high as she passes over one, and always
  *  on the way from one to the other. */
-const HEIGHT = (t: number) => 0.0145 * Math.cos((t - 0.55) * Math.PI * 2),
+const HEIGHT = (t: number) => 0.0065 * Math.cos((t - 0.5) * Math.PI * 2),
   /** The body gives as she drops, and stretches as she rises. */
   GIVE = loop([0, 0.1], [0.24, -1], [0.54, 0.2], [0.8, 1]),
   /** How a foot tips, from the moment its heel lands to the next time: over the heel, flat, up onto the
@@ -885,18 +885,18 @@ const HEIGHT = (t: number) => 0.0145 * Math.cos((t - 0.55) * Math.PI * 2),
     [0, -19],
     [0.09, -2],
     [0.15, 0],
-    [0.31, 0.5],
-    [0.41, 6],
-    [0.51, 20],
+    [0.29, 1],
+    [0.41, 10],
+    [0.51, 23],
     [0.6, 41],
-    [0.67, 58],
-    [0.77, 33],
-    [0.86, 4],
+    [0.67, 54],
+    [0.77, 25],
+    [0.86, -2],
     [0.94, -18],
   ),
   /** Through the air it starts and ends at rest: the toes leave the floor last, the heel comes first. */
   ALONG = (u: number) => lerp(u * u * u * (u * (u * 6 - 15) + 10), u * u * (3 - 2 * u), 0.55),
-  LIFT = (u: number) => 0.074 * Math.sin(Math.PI * u ** 0.8) ** 1.6;
+  LIFT = (u: number) => 0.034 * Math.sin(Math.PI * u ** 0.62) ** 1.6;
 
 type Step = {
   from: Foot;
@@ -1137,7 +1137,7 @@ export function luna(scene: THREE.Object3D) {
         }
         if (u < (one.climb ? 0.4 : 1)) {
           // Nearer before her than behind: she pushes herself on.
-          const left = 1 - q + stand * lerp(0.46, 0.5, steep);
+          const left = 1 - q + stand * lerp(0.37, 0.5, steep);
           steps[i]!.to = home(
             i,
             ground,
@@ -1315,6 +1315,7 @@ export function luna(scene: THREE.Object3D) {
         hips: vec(
           0.027 * Math.sin(a - 0.35) * (1 - 0.5 * trot),
           0.787 +
+            0.007 * flat_ * (1 - trot) +
             lerp(HEIGHT(beat), 0.026 * wave(0.2), trot) * lerp(1, 0.9, steep) -
             // (Down a step she goes with softer knees.)
             0.024 * Math.max(0, -upward),

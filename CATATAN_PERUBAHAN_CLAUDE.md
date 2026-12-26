@@ -1648,3 +1648,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - **Zoom**: gulir mouse, trackpad, atau cubit dua jari. Paling dekat, kamera melihat lewat bahunya dan lensanya menyempit supaya detail terlihat. Pilihan zoom bertahan selama menjelajah.
 - **Kamera yang diputar pengunjung** tidak digeser lagi sampai Luna berjalan.
 - **Tangga library**: Luna mengikuti tengah tangga dan mezzanine dengan sendirinya selama tombol jalan ditahan, ke arah mana pun kameranya bergerak.
+
+## 97. Paha yang berayun seimbang saat berjalan (26 Desember 2026)
+
+- Paha Luna dulu maju sampai 39 derajat saat melangkah dan hampir tidak pernah ke belakang. Sekarang 29 derajat ke depan dan 15 derajat ke belakang.
+- Kaki mendarat lebih dekat ke badan, diangkat lebih rendah dengan puncak lebih awal (saat masih di belakang), dan pinggul sedikit lebih tinggi sehingga lutut lebih lurus saat mendarat dan mendorong. Tangga tidak berubah.
