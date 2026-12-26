@@ -1618,4 +1618,12 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - **Tangga**: langkahnya mengikuti lebar anak tangga yang sebenarnya (library ±44 cm, planetarium 29 cm). Satu kaki per anak tangga, telapak seluruhnya di atas pijakan, dan kaki tidak lagi menembus tepi tangga. Pinggulnya naik dan turun dengan lembut.
 - **Duduk**: tinggi dan tepi depan tiap kursi diukur dari model perabotnya. Celana dan ujung kaos rata di atas dudukan (shader di `luna-loose.ts`). Di kursi tinggi kakinya menggantung dan berayun pelan.
 - **Tempat duduk** (tombol Duduk atau tombol E): kursi baca dan 7 tempat di bangku panjang library, bangku kayu Story of Winds, bangku Noisegasm, 4 tempat di sofa dan kursi kulit Member Room. Daftarnya `REST` di `wander.ts`. **Kalau perabot dipindah, angkanya harus ikut diubah.**
-- Belum bisa diduduki: bantal di jendela library (harus memanjat tangga kecil) dan bantal di tepi balkon atas.
+- Bantal di jendela library dan di tepi balkon atas: lihat bagian 93.
+
+## 93. Rebahan, tangga panjat dan tepi balkon untuk Luna (26 Desember 2026)
+
+- **Rebahan di planetarium**: dia duduk dulu, menumpu dengan kedua tangan, lalu bersandar pelan. Posisinya diukur pada lereng karpet dan bantalan kepala yang sebenarnya: kepala bersandar di depan bantalan, dan rambut serta kaos rata di permukaannya (`SLOPE` di `luna-loose.ts`). **Kalau lereng atau bantalan (`STEPS`, `LEAN`, `KERB` di `planetarium.ts`) diubah, angka di `SLOPE` dan `DOWN` harus diukur ulang.**
+- **Tangga panjat library**: tombol "Naik ke jendela" muncul di anak tangga dekat ketiga tangga kecil. Tangan dan kaki bergantian di tiap palang, lalu dia masuk ke ceruk jendela dan duduk menyamping dengan punggung ke bantal. Tombol "Turun" atau tombol jalan membuatnya turun lagi.
+- **Tepi balkon library**: 6 bantal di tepi balkon atas bisa diduduki, dengan kaki menggantung di atas undakan di bawahnya.
+- Kamera di tangga dan balkon library tidak lagi terjepit di rak buku.
+- Tempat-tempatnya ada di `REST` (`up`) di `wander.ts`; gerakannya `climbing` dan `perching` di `luna-moves.ts`.

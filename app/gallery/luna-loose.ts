@@ -21,6 +21,35 @@ const SEAT = `
     }
   }`;
 
+/**
+ * What she leans back against in the planetarium (planetarium.ts), as she sees it: the floor, the slope up
+ * from it and the padded roll at its end. Hair and cloth lie on them.
+ */
+const SLOPE = `
+  if (uLean > 0.) {
+    vec3 q = transformed * uSize;
+    // (Not all the way, so that what lies outside stays outside.)
+    // The slope: from the floor behind her up to the roll, with a soft bend at its foot.
+    float back = -.31 - q.z, up = q.y;
+    float t = clamp(back / .4, -.3, 1.);
+    float line = .36 * (t < .22 ? (t + .3) * (t + .3) * .4231 : t - .0056);
+    float deep = line - up;
+    if (deep > 0. && back > -.12) q += vec3(0., .743, .669) * deep * .743 * .96 * uLean;
+    // The roll, rounded at its upper edge.
+    float r = .05;
+    vec2 in_ = vec2(-.676 - q.z, .63 - q.y);
+    if (in_.x > 0. && in_.y > 0.) {
+      vec2 c = r - in_;
+      if (c.x > 0. && c.y > 0.) {
+        float l = length(c);
+        if (l < r) { c *= r / max(l, .001); q.z = -.676 - r + c.x; q.y = .63 - r + c.y; }
+      } else if (in_.x < in_.y + .02) q.z = mix(q.z, -.676, .96 * uLean);
+      else q.y = mix(q.y, .63, .96 * uLean);
+    }
+    q.y = max(q.y, .004);
+    transformed = q / uSize;
+  }`;
+
 /** The waistband, which nobody sees, is drawn in: it would come through the shirt as she turns her hips. */
 const WAIST = `#include <begin_vertex>
   transformed.xz *= 1. - .17 * smoothstep(.75, .84, position.y);`;
@@ -53,6 +82,8 @@ export function loosen(scene: THREE.Object3D) {
     uTwist: { value: 0 },
     /** How high the top of a seat is, where its edge, and how far it reaches to either side. */
     uSeat: { value: new THREE.Vector3() },
+    uSize: { value: new THREE.Vector3(1, 1, 1) },
+    uLean: { value: 0 },
   };
   scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -71,11 +102,11 @@ export function loosen(scene: THREE.Object3D) {
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform vec3 uSway, uHem, uSeat;\nuniform float uTwist;',
+          '#include <common>\nuniform vec3 uSway, uHem, uSeat, uSize;\nuniform float uTwist, uLean;',
         )
         .replace(
           '#include <skinning_vertex>',
-          `#include <skinning_vertex>\n{${hair ? HAIR : (/^(Kaos|Rib)$/.test(old.name) ? HEM : '') + SEAT}\n}`,
+          `#include <skinning_vertex>\n{${(hair ? HAIR : (/^(Kaos|Rib)$/.test(old.name) ? HEM : '') + SEAT) + SLOPE}\n}`,
         );
     };
     m.customProgramCacheKey = () => key + ' loose ' + old.name;
@@ -104,6 +135,11 @@ export function loosen(scene: THREE.Object3D) {
     sits(on: { y: number; edge: number; half: number } | null, size: THREE.Vector3) {
       if (on) uniforms.uSeat.value.set(on.y / size.y, -on.edge / size.z, on.half / size.x);
       else uniforms.uSeat.value.set(0, 0, 0);
+    },
+    /** How much she leans on the slope: from 0 to 1. */
+    leans(much: number, size: THREE.Vector3) {
+      uniforms.uLean.value = much;
+      uniforms.uSize.value.copy(size);
     },
     run(dt: number, head: THREE.Vector3, hips: THREE.Vector3, yaw: number, spin: number) {
       const h = Math.max(dt, 1e-3),

@@ -98,7 +98,11 @@ export default function LunaTour({
           <div className={styles.acts}>
             {(resting || state.rest) && (
               <button type="button" onClick={api.rest}>
-                {resting ? 'Berdiri' : state.rest === 'lie' ? 'Rebahan' : 'Duduk'}
+                {resting
+                  ? state.high
+                    ? 'Turun'
+                    : 'Berdiri'
+                  : { sit: 'Duduk', lie: 'Rebahan', climb: 'Naik ke jendela' }[state.rest!]}
               </button>
             )}
             {state.seat !== null ? (
