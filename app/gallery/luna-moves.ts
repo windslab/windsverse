@@ -878,8 +878,10 @@ function perching(t: number, clock: number, on: Brink) {
  *  on the way from one to the other. */
 const HEIGHT = (t: number) => 0.0065 * Math.cos((t - 0.5) * Math.PI * 2),
   /** Down a step: she gives as she lands, comes up again on that leg, and lets herself down to the next. */
-  LAND = loop([0, -0.042], [0.13, -0.034], [0.4, 0.02], [0.57, 0.016], [0.83, -0.034]),
-  BOUNCE = (t: number) => -0.02 + 0.022 * Math.cos((t - 0.68) * Math.PI * 2),
+  LAND = loop([0, -0.004], [0.2, -0.016], [0.5, 0], [0.8, 0]),
+  BOUNCE = (t: number) => -0.005 + 0.006 * Math.cos((t - 0.4) * Math.PI * 2),
+  /** When she goes over from one step of the stairs to the next, in steps from the moment a foot lands. */
+  CARRY = { up: [-0.3, 0.2], down: [-0.45, 0.14] } as const,
   /** The body gives as she drops, and stretches as she rises. */
   GIVE = loop([0, 0.1], [0.24, -1], [0.54, 0.2], [0.8, 1]),
   /** How a foot tips, from the moment its heel lands to the next time: over the heel, flat, up onto the
@@ -958,7 +960,8 @@ export function luna(scene: THREE.Object3D) {
     drift = 0,
     /** How far her hips sink because a leg does not reach further, and whether that goes softly. */
     sunk = 0,
-    sinking = 0,
+    /** How much she goes from one straight leg to the next, as on stairs. */
+    carry = 0,
     sinks = 0,
     doing: Doing = 'stand',
     /** What she is getting up from. */
@@ -1097,7 +1100,7 @@ export function luna(scene: THREE.Object3D) {
       pace = speed + round,
       // Coming to a stop she does not hang in the middle of a step: she sets her feet together.
       go = pace > (wanted ? 0.04 : 0.45),
-      stand = lerp(lerp(0.58, 0.38, trot), slope > 0 ? 0.48 : 0.56, steep);
+      stand = lerp(lerp(0.58, 0.38, trot), slope > 0 ? 0.45 : 0.54, steep);
     // From rest her right foot goes first, at once.
     if (go && !going) phase = stand - 0.5;
     if (go !== going) dipping -= go ? 0.3 : 0.24;
@@ -1192,12 +1195,12 @@ export function luna(scene: THREE.Object3D) {
             (1 - smoothstep(q, 0, lerp(0.11, slope < 0 ? 0.24 : 0.11, steep))) *
             lerp(-21, slope < 0 ? 22 : 0, steep),
           leave =
-            // (Up the stairs she is on her toes behind before the other foot takes her weight: that carries her
-            // up, and keeps her from sinking between the steps.)
+            // (Up the stairs the foot stays flat until her body goes over to the next step, so the leg she
+            // stands on stays straight; then she pushes off her toes.)
             smoothstep(
               q,
-              stand * lerp(0.52, slope > 0 ? 0.36 : 0.62, steep),
-              stand * lerp(1.04, slope > 0 ? 0.8 : 1.04, steep),
+              stand * lerp(0.52, slope > 0 ? 0.8 : 0.62, steep),
+              stand * lerp(1.04, slope > 0 ? 1.03 : 1.04, steep),
             ) * lerp(44, slope > 0 ? 52 : 30, steep);
         const tip = go
           ? lerp((land + leave) * smoothstep(speed, 0.1, 0.6), PITCH((q / stand) * 0.6), flow)
@@ -1322,11 +1325,7 @@ export function luna(scene: THREE.Object3D) {
           0.027 * Math.sin(a - 0.35) * (1 - 0.5 * trot),
           0.787 +
             0.007 * flat_ * (1 - trot) +
-            lerp(HEIGHT(beat), 0.026 * wave(0.2), trot) * (1 - steep) +
-            // Up the stairs every step is a small spring: she gives as she takes her weight on the new foot,
-            // pushes herself up over it, and is lightest just before the next one lands.
-            BOUNCE(beat) * Math.max(0, upward) +
-            LAND(beat) * Math.max(0, -upward) -
+            lerp(HEIGHT(beat), 0.026 * wave(0.2), trot) * (1 - steep) -
             // (Down a step she goes with softer knees.)
             0.024 * Math.max(0, -upward),
           0.012 + 0.006 * wave(2.6) + 0.012 * Math.max(0, upward),
@@ -1408,6 +1407,27 @@ export function luna(scene: THREE.Object3D) {
     mixed.spine.multiply(turn(-dip * 220));
     mixed.neck.multiply(turn(dip * 120));
     give = GIVE(beat) * much * (flat_ + 1.3 * steep) * 0.006 + dip * 0.5;
+    // On stairs she stands on a straight leg and goes over to the next one in a single movement, about the
+    // moment it lands: only the leg in the air is bent.
+    const lands = euclideanModulo(beat, 1),
+      moves = (carry += ((go ? Math.abs(upward) : 0) - carry) * (1 - Math.exp(-dt * 9)));
+    const b_ = lands < 0.5 ? lands : lands - 1,
+      [s0, s1] = upward > 0 ? CARRY.up : CARRY.down,
+      carried = THREE.MathUtils.smootherstep(b_, s0, s1);
+    // (The foot that lands about now, and the one she leaves.)
+    const lead = (() => {
+      const q0 = euclideanModulo(phase, 1);
+      return q0 < 0.25 || q0 >= 0.75 ? 0 : 1;
+    })();
+    if (moves > 0.001) {
+      const to_ = steps[lead] ? steps[lead]!.to.at.y : planted[lead]!.at.y,
+        from_ = steps[1 - lead] ? steps[1 - lead]!.from.at.y : planted[1 - lead]!.at.y;
+      mixed.hips.y = lerp(
+        mixed.hips.y,
+        lerp(from_, to_, carried) - at.y + 0.802 + (upward > 0 ? BOUNCE(beat) : LAND(beat)) + dip,
+        moves,
+      );
+    }
     // Never higher than both legs can reach.
     const free = mixed.hips.y;
     sinks = steps.some((one) => one?.climb)
@@ -1425,31 +1445,27 @@ export function luna(scene: THREE.Object3D) {
         mixed.hips.y,
         soft(mixed.hips.y, f.at.y + off.y + ANKLE + up, lerp(0.002, 0.009, much)),
         // She sinks towards a lower step while the foot is on its way there.
-        steps[i]
-          ? Math.max(
-              1 - smoothstep(steps[i]!.u, 0, lerp(0.3, 0.6, steep)),
-              smoothstep(steps[i]!.u, 0.25, 1),
-            )
-          : 1,
+        lerp(
+          steps[i]
+            ? Math.max(
+                1 - smoothstep(steps[i]!.u, 0, lerp(0.3, 0.6, steep)),
+                smoothstep(steps[i]!.u, 0.25, 1),
+              )
+            : 1,
+          i === lead ? smoothstep(carried, 0.55, 1) : 1 - smoothstep(carried, 0, 0.35),
+          moves,
+        ),
       );
     });
     // On stairs a leg lets go of her, and takes her weight, softly.
     const need = free - mixed.hips.y;
-    const step_ = clamp(need, sunk - dt * 0.7, sunk + dt * 0.8);
-    if (Math.abs(upward) > 0.05 && dt > 0) {
-      // Up she comes like a spring let go: slowly first, then quickly, and it dies away at the top.
-      const was_ = sunk;
-      sinking += ((need - sunk) * 340 - sinking * 24) * Math.min(dt, 0.034);
-      sunk = lerp(
-        need,
-        need > sunk ? Math.max(step_, sunk + sinking * dt) : sunk + sinking * dt,
-        sinks,
-      );
-      sinking = clamp((sunk - was_) / dt, -1.2, 0.5);
-    } else {
-      sunk = lerp(need, step_, sinks);
-      sinking = 0;
-    }
+    sunk = lerp(
+      need,
+      moves > 0.5
+        ? sunk + (need - sunk) * (1 - Math.exp(-dt * 30))
+        : clamp(need, sunk - dt * 0.7, sunk + dt * 0.8),
+      sinks,
+    );
     mixed.hips.y = free - sunk;
     return mixed;
   };
@@ -1471,7 +1487,7 @@ export function luna(scene: THREE.Object3D) {
       floor = null;
       doing = was = 'stand';
       along = speed = push = lean = leaning = spin = 0;
-      dip = dipping = give = sunk = sinking = sinks = drift = 0;
+      dip = dipping = give = sunk = carry = sinks = drift = 0;
       loose_.rest();
       for (const one of loose) {
         one.at = null;
