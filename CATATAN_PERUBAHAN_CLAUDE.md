@@ -1512,3 +1512,82 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Pintu kaca tebal tanpa bingkai, dua daun, di Noisegasm (`glass-door.ts`): membuka saat tamu masuk, menutup setelah keluar.
 - Cermin ruangan dipakai bersama Story of Winds (`room-mirror.ts`). Versi taman terbuka (pohon, tanaman, batu) ada di commit `ff9397e`.
 - Desain lama (studio musik dan rekaman) disimpan di `music-studio.ts`, tidak dipakai. Versi lengkapnya ada di commit `0563755`, tag lokal `noisegasm-studio`.
+
+## 84. Ruangan Windstopia: hamparan bukit malam dan pulau melayang (25 Des 2026)
+
+- Di balik pintunya tidak ada dinding: bukit hijau sampai ke ufuk (`app/gallery/meadow.ts`) di bawah langit malam (`app/gallery/night-sky.ts`: aurora, bintang jatuh, Bima Sakti, planet). Dunia ini punya scene sendiri, dan pintunya memperlihatkan dunia yang satu dari dunia yang lain, jadi tidak mengganggu cahaya atau ruang galeri.
+- Bentuk bukit mengikuti wallpaper Windows XP: lereng panjang yang mengalir (daftar `BACKS` di `meadow.ts`), lembah, dan punggungan jauh yang berkabut, dengan hamparan bunga liar.
+- Pulau (`app/gallery/floating-island.ts`) sama persis dengan game (`lib/cafe-world.ts`): tinggi tanah, warna, 190 pohon, kafe, menara, dermaga, dandelion, mobil di jalan, dan tinggi Luna. Hanya bayangan kartun dan garis tepinya yang tidak dipakai. Batu di bawah pulau dan air terjun adalah tambahan.
+- Datanya di `public/gallery/windstopia/` (`island.bin`, `land.webp`, `near.webp`, semuanya `?v=1`). Kalau pulau di game berubah, buat ulang dengan `scripts/windstopia-diorama/` lalu naikkan `?v=`.
+- Semuanya baru diunduh saat tamu mendekati pintunya.
+- Geser ke samping untuk mengelilingi pulau, geser ke bawah untuk melihat langit. Tekan pulau (`#windstopia/luna`) untuk mendekati Luna.
+- "Masuk ke pulaunya" atau "Main sebagai Luna": kamera turun ke Luna, awan menutup, lalu game terbuka. Tombol Kembali membawa tamu ke ruangan lagi.
+- Diperbaiki: fitur yang dibuka dari tampilan dekat (misalnya `#camera/fujifilm`) sekarang selalu tertutup saat menekan Kembali.
+
+## 85. Grafik game Windstopia lebih lembut dan Luna baru (25 Des 2026)
+
+- Garis tepi kartun dihapus. Gambar akhir diolah di `lib/toon.ts` (`createSoftLook`): bayangan halus di sudut, cahaya lembut, dan warna. Gramofon tetap memakai garis tepi.
+- Semua permukaan punya butiran halus dari satu gambar bersama (`lib/surface-detail.ts`). Wajah, kulit, dan layar tidak (`plainSurface`).
+- Tekstur kafe lebih halus (`lib/cafe-retexture.ts`). Rumput berumpun di sekitar kamera, pohon berdaun, air beriak, dan tanah bertekstur (`lib/cafe-world.ts`). Jumlahnya lebih sedikit di HP.
+- Luna dibuat ulang mengikuti gambar referensi: `scripts/luna/` (`model.js`, `workbench.js`, `pack.mjs`). Hasilnya `luna-ps1.glb?v=7` (2,3 MB) dan preview `?v=7`.
+- Tamu memakai tubuh dari model yang sama (`luna-guest.glb?v=1`), dengan rambut dan kerudung yang mengikuti bentuk kepala (`app/luna/guest-look.ts`).
+- Skrip lama `scripts/luna-ps1/` dan `scripts/build-luna-ps1.mjs` dihapus; masih ada di riwayat git.
+
+## 86. Member Room (25 Des 2026)
+
+- Ruangan "Kartu Member" sekarang bernama Member Room, bergaya studio sablon industrial: dinding beton dan bata, langit-langit cor, lantai pelat baja (`member-walls.ts`). Disusun di `member-room.ts`, ukurannya di `member-plan.ts`.
+- Pintunya dua daun baja bergantung di rel (`member-door.ts`); frame-nya tetap kayu seperti pintu lain.
+- Isi: sofa kanvas dan kursi kulit (`member-lounge.ts`), TV, rak baju, saluran udara, rak figur (`member-loft.ts`, `member-clothes.ts`, `member-figures.ts`), alat sablon dan properti bengkel (`member-props.ts`).
+- Tulisan WINDS LABORATORY (backlight), MEMBER GIFT (masuk ke dinding), dan CCTV ada di `member-signs.ts`. Gambar CCTV adalah foto diam: `public/gallery/member/cctv.webp` dan `cctv-tajam.webp`; ambil ulang kalau tampilan ruangan berubah. Kamera 1–8 di pojok kiri atas seberang pintu, kamera 9 menyorot pintu masuk.
+- Hadiah dalam etalase dengan strip light (`member-gifts.ts`): tumbler 500 ml, stiker 5,5 cm, pembatas buku 23 cm, pin 6 cm, kaos.
+- Manekin Luna memakai kaos cokelat tua, celana baggy, dan kacamata (`mannequin.ts`, `public/gallery/member/luna.glb`); berputar pelan dan bisa digeser. Skrip pakaiannya di `scripts/mannequin/`, hanya di komputer pemilik (tidak ikut di repo).
+- Daftar member: tekan tombol di atas meja, lalu proyektor menyorot panel putih di atas sofa (`projection.ts`, `join.tsx`).
+- Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>`, `#member/cctv`, `#member/cctv-1` sampai `cctv-9`.
+- Tombol "Semua ruangan" di bawah dihapus. Rumput Windstopia tumbuh sedikit ke lorong (`verge` di `meadow.ts`).
+
+## 87. Windstronout: planetarium berkubah 12 meter (25 Desember 2026)
+
+- `app/gallery/planetarium.ts` (baru): kubah aluminium diameter 12 m, proyektor bintang Zeiss di tengah, tanpa kursi. Lantai ruangan 1,35 m lebih tinggi daripada lorong (`RAISED`) supaya pintu lengkung berakhir di bawah kubah dan tidak memotongnya. Dari pintu ada sembilan anak tangga; kamera ikut naik (`onStairs`).
+- Karpet bludru tiga tingkat (arah bulu diacak di shader). Lantai tiap tingkat melengkung langsung menjadi sandaran (`level`), dan ketiga tingkat punya bantalan kepala 27 cm. Tangga antarbaris ada di kiri dan kanan.
+- Dinding busa akustik polos dengan 4 speaker tanam bertulisan DOLBY ATMOS sebagai teks biasa, bukan logonya.
+- Lampu: satu strip LED biru di belakang bantalan teratas (`STRIP`). Stripnya tidak pernah terlihat, hanya cahayanya di dinding dan kubah. Dihitung di shader.
+- Gerbangnya terbuka tanpa tirai (tirainya dihapus atas permintaan pemilik). Selama pertunjukan cahaya lorong di gerbang itu meredup sampai gelap (`dusk`).
+- **Tempat duduk** (`sky-seats.ts`): 38 tempat di karpet dalam tiga baris. Dipilih lewat denah di panel atau dengan menekan lingkaran di karpet (`#telescope/duduk`). Bisa pindah saat pertunjukan.
+- **Mulai pertunjukan** (`#telescope/pertunjukan`): lampu padam, langit Pangkep jam 21.00 WITA muncul, tur berjalan. Tombol **Lampu** mengembalikan ruangan.
+- `sky-console.tsx`: tombol melayang di atas langit dan meredup jika tidak disentuh. Isi: Tur, Cari, Tampilan, Duduk, Lampu, busur geser jam, keterangan dan kisah benda yang dipilih.
+- `sky-lines.ts`: garis 88 rasi antarbintang katalog. `sky-history.ts`: kisah 88 rasi dan 9 benda Tata Surya, ditambah siapa yang pertama mencatat rasinya (`since`). Ditulis dari pengetahuan umum, belum dicek ahli.
+- `sky-show.ts`: bintang anggota rasi lebih besar dan terang daripada bintang lain. Bima Sakti: lihat putaran 26 Desember. Posisi Bulan, Matahari dan planet dihitung `astronomy-engine`.
+- `sky-pictures.ts`: benda yang dipilih diproyeksikan mengikuti lengkung kubah dan bisa diperbesar sampai 80% kubah (geser, roda tetikus, cubit). Berkas ini sekarang hanya untuk Bulan dan planet (bola 3D dengan peta permukaan).
+- `sky-effects.ts` (baru): efek warp di kubah selama perjalanan, dan meteor. Tombol Meteor berisi tujuh hujan meteor setahun (`SHOWERS` di `sky-guide.ts`); langit pindah ke malam puncaknya. Jumlahnya dipercepat dan keterangannya menyebutkan itu.
+- Gambar benda langit dihitung dari mata pengunjung, bukan dari pusat kubah, jadi bulat dari kursi mana pun. Saat sebuah benda besar, Bima Sakti padam dan bintang lain meredup (`calm`). Peta Bulan 8K dan planet 4K hanya untuk laptop, dan baru dimuat saat bendanya dipilih. Lisensi di `public/sky/CREDITS.txt`.
+- Pemutar YouTube sempat dibuat lalu dihapus atas permintaan pemilik.
+- `sky-guide.ts`: nama dan arah. Nama Bugis (Tellu-tellué, Bola Képpang, Lambarué, Worong-porongngé) perlu dicek ke orang setempat.
+- Jendela teleskop lama tidak dipakai lagi di halaman depan, termasuk dari teleskop di kafe 3D. Masih dipakai di `/klasik`.
+- Papan kayu langit-langit lorong dipotong tepat di dinding ujung supaya tidak menembus kubah. Gambar CCTV kamera 8 diambil ulang.
+- **26 Desember 2026, fokus rasi, planet dan satelit.** Nebula, galaksi, gugus, lubang hitam dan bintang satuan sempat dibuat sebagai simulasi lalu dihapus atas permintaan pemilik. Salinannya di `~/Documents/windsverse-cadangan/` (di luar repo). Langitnya sendiri tetap: bintang katalog, Bima Sakti, hujan meteor.
+  - `sky-moons.ts` (baru): 20 satelit utama selain Bulan (Mars 2, Jupiter 4, Saturnus 7, Uranus 5, Neptunus 2) dengan ukuran, orbit, kisah dan permukaan. Permukaan digambar kartu grafis sekali saat didekati, meniru ciri aslinya (kawah Herschel, retakan Europa, garis harimau Enceladus), bukan peta foto. Dilepas lagi saat ditinggalkan.
+  - Posisi satelit Jupiter dari `astronomy-engine`. Yang lain: jarak, ukuran dan lama orbit asli, letak di orbitnya perkiraan. Keterangannya menyebut ini.
+  - **Perjalanan** (`travel` di `sky-show.ts`): posisi pengunjung dihitung dari planet tujuan dalam jari-jari planet, jadi planet, cincin dan satelit lain terlihat dengan ukuran dan arah yang benar. Sekitar 3 detik. Warp berpusat di tujuan dan habis sebelum tiba.
+  - **Kelilingi** memutar pengunjung mengelilingi benda, sisi siang dan malamnya ikut berubah. Baris nama untuk pindah antara planet dan satelitnya, dan "Semua satelit" untuk melihat semuanya sekaligus.
+  - **Tur berganti setiap malam** (`guideMe`): Bulan bila tampak, 2 planet dan 1 satelit bergiliran, 3 rasi terkenal dan 2 rasi lain, hanya yang cukup tinggi malam itu.
+  - Keterangan rasi memuat bintang paling terang, pencatat pertamanya, dan bulan saat ia paling tinggi pukul 21.00.
+  - `sky-milkyway.ts`: Bima Sakti memakai peta cahaya terukur `milkyway-glow.webp` (194 KB) dan `-hp` (80 KB), dari panorama ESO/S. Brunier dengan bintangnya dibuang.
+  - `sky-horizon.ts`: siluet karst Pangkep di tepi kubah. Arah gunungnya belum dicocokkan dengan arah asli.
+
+## 88. Gerakan Luna untuk mode Explore (26 Desember 2026)
+
+- `app/gallery/luna-moves.ts` (baru): berdiri, berjalan, naik dan turun tangga, duduk di kursi, rebahan di karpet planetarium, dan bangun lagi. Memakai Luna bertulang 51 dari `public/gallery/member/luna.glb`.
+- Tidak ada rekaman animasi. Tiap pose dihitung dari letak kaki dan tangan, jadi sepatunya menapak pas di anak tangga yang sebenarnya, dan tinggi kursi bisa diatur (`sit(y, back)`).
+- Pemakaian: `luna(scene)`, lalu `run(dt, ground, pace, way)` tiap frame; `ground(x, z)` memberi tinggi lantai.
+- `app/gallery/luna-face.ts` (baru): warna kulit dan wajah, sama dengan Luna di Windstopia, dengan senyum tipis dan kedipan (tiap 2–6 detik, kadang dua kali). Hanya untuk Luna yang bergerak; manekin Member Room tetap putih polos.
+- Mulutnya lalu dikecilkan dengan senyum tipis, dan gerakannya memakai prinsip animasi: ancang-ancang sebelum duduk, badan condong saat mulai berjalan, gerak lanjutan pada lengan dan kepala, berat badan di satu kaki saat berdiri, dan lari kecil.
+
+## 89. Explore with Luna (26 Desember 2026)
+
+- Halaman depan punya dua tombol di bawah pintu bundar: **Explore with Luna** dan **Explore cepat** (mode biasa seperti sebelumnya; menekan pintunya juga masih bisa). Di lorong ada tautan **Explore with Luna** juga.
+- `app/gallery/wander.ts` (baru): Luna datang dari trotoar, masuk lewat pintu, lalu dikendalikan tamu. Laptop: WASD atau panah, Shift untuk berlari, E untuk duduk atau berdiri, klik lantai untuk berjalan ke sana, geser untuk melihat sekeliling. HP: lingkaran di kiri bawah, dan ketuk lantai.
+- `app/gallery/footing.ts` (baru): denah lantai tiap ruangan (petak 10 cm) hasil pengukuran ruangan yang sebenarnya, supaya Luna tidak menembus perabot dan kamera tidak menembus dinding. **Kalau perabot dipindah, denah ruangan itu harus diukur ulang.** Windstopia tidak punya denah; di sana Luna mengikuti bentuk bukit.
+- `app/gallery/luna-tour.tsx` (baru): nama ruangan, tombol **Lihat ruangan** (membuka tampilan dan fitur biasa ruangan itu, lalu **Kembali ke Luna**), **Duduk** di kursi perpustakaan dan sofa Member Room, **Rebahan** dan **Lihat langit** di planetarium.
+- Luna (657 KB) baru diunduh saat tombolnya didekati atau ditekan, jadi halaman depan tidak bertambah berat. Kalau gagal dimuat, pintu tetap terbuka dalam mode biasa.
+- Perbaikan gerak: langkah dipendekkan sesuai panjang kakinya (lutut tidak lagi menekuk terus), kemiringan pinggul dibetulkan (tidak pincang), dan saat berbelok ia berputar sambil melangkah; kaki yang tertinggal ikut berputar sehingga tidak menyilang atau split. Larinya lebih tegak.
+- Di Windstopia Luna diberi sedikit cahaya sendiri supaya tidak menjadi siluet gelap. Di planetarium tidak: ruangannya memang gelap (permintaan pemilik).

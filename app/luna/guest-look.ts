@@ -1,9 +1,9 @@
 // Guests in Luna's own art style: a copy of her model without the barista's vest, name tag,
 // pens and bow, with grown-up proportions (smaller head, longer legs and torso). Each guest gets
-// a hairstyle, a face drawn in Luna's pixel style, and colours, all following their name, so the
+// a hairstyle, a face drawn in Luna's own style, and colours, all following their name, so the
 // same regular always looks the same. Men and women have their own hairstyles.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lunaCafeRig } from './cafe-rig';
 import { regularNamed } from '@/lib/regulars';
 
@@ -120,7 +120,7 @@ function randomLook(seed: string, male?: boolean): GuestLook {
   };
 }
 
-// ---------- hair shapes (head-joint space: skull 0.30 × 0.27 × 0.27, centred at y 0.14) ----------
+// ---------- hair shapes (head-joint space: skull 0.23 wide, z -0.13 … 0.14, y -0.01 … 0.29) ----------
 type Box = {
   size: [number, number, number];
   at: [number, number, number];
@@ -131,295 +131,507 @@ type Box = {
   /** Hang from the top face, so a rotation swings it from its root. */
   top?: boolean;
   accent?: boolean;
+  /** Instead of a block: a layer that follows the skull, from `from` down to `to` at each angle. */
+  wrap?: { thick: number; from?: (a: number) => number; to: (a: number) => number };
 };
+/** Radii of the skull at a height, `thick` outside of it. */
+function skullAt(y: number, thick: number) {
+  const up = (y - 0.14) / (y > 0.14 ? 0.152 + thick : 0.2),
+    k = Math.sqrt(Math.max(y > 0.14 ? 0 : 0.6, 1 - up * up));
+  return { x: (0.116 + thick) * k, front: (0.144 + thick) * k, back: (0.134 + thick) * k };
+}
+/** Hair or cloth lying on the skull. Angle 0 is the face; the seam is at the nape. */
+function wrapGeometry({ thick, from, to }: NonNullable<Box['wrap']>, accent: boolean) {
+  const AROUND = 72,
+    DOWN = 12,
+    ROWS = DOWN + 2,
+    top = 0.292 + thick,
+    spots: number[] = [],
+    uv: number[] = [],
+    tone: number[] = [],
+    index: number[] = [];
+  for (let r = 0; r <= ROWS; r++)
+    for (let i = 0; i <= AROUND; i++) {
+      const a = (i / AROUND) * Math.PI * 2 - Math.PI,
+        start = from ? from(a) : top,
+        end = to(a),
+        s = Math.min(1, r / DOWN),
+        y = from
+          ? start + (end - start) * s
+          : start + (end - start) * (1 - Math.cos((s * Math.PI) / 2)),
+        // The last rows turn in under the edge, so it reads as a thick layer.
+        lip = r > DOWN ? (r - DOWN) * 0.6 * (thick + 0.006) : 0,
+        size = skullAt(y, thick),
+        groove = accent ? 1 : 1 + (Math.sin(a * 23) * 0.012 + Math.sin(a * 41 + 1) * 0.007) * s,
+        sin = Math.sin(a),
+        cos = Math.cos(a);
+      spots.push(
+        sin * (size.x * groove - lip),
+        y + (r > DOWN ? 0.004 : 0),
+        cos * ((cos > 0 ? size.front : size.back) * groove - lip),
+      );
+      uv.push((a / Math.PI) * 2.5, y * 2);
+      const shine = accent ? 0 : 0.3 * Math.exp(-(((y - 0.262) / 0.02) ** 2)),
+        k = THREE.MathUtils.lerp(0.72, 1, THREE.MathUtils.smoothstep(y, 0, 0.2)) + shine;
+      tone.push(k, k, k);
+      if (r < ROWS && i < AROUND) {
+        const q = r * (AROUND + 1) + i,
+          below = q + AROUND + 1;
+        index.push(q, below, q + 1, q + 1, below, below + 1);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  const n = g.attributes.normal,
+    v = new THREE.Vector3(),
+    w = new THREE.Vector3();
+  for (let r = 0; r <= ROWS; r++) {
+    const first = r * (AROUND + 1),
+      last = first + AROUND;
+    v.fromBufferAttribute(n, first).add(w.fromBufferAttribute(n, last)).normalize();
+    n.setXYZ(first, v.x, v.y, v.z);
+    n.setXYZ(last, v.x, v.y, v.z);
+  }
+  if (!from) for (let i = 0; i <= AROUND; i++) n.setXYZ(i, 0, 1, 0);
+  return g;
+}
+/** One piece of hair or cloth: a well-rounded block, with strands along it when it is hair. */
 function boxGeometry(b: Box) {
-  const [w, h, d] = b.size;
-  const g = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
+  if (b.wrap) return wrapGeometry(b.wrap, !!b.accent);
+  const [w, h, d] = b.size,
+    // Big pieces are cut more finely than small ones.
+    cuts = (l: number) => Math.max(3, Math.min(9, Math.round(l / 0.035)));
+  const g = new THREE.BoxGeometry(w, h, d, cuts(w), cuts(h), cuts(d));
   const p = g.attributes.position,
     v = new THREE.Vector3(),
     n = new THREE.Vector3(),
-    half = new THREE.Vector3(w / 2, h / 2, d / 2);
+    half = new THREE.Vector3(w / 2, h / 2, d / 2),
+    round = Math.max(b.round ?? 0, 0.42);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const t = (v.y + h / 2) / h,
       s = (b.taperBottom ?? 1) + ((b.taperTop ?? 1) - (b.taperBottom ?? 1)) * t;
-    if (b.round) {
-      n.set(v.x / half.x, v.y / half.y, v.z / half.z);
-      v.lerp(n.divideScalar(n.length() || 1).multiply(half), b.round);
-    }
+    n.set(v.x / half.x, v.y / half.y, v.z / half.z);
+    // The outside of a ball that fills the block: soft edges, no corners.
+    const reach = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)) / (n.length() || 1);
+    v.multiplyScalar(1 + (reach - 1) * round);
     v.x *= s;
     v.z *= s;
     p.setXYZ(i, v.x, v.y, v.z);
   }
   if (b.top) g.translate(0, -h / 2, 0);
-  const flat = g.toNonIndexed();
+  // One skin over all six sides, so light runs smoothly round the edges.
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  const whole = mergeVertices(g, 1e-5);
   g.dispose();
-  flat.computeVertexNormals();
-  const m = new THREE.Matrix4().compose(
-    new THREE.Vector3(...b.at),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...(b.rot ?? [0, 0, 0]), 'YXZ')),
-    new THREE.Vector3(1, 1, 1),
+  whole.applyMatrix4(
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(...b.at),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...(b.rot ?? [0, 0, 0]), 'YXZ')),
+      new THREE.Vector3(1, 1, 1),
+    ),
   );
-  return flat.applyMatrix4(m);
+  const q = whole.attributes.position,
+    uv = new Float32Array(q.count * 2),
+    tone = new Float32Array(q.count * 3);
+  for (let i = 0; i < q.count; i++) {
+    const x = q.getX(i),
+      y = q.getY(i),
+      z = q.getZ(i),
+      turn = Math.atan2(x, z + 0.012);
+    if (!b.accent) {
+      // Shallow grooves from the crown down.
+      const k = 1 + Math.sin(turn * 23 + y * 6) * 0.012 + Math.sin(turn * 41) * 0.006;
+      q.setXYZ(i, x * k, y, z * k);
+    }
+    uv.set([(turn / Math.PI) * 2.5, y * 2], i * 2);
+    // Light rests in a band below the crown; lower down it gets deeper.
+    const shine = b.accent ? 0 : 0.3 * Math.exp(-(((y - 0.27) / 0.022) ** 2));
+    tone.fill(
+      THREE.MathUtils.lerp(0.72, 1, THREE.MathUtils.smoothstep(y, 0, 0.2)) + shine,
+      i * 3,
+      i * 3 + 3,
+    );
+  }
+  whole.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  whole.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+  whole.computeVertexNormals();
+  return whole;
 }
-// A cap of hair over the top and back of the skull, clear of the forehead.
-const dome = (h = 0.17, grow = 1): Box => ({
-  size: [0.33 * grow, h, 0.31 * grow],
-  at: [0, 0.27 - (0.17 - h) / 2, -0.012],
-  round: 0.85,
+const PLAIN: Pick<Box, 'size' | 'at'> = { size: [0, 0, 0], at: [0, 0, 0] };
+type Cut = {
+  thick?: number;
+  /** How low the hair comes: on the forehead, before the ears and at the nape. */
+  front?: number;
+  side?: number;
+  back?: number;
+  /** Locks of the fringe, their length, and which way it is combed (-1 … 1). */
+  locks?: number;
+  jag?: number;
+  sweep?: number;
+};
+/** A head of hair: hairline over the brows, down past the temples, round the ears to the nape. */
+const hair = ({
+  thick = 0.022,
+  front = 0.215,
+  side = 0.15,
+  back = 0.045,
+  locks = 6,
+  jag = 0.022,
+  sweep = 0,
+}: Cut = {}): Box => ({
+  ...PLAIN,
+  wrap: {
+    thick,
+    to: (a) => {
+      const w = Math.abs(a),
+        fall = (from: number, to: number) => THREE.MathUtils.smoothstep(w, from, to);
+      const lock = ((a * locks) / 1.9 + 50 + sweep * 0.35) % 1,
+        tooth = 1 - Math.abs(lock * 2 - 1) ** 0.8,
+        fringe = front - jag * tooth + sweep * a * 0.022;
+      const edge = THREE.MathUtils.lerp(fringe, side, fall(0.85, 1.15));
+      return (
+        THREE.MathUtils.lerp(edge, back, fall(1.75, 2.15)) +
+        Math.sin(a * 17) * 0.004 * fall(1.9, 2.3)
+      );
+    },
+  },
 });
-const backOfHead = (len = 0.14): Box => ({
-  size: [0.3, len, 0.1],
-  at: [0, 0.25 - len / 2, -0.1],
-  round: 0.5,
-});
-const temples = (len = 0.09): Box[] =>
-  [-1, 1].map((s) => ({
-    size: [0.04, len, 0.17],
-    at: [s * 0.152, 0.235 - len / 2, -0.02],
-    round: 0.4,
-  }));
-const fringe = (n: number, len: number, sweep = 0): Box[] =>
-  Array.from({ length: n }, (_, i) => {
-    const x = -0.12 + (0.24 * i) / Math.max(1, n - 1);
-    return {
-      size: [0.24 / n + 0.02, len, 0.04],
-      at: [x + sweep * 0.02, 0.3, 0.138 - x * x * 1.6],
-      rot: [-0.25, x * 1.1, -x * 0.5 - sweep * 0.35],
-      taperBottom: 0.55,
-      top: true,
-    };
-  });
 
 const STYLES: Record<HairStyle, () => Box[]> = {
-  crop: () => [dome(), backOfHead(), ...temples(), ...fringe(5, 0.06)],
-  buzz: () => [dome(0.13, 0.97), backOfHead(0.1), ...temples(0.06)],
+  crop: () => [hair()],
+  buzz: () => [hair({ thick: 0.009, front: 0.232, side: 0.16, back: 0.065, jag: 0.004 })],
   sidepart: () => [
-    dome(),
-    backOfHead(),
-    ...temples(),
-    { size: [0.22, 0.06, 0.07], at: [0.03, 0.27, 0.125], rot: [-0.3, 0, -0.22], round: 0.5 },
-    { size: [0.09, 0.05, 0.12], at: [-0.12, 0.29, 0.07], round: 0.6 },
+    hair({ thick: 0.024, front: 0.222, locks: 3, jag: 0.02, sweep: 1 }),
+    { size: [0.15, 0.05, 0.1], at: [0.025, 0.287, 0.075], rot: [0.5, 0, -0.2], round: 0.9 },
   ],
   spiky: () => [
-    dome(0.15),
-    backOfHead(),
-    ...temples(),
-    ...[-0.1, -0.035, 0.035, 0.1].map(
-      (x, i): Box => ({
-        size: [0.06, 0.1, 0.06],
-        at: [x, 0.32, 0.07 - (i % 2) * 0.03],
-        rot: [-0.5, 0, -x * 2],
-        taperTop: 0.15,
-      }),
-    ),
-    ...[-0.07, 0, 0.07].map(
-      (x): Box => ({
-        size: [0.06, 0.09, 0.06],
-        at: [x, 0.34, -0.05],
-        rot: [0.3, 0, -x * 2],
-        taperTop: 0.15,
-      }),
-    ),
-  ],
-  curly: () => [
-    dome(0.15),
-    ...temples(0.07),
+    hair({ thick: 0.018, front: 0.225, locks: 8, jag: 0.03 }),
     ...Array.from({ length: 13 }, (_, i): Box => {
-      const a = (i / 13) * Math.PI * 2,
-        ring = i % 2 ? 0.1 : 0.14;
+      const a = i * 2.4,
+        r = 0.03 + 0.0068 * i;
       return {
-        size: [0.085, 0.08, 0.085],
-        at: [Math.sin(a) * ring, 0.31 + (i % 3) * 0.012, Math.cos(a) * ring * 0.9 - 0.03],
-        round: 0.9,
-      };
-    }).filter((b) => b.at[2] < 0.1),
-  ],
-  cap: () => [
-    backOfHead(0.12),
-    ...temples(0.07),
-    { size: [0.33, 0.13, 0.32], at: [0, 0.29, -0.01], round: 0.7, taperTop: 0.9, accent: true },
-    {
-      size: [0.24, 0.016, 0.13],
-      at: [0, 0.245, 0.17],
-      rot: [-0.1, 0, 0],
-      round: 0.3,
-      accent: true,
-    },
-  ],
-  long: () => [
-    dome(),
-    { size: [0.31, 0.34, 0.08], at: [0, 0.27, -0.115], round: 0.3, taperBottom: 1.05, top: true },
-    ...[-1, 1].map(
-      (s): Box => ({ size: [0.05, 0.3, 0.13], at: [s * 0.158, 0.28, 0], round: 0.3, top: true }),
-    ),
-    ...[-1, 1].map(
-      (s): Box => ({
-        size: [0.15, 0.07, 0.045],
-        at: [s * 0.065, 0.3, 0.13],
-        rot: [-0.25, 0, s * 0.35],
-        taperBottom: 0.6,
-        top: true,
-      }),
-    ),
-  ],
-  bob: () => [
-    dome(),
-    ...Array.from({ length: 11 }, (_, i): Box => {
-      const a = THREE.MathUtils.lerp(1.15, Math.PI * 2 - 1.15, i / 10);
-      return {
-        size: [0.075, 0.17, 0.05],
-        at: [Math.sin(a) * 0.15, 0.28, Math.cos(a) * 0.15 - 0.012],
-        rot: [-0.15, a, 0],
-        taperBottom: 1.1,
-        top: true,
+        size: [0.056, 0.07, 0.056],
+        at: [Math.sin(a) * r * 0.8, 0.326 - r * r * 4.2, Math.cos(a) * r],
+        rot: [Math.cos(a) * r * 7, 0, -Math.sin(a) * r * 7],
+        taperTop: 0.12,
       };
     }),
-    { size: [0.27, 0.06, 0.04], at: [0, 0.3, 0.135], rot: [-0.2, 0, 0], top: true },
   ],
-  ponytail: () => [
-    dome(0.16),
-    ...fringe(4, 0.07, 1),
-    { size: [0.06, 0.05, 0.05], at: [0, 0.24, -0.15], round: 0.8, accent: true },
+  curly: () => [
+    hair({ thick: 0.02, front: 0.225, back: 0.06 }),
+    ...Array.from({ length: 34 }, (_, i): Box => {
+      const up = 1 - ((i + 0.5) / 34) * 0.95,
+        a = i * 2.399963,
+        out = Math.sqrt(1 - up * up),
+        cos = Math.cos(a);
+      // Lower down only at the back and sides: the face stays clear.
+      const y = 0.14 + up * 0.175;
+      return {
+        size: [0.066, 0.062, 0.066],
+        at: [Math.sin(a) * out * 0.133, y, cos * out * (cos > 0 ? 0.155 : 0.15)],
+        round: 0.95,
+      };
+    }).filter((b) => b.at[2] < 0.05 || b.at[1] > 0.245),
+  ],
+  cap: () => [
+    hair({ thick: 0.012, front: 0.235, side: 0.14, back: 0.05, jag: 0 }),
     {
-      size: [0.08, 0.24, 0.07],
-      at: [0, 0.25, -0.17],
-      rot: [0.35, 0, 0],
-      taperBottom: 0.45,
+      ...PLAIN,
+      accent: true,
+      wrap: { thick: 0.024, to: (a) => 0.212 - 0.014 * (1 - Math.cos(a)) },
+    },
+    {
+      size: [0.19, 0.012, 0.12],
+      at: [0, 0.214, 0.175],
+      rot: [0.16, 0, 0],
+      round: 0.75,
+      accent: true,
+    },
+    { size: [0.022, 0.012, 0.022], at: [0, 0.318, 0], round: 0.9, accent: true },
+  ],
+  long: () => [
+    hair({ thick: 0.03, front: 0.212, side: -0.03, back: -0.09, locks: 4, jag: 0.02, sweep: -0.6 }),
+  ],
+  bob: () => [hair({ thick: 0.034, front: 0.2, side: 0.03, back: 0.012, locks: 7, jag: 0.014 })],
+  ponytail: () => [
+    hair({ thick: 0.018, back: 0.07, locks: 3, jag: 0.026, sweep: 1 }),
+    { size: [0.05, 0.05, 0.05], at: [0, 0.225, -0.155], round: 0.9, accent: true },
+    {
+      size: [0.085, 0.25, 0.075],
+      at: [0, 0.245, -0.18],
+      rot: [0.3, 0, 0],
+      taperBottom: 0.4,
+      round: 0.6,
       top: true,
     },
   ],
   bun: () => [
-    dome(0.16),
-    ...fringe(3, 0.065, -1),
-    { size: [0.13, 0.12, 0.13], at: [0, 0.35, -0.06], round: 0.9 },
+    hair({ thick: 0.018, back: 0.075, locks: 3, jag: 0.022, sweep: -1 }),
+    { size: [0.12, 0.11, 0.12], at: [0, 0.335, -0.065], round: 0.95 },
   ],
   pigtails: () => [
-    dome(),
-    ...fringe(6, 0.07),
+    hair({ thick: 0.022, back: 0.06, locks: 7 }),
     ...[-1, 1].flatMap((s): Box[] => [
-      { size: [0.05, 0.05, 0.05], at: [s * 0.17, 0.19, -0.04], round: 0.8, accent: true },
+      { size: [0.045, 0.045, 0.045], at: [s * 0.138, 0.175, -0.055], round: 0.9, accent: true },
       {
-        size: [0.07, 0.2, 0.07],
-        at: [s * 0.18, 0.2, -0.05],
+        size: [0.075, 0.2, 0.075],
+        at: [s * 0.15, 0.185, -0.06],
         rot: [0.1, 0, s * 0.35],
-        taperBottom: 0.5,
+        taperBottom: 0.45,
+        round: 0.6,
         top: true,
       },
     ]),
   ],
-  // Hijab: over the head, round the sides and back, under the chin, and over the shoulders.
-  hijab: () => [
-    { size: [0.35, 0.13, 0.33], at: [0, 0.27, -0.01], round: 0.8, accent: true },
-    ...[-1, 1].map(
-      (s): Box => ({
-        size: [0.045, 0.29, 0.3],
-        at: [s * 0.17, 0.14, -0.01],
-        round: 0.4,
+  // Hijab: over the head and ears with an oval left for the face, under the chin, and falling
+  // over the shoulders.
+  hijab: () => {
+    const WIDE = 0.98,
+      oval = (a: number) => Math.sqrt(Math.max(0, 1 - (a / WIDE) ** 2)),
+      under = (a: number) => 0.105 - 0.108 * oval(a);
+    return [
+      {
+        ...PLAIN,
         accent: true,
-      }),
-    ),
-    { size: [0.35, 0.3, 0.07], at: [0, 0.14, -0.15], round: 0.4, accent: true },
-    { size: [0.33, 0.05, 0.03], at: [0, 0.255, 0.142], round: 0.3, accent: true },
-    { size: [0.3, 0.06, 0.12], at: [0, 0.01, 0.07], round: 0.5, accent: true },
-    {
-      size: [0.32, 0.12, 0.26],
-      at: [0, -0.02, -0.01],
-      round: 0.5,
-      taperBottom: 1.45,
-      accent: true,
-    },
-  ],
+        wrap: { thick: 0.03, to: (a) => (Math.abs(a) < WIDE ? 0.105 + 0.12 * oval(a) : -0.05) },
+      },
+      { ...PLAIN, accent: true, wrap: { thick: 0.03, from: under, to: () => -0.05 } },
+      {
+        size: [0.27, 0.15, 0.27],
+        at: [0, -0.045, 0],
+        round: 0.75,
+        taperBottom: 1.3,
+        accent: true,
+      },
+    ];
+  },
 };
 
-// ---------- faces (32 × 32, the skull's front, drawn like Luna's) ----------
+// ---------- faces (the skull's front, in the measures of Luna's own face: 512 × 512) ----------
+const FACE = 256;
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const shade = (n: number, k: number) => hex(new THREE.Color(n).multiplyScalar(k).getHex());
+const mix = (a: string, b: string, k: number) =>
+  '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 function drawFace(ctx: CanvasRenderingContext2D, look: GuestLook) {
   const f = look.face,
-    px = (x: number, y: number, c: string, w = 1, h = 1) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(x, y, w, h);
-    };
-  const skin = hex(look.skin),
-    dark = shade(look.skin, 0.86),
+    skin = hex(look.skin),
+    warm = mix(skin, '#c4512f', 0.32),
+    line = mix(shade(look.skin, 0.4), '#3a1a10', 0.6),
     hair = shade(look.hair, 0.9),
-    eye = f.eyeColor,
-    glint = '#fff8ee',
-    mouth = shade(0xb9634f, look.skin < 0xc00000 ? 0.75 : 1),
-    frame = '#2b2522';
-  px(0, 0, skin, 32, 32);
-  for (const [x0, side] of [
-    [9, -1],
-    [19, 1],
-  ] as const) {
-    if (f.eyes === 'oval') {
-      px(x0, 15, eye, 3, 4);
-      px(x0 + 1, 14, eye);
-      px(x0 + 1, 15, glint);
-    } else if (f.eyes === 'dot') px(x0 + 1, 16, eye, 2, 2);
-    else if (f.eyes === 'round') {
-      px(x0 + 1, 14, eye, 2, 1);
-      px(x0, 15, eye, 4, 4);
-      px(x0 + 1, 19, eye, 2, 1);
-      px(x0 + 2, 15, glint);
-      px(x0, 17, glint);
-    } else if (f.eyes === 'happy') {
-      px(x0, 17, eye);
-      px(x0 + 1, 16, eye, 2, 1);
-      px(x0 + 3, 17, eye);
-    } else if (f.eyes === 'narrow') {
-      px(x0, 16, eye, 4, 2);
-      px(x0 + (side < 0 ? 2 : 1), 16, glint);
+    TAU = Math.PI * 2;
+  ctx.setTransform(FACE / 512, 0, 0, FACE / 512, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = skin;
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const glow = (x: number, y: number, rx: number, ry: number, colour: string, alpha: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(rx, ry);
+      ctx.globalAlpha = alpha;
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, colour);
+      g.addColorStop(1, colour + '00');
+      ctx.fillStyle = g;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    },
+    stroke = (colour: string, width: number, path: () => void) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      path();
+      ctx.stroke();
+    };
+  glow(256, 190, 260, 120, warm, 0.5);
+  if (f.blush) for (const s of [-1, 1]) glow(256 + s * 126, 382, 72, 42, '#ee6a55', 0.5);
+  if (f.beard === 'stubble') glow(256, 470, 170, 70, hair, 0.28);
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(256 + s * 93, 314);
+    ctx.scale(s, 1);
+    if (f.eyes === 'happy')
+      stroke(line, 8, () => {
+        ctx.moveTo(-32, 8);
+        ctx.quadraticCurveTo(4, -34, 38, 4);
+      });
+    else if (f.eyes === 'dot') {
+      ctx.fillStyle = line;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 13, 18, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fffdf8';
+      ctx.beginPath();
+      ctx.ellipse(s * 4, -7, 4.4, 5.4, 0, 0, TAU);
+      ctx.fill();
+      stroke(line, 5, () => {
+        ctx.moveTo(-20, -18);
+        ctx.quadraticCurveTo(4, -32, 28, -14);
+      });
     } else {
-      px(x0 - 1, 16, dark, 5, 1);
-      px(x0, 17, eye, 3, 2);
+      // How wide open, and how tall the iris is.
+      const open = { oval: 0.94, round: 1.06, narrow: 0.62, sleepy: 0.72 }[f.eyes as 'oval'] ?? 0.9,
+        lid = f.eyes === 'sleepy' ? -14 : -38 * open;
+      ctx.beginPath();
+      ctx.moveTo(-36, 4);
+      ctx.bezierCurveTo(-26, lid, 24, lid - 6, 42, -4);
+      ctx.bezierCurveTo(42, 16 * open, 28, 36 * open, 6, 37 * open);
+      ctx.bezierCurveTo(-18, 38 * open, -32, 24 * open, -36, 4);
+      ctx.closePath();
+      ctx.fillStyle = '#fcf4ec';
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      const iris = ctx.createLinearGradient(0, -34, 0, 36);
+      iris.addColorStop(0, f.eyeColor);
+      iris.addColorStop(0.5, mix(f.eyeColor, '#8a5128', 0.45));
+      iris.addColorStop(1, mix(f.eyeColor, '#d99a55', 0.75));
+      ctx.fillStyle = iris;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 25, 33 * Math.max(0.86, open), 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#1c0d08';
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 10, 13, 0, 0, TAU);
+      ctx.fill();
+      glow(0, -34 * open, 60, 24, '#1c0d08', 0.6);
+      ctx.fillStyle = '#fffdf8';
+      ctx.beginPath();
+      ctx.ellipse(s * 8, -12 * open, 7.5, 8, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      stroke(line, look.male ? 7 : 9, () => {
+        ctx.moveTo(-38, 5);
+        ctx.bezierCurveTo(-27, lid - 2, 24, lid - 9, 44, -5);
+        if (!look.male) ctx.lineTo(55, -13);
+      });
+      if (f.eyes === 'sleepy')
+        stroke(warm, 3, () => {
+          ctx.moveTo(-28, -24);
+          ctx.quadraticCurveTo(6, -40, 38, -20);
+        });
     }
-    if (f.brows) px(x0 - (side > 0 ? 1 : 0), 12 - (f.brows - 1), hair, 4, f.brows);
-    if (f.blush) px(x0 - 2 + (side > 0 ? 5 : 0), 21, '#eea093', 3, 2);
+    if (f.brows)
+      stroke(hair, f.brows === 2 ? 11 : 6, () => {
+        ctx.moveTo(-30, -68);
+        ctx.quadraticCurveTo(8, f.brows === 2 ? -82 : -88, 46, -64);
+      });
     if (f.freckles) {
-      px(x0 - 1 + (side > 0 ? 4 : 0), 21, dark);
-      px(x0 + 1 + (side > 0 ? 2 : 0), 22, dark);
+      ctx.fillStyle = warm;
+      for (const [x, y] of [
+        [6, 54],
+        [20, 60],
+        [34, 52],
+        [-6, 62],
+        [12, 70],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, TAU);
+        ctx.fill();
+      }
     }
     if (f.glasses) {
-      px(x0 - 1, 13, frame, 6, 1);
-      px(x0 - 1, 20, frame, 6, 1);
-      px(x0 - 1, 13, frame, 1, 8);
-      px(x0 + 4, 13, frame, 1, 8);
+      ctx.fillStyle = '#ffffff1c';
+      ctx.beginPath();
+      ctx.ellipse(3, 2, 58, 52, 0, 0, TAU);
+      ctx.fill();
+      stroke('#2b2522', 7, () => {
+        ctx.ellipse(3, 2, 58, 52, 0, 0, TAU);
+        ctx.moveTo(61, -8);
+        ctx.lineTo(160, -22);
+      });
     }
+    ctx.restore();
   }
-  if (f.glasses) px(14, 16, frame, 4, 1);
-  if (f.mouth === 'smile') {
-    px(14, 24, mouth);
-    px(15, 25, mouth, 2, 1);
-    px(17, 24, mouth);
-  } else if (f.mouth === 'grin') {
-    px(14, 24, '#6b2f26', 4, 2);
-    px(14, 24, '#fbf3ea', 4, 1);
-  } else if (f.mouth === 'flat') px(14, 25, mouth, 4, 1);
-  else if (f.mouth === 'o') px(15, 24, mouth, 2, 2);
-  else {
-    px(14, 25, mouth, 3, 1);
-    px(17, 24, mouth);
-  }
-  if (f.beard === 'mustache') px(13, 23, hair, 6, 1);
-  if (f.beard === 'goatee') px(15, 27, hair, 2, 2);
+  if (f.glasses)
+    stroke('#2b2522', 7, () => {
+      ctx.moveTo(226, 312);
+      ctx.quadraticCurveTo(256, 298, 286, 312);
+    });
+  glow(256, 376, 17, 10, warm, 0.9);
+  ctx.save();
+  ctx.translate(0, -20);
   if (f.beard === 'full') {
     // Moustache joined to a beard along the jaw and chin.
-    px(12, 23, hair, 8, 1);
-    px(8, 20, hair, 2, 9);
-    px(22, 20, hair, 2, 9);
-    px(10, 27, hair, 12, 3);
-    px(9, 26, hair, 3, 2);
-    px(20, 26, hair, 3, 2);
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.moveTo(108, 372);
+    ctx.bezierCurveTo(120, 440, 160, 430, 196, 426);
+    ctx.quadraticCurveTo(256, 402, 316, 426);
+    ctx.bezierCurveTo(352, 430, 392, 440, 404, 372);
+    ctx.lineTo(430, 540);
+    ctx.lineTo(82, 540);
+    ctx.closePath();
+    ctx.fill();
   }
-  if (f.beard === 'stubble')
-    for (let y = 26; y < 31; y += 2) for (let x = 9 + (y % 4); x < 23; x += 3) px(x, y, dark);
-  px(0, 31, dark, 32, 1); // jaw shade
+  const lips = mix(shade(look.skin, 0.62), '#a03a2c', 0.55),
+    smile = (w: number, deep: number) => {
+      ctx.beginPath();
+      ctx.moveTo(256 - w, 438);
+      ctx.quadraticCurveTo(256, 446, 256 + w, 438);
+      ctx.quadraticCurveTo(256 + w * 0.7, 438 + deep, 256, 438 + deep);
+      ctx.quadraticCurveTo(256 - w * 0.7, 438 + deep, 256 - w, 438);
+      ctx.closePath();
+    };
+  if (f.mouth === 'grin') {
+    smile(38, 34);
+    ctx.fillStyle = '#7c2c25';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#fff8f0';
+    ctx.fillRect(200, 430, 112, 18);
+    ctx.fillStyle = '#ec8576';
+    ctx.beginPath();
+    ctx.ellipse(256, 474, 26, 14, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    smile(38, 34);
+    ctx.strokeStyle = lips;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  } else if (f.mouth === 'o') {
+    ctx.fillStyle = '#7c2c25';
+    ctx.beginPath();
+    ctx.ellipse(256, 448, 11, 13, 0, 0, TAU);
+    ctx.fill();
+  } else
+    stroke(lips, 6, () => {
+      if (f.mouth === 'smile') {
+        ctx.moveTo(224, 440);
+        ctx.quadraticCurveTo(256, 464, 288, 440);
+      } else if (f.mouth === 'flat') {
+        ctx.moveTo(234, 447);
+        ctx.quadraticCurveTo(256, 451, 278, 447);
+      } else {
+        ctx.moveTo(230, 450);
+        ctx.quadraticCurveTo(262, 458, 286, 438);
+      }
+    });
+  if (f.beard === 'mustache')
+    stroke(hair, 11, () => {
+      ctx.moveTo(214, 430);
+      ctx.quadraticCurveTo(238, 416, 256, 424);
+      ctx.quadraticCurveTo(274, 416, 298, 430);
+    });
+  ctx.restore();
+  if (f.beard === 'goatee') {
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.ellipse(256, 488, 28, 20, 0, 0, TAU);
+    ctx.fill();
+  }
 }
 
-// Luna's tiny pixel textures, turned grey (brightness kept, average lifted to ~0.85) so a colour
-// tints them cleanly while the pixel shading stays. One grey copy per source texture.
+// Luna's cloth, turned grey (brightness kept, average lifted to ~0.85) so a colour tints it
+// cleanly while the weave and folds stay. One grey copy per source texture.
 const greys = new WeakMap<THREE.Texture, THREE.Texture>();
 function greyOf(source: THREE.Texture) {
   const known = greys.get(source);
@@ -458,7 +670,7 @@ function sameSettings<T extends THREE.Texture>(texture: T, source: THREE.Texture
 
 /** Grown-up proportions: legs, torso and arms longer, head a little smaller. */
 function growUp(model: THREE.Object3D) {
-  const LEGS = 1.4,
+  const LEGS = 1.34,
     TORSO = 1.16;
   const node = (name: string) => model.getObjectByName(name);
   const body = node('Luna_Body');
@@ -475,12 +687,18 @@ function growUp(model: THREE.Object3D) {
       arm.scale.y = 1.18;
     }
   }
+  // The shoes keep their height (the ground is 0.255 below the knee in Luna's measures).
+  model.traverse((n) => {
+    if (!/_(sole|sneaker|sneaker_laces)$/.test(n.name)) return;
+    n.scale.y = 1 / LEGS;
+    n.position.y = -0.255 * (1 - 1 / LEGS);
+  });
   // The shirt (merged with the collar) stretches up from the waist; the neck and head ride on it.
   node('Luna_Body_shirt')?.scale.setY(TORSO);
-  for (const name of ['Luna_Body_neck', 'Luna_Head']) {
-    const part = node(name);
-    if (part) part.position.y *= TORSO;
-  }
+  const neck = node('Luna_Body_neck'),
+    head = node('Luna_Head');
+  if (neck) neck.position.y += 0.4 * (TORSO - 1);
+  if (head) head.position.y *= TORSO;
   node('Luna_Head')?.scale.setScalar(0.84);
 }
 
@@ -566,8 +784,12 @@ export function guestRig(luna: THREE.Group, height: number) {
   const head = model.getObjectByName('Luna_Head');
   const hairMat =
     (hairSource as THREE.MeshStandardMaterial | null)?.clone() ??
-    new THREE.MeshStandardMaterial({ name: 'Luna hair', roughness: 0.95 });
-  const accentMat = new THREE.MeshStandardMaterial({ name: 'Guest accent', roughness: 0.9 });
+    new THREE.MeshStandardMaterial({ name: 'Luna hair', roughness: 0.95, vertexColors: true });
+  const accentMat = new THREE.MeshStandardMaterial({
+    name: 'Guest accent',
+    roughness: 0.9,
+    vertexColors: true,
+  });
   const styles = new Map<HairStyle, THREE.Group>();
   for (const [style, build] of Object.entries(STYLES) as [HairStyle, () => Box[]][]) {
     const group = new THREE.Group();
@@ -613,7 +835,7 @@ export function guestRig(luna: THREE.Group, height: number) {
       ears.visible = look.style !== 'hijab';
       if (!faceCanvas && typeof document !== 'undefined') {
         faceCanvas = document.createElement('canvas');
-        faceCanvas.width = faceCanvas.height = 32;
+        faceCanvas.width = faceCanvas.height = FACE;
         faceCtx = faceCanvas.getContext('2d');
       }
       if (faceCtx) drawFace(faceCtx, look);

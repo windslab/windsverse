@@ -21,7 +21,8 @@ https://nssdc.gsfc.nasa.gov/planetary/factsheet/
 Eyepiece magnification = telescope focal length / eyepiece focal length x Barlow factor.
 Eyepiece 31.7 mm and 50.8 mm values describe barrel diameters, not focal lengths.
 
-Milky Way panorama: ESO/S. Brunier, eso0932a (2009).
+Milky Way panorama: ESO/S. Brunier, eso0932a (2009). milkyway-glow.webp and
+milkyway-glow-hp.webp are adapted from it: the stars were taken out and the contrast raised.
 https://www.eso.org/public/images/eso0932a/
 License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Adaptations: resized, brightness reduced, remapped to a celestial sphere in galactic coordinates. Photographic survey background; not a live feed, weather prediction, or simulation of naked-eye brightness.
@@ -34,3 +35,7 @@ Wide horizon: gambar 1.PNG (Winds Space foreground) and gambar 2.PNG (mountain b
 Atmosphere: simplified clear-sky colour and visibility model based on current solar elevation at Pangkep. No live weather or physical scattering/refraction simulation. Twilight reference: https://aa.usno.navy.mil/faq/RST_defs
 
 Horizon contrast: a uniform altitude-only mist gradient; no localized halo or height-dependent fog texture.
+
+Large planet maps (planets/4k_*.webp): Solar System Scope / INOVE, CC BY 4.0, resized and converted to WebP.
+Large Moon map (moon-lroc-8k.webp): NASA SVS CGI Moon Kit, converted to WebP.
+The moons of Mars, Jupiter, Saturn, Uranus and Neptune in the planetarium are drawn in the browser after their known features; no photographs. Sizes and orbits: published values, rounded; Jupiter's four large moons stand where Astronomy Engine reckons them, the places of the others along their orbits are approximate.

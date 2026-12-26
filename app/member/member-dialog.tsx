@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, LogIn, X } from 'lucide-react';
 import MemberCard3D from './card-3d';
-import { TOKEN_KEY, cardFace, useMemberCard } from './member-card';
+import { cardFace, TOKEN_KEY } from './card';
+import { useMemberCard } from './member-card';
 import styles from './member.module.css';
 
 export default function MemberDialog({ onClose }: { onClose: () => void }) {

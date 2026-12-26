@@ -3,6 +3,7 @@
 // free drinks, then this year's exclusive gifts to swipe through. A gift unlocks once there are
 // enough points and full cards and can be claimed here; staff hand it over at the till.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import QRCode from 'qrcode';
 import {
   Box,
@@ -17,62 +18,15 @@ import {
   UserPlus,
   Award,
 } from 'lucide-react';
-import { freeDrinkLabel, type CardDesign } from '@/lib/member';
+import { freeDrinkLabel } from '@/lib/member';
 import { FRIENDS_PER_DRINK, REFERRAL_MONTHLY_CAP } from '@/lib/referral';
-import MemberCard3D from './card-3d';
-import Gift3D from './gift-3d';
+import { cardFace, TOKEN_KEY, type PublicCard, type Reward } from './card';
 import styles from './member.module.css';
 
-type Reward = {
-  id: string;
-  name: string;
-  description: string;
-  image: string;
-  model: string;
-  points: number;
-  minCards: number;
-  cardsSince: number;
-  claimed: boolean;
-  claimStatus: 'menunggu' | 'diserahkan' | null;
-  stockLeft: number | null;
-  missingPoints: number;
-  missingCards: number;
-  canClaim: boolean;
-};
-export type PublicCard = {
-  member: { code: string; name: string; status: string; joinedAt: string };
-  stampCount: number;
-  current: { no: number; stamps: { at: string; points: number }[] };
-  fullCards: number;
-  vouchers: { id: string; type: 'potongan' | 'minuman'; expiresAt: string }[];
-  points: number;
-  pointsExpireAt: string | null;
-  year: number;
-  rewards: Reward[];
-  history: { at: string; name: string; points: number; status: 'menunggu' | 'diserahkan' }[];
-  rules: {
-    minDrinkPrice: number;
-    stampRule: string;
-    voucherDiscount: number;
-    freeDrinkMax: number;
-    voucherMonths: number;
-    pointsExpireMonths: number;
-  };
-  design: CardDesign;
-  referral?: {
-    inviteCode: string;
-    invited: number;
-    waiting: number;
-    active: number;
-    toNextDrink: number;
-    rewardsLeftThisMonth: number;
-    title: string;
-    nextTitle: { name: string; friendsLeft: number } | null;
-  };
-};
+// three.js only runs in the browser: Cloudflare refuses to load it on the server.
+const MemberCard3D = dynamic(() => import('./card-3d'), { ssr: false });
+const Gift3D = dynamic(() => import('./gift-3d'), { ssr: false });
 
-/** The card opened last on this device, for the button in the 3D café. */
-export const TOKEN_KEY = 'ws-member-token';
 const storage = {
   get(key: string) {
     try {
@@ -133,13 +87,6 @@ export function useMemberCard(token: string) {
   }, [load]);
   return { card, error, fresh, reload: load };
 }
-
-export const cardFace = (card: PublicCard) => ({
-  name: card.member.name,
-  code: card.member.code,
-  cardNo: card.current.no,
-  stamps: card.current.stamps,
-});
 
 export default function MemberCard({ token }: { token: string }) {
   const { card, error, fresh, reload } = useMemberCard(token);

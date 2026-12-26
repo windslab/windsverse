@@ -432,7 +432,7 @@ function PresetEditor({
   useEffect(() => {
     const img = new Image();
     img.onload = () => setSample(img);
-    img.src = '/models/luna-ps1-preview.webp?v=6';
+    img.src = '/models/luna-ps1-preview.webp?v=7';
   }, []);
   useEffect(() => {
     if (!preset?.lutSize) return;

@@ -1,34 +1,51 @@
-// Toon look for the café world and Luna: two-tone cel shading plus thin dark-brown outlines.
+// Soft toon look for the café world and Luna, and the harder drawn look of the gramophone.
 //
-// Shading: lit materials (MeshStandard/MeshPhysical) are swapped for MeshToonMaterial with a
-// two-step gradient, keeping their colour, textures, vertex colours and emissive glow. Glass,
-// water and other see-through materials keep their original material.
+// Shading: lit materials (MeshStandard/MeshPhysical) are swapped for MeshToonMaterial with a light
+// ramp, keeping their colour, textures, vertex colours and emissive glow. The game's ramp turns
+// gently from light to shade like gouache (`toonGradient()`); `toonGradient('hard')` is a flat
+// two-step. Glass, water and other see-through materials keep their original material.
 //
-// Outlines: the scene is rendered once into a render target with a depth texture, then one
-// full-screen pass darkens pixels where the depth has a step (silhouettes) or a fold (creases).
-// The test uses the second difference of 1/depth, which is zero on any flat surface whatever
-// its angle, so floors and walls seen at grazing angles stay clean. No second scene pass is
-// needed, which keeps the cost close to a plain render on phones.
+// `createSoftLook` is what the game renders through: the scene once into a render target with a
+// depth texture, then soft contact shade where things meet (worked out from the depth at half
+// size), a little glow round bright things, tone mapping and the scene's colour grade. No lines.
 //
-// Character hull: depth steps miss parts that touch (an arm against the vest, the vest against
-// the shirt), and on small phone screens those lines are what make Luna readable. `addHull`
-// gives each mesh a back-facing copy pushed out by a fixed number of screen pixels. It writes
-// alpha 0, which the outline pass turns into exactly the line colour after tone mapping, so the
-// hull matches the depth lines by day, by night and in every scene.
+// `createToonOutline` draws dark-brown outlines instead: one full-screen pass darkens pixels where
+// the depth has a step (silhouettes) or a fold (creases), and `addHull` gives closed shapes a
+// back-facing copy pushed out by a fixed number of screen pixels.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import './surface-detail';
 
 export const TOON_OUTLINE_COLOR = '#3b2a20';
 
-let gradient: THREE.DataTexture | undefined;
-/** Two-step light ramp: the side turned away from a light gets one flat darker tone. */
-export function toonGradient() {
-  if (gradient) return gradient;
-  gradient = new THREE.DataTexture(new Uint8Array([92, 178]), 2, 1, THREE.RedFormat);
-  gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
-  gradient.generateMipmaps = false;
-  gradient.needsUpdate = true;
-  return gradient;
+const ramps: { soft?: THREE.DataTexture; hard?: THREE.DataTexture } = {};
+/**
+ * How bright a surface is from fully turned away (0) to facing the light (1): a gentle slope, or
+ * two flat steps.
+ */
+export function toonGradient(kind: 'soft' | 'hard' = 'soft') {
+  const known = ramps[kind];
+  if (known) return known;
+  const steps =
+    kind === 'hard'
+      ? new Uint8Array([92, 178])
+      : Uint8Array.from({ length: 64 }, (_, i) => {
+          const x = i / 63,
+            turn = THREE.MathUtils.smoothstep(x, 0.2, 0.92);
+          return Math.round(66 + 128 * (turn * 0.8 + x * 0.2));
+        });
+  const ramp = new THREE.DataTexture(steps, steps.length, 1, THREE.RedFormat);
+  ramp.minFilter = ramp.magFilter = kind === 'hard' ? THREE.NearestFilter : THREE.LinearFilter;
+  ramp.generateMipmaps = false;
+  ramp.needsUpdate = true;
+  return (ramps[kind] = ramp);
+}
+
+/** Keeps a toon material free of the grain every surface gets (see surface-detail.ts). */
+export function plainSurface<T extends THREE.Material>(material: T): T {
+  const m = material as THREE.Material & { defines?: Record<string, unknown> };
+  m.defines = { ...m.defines, PLAIN_SURFACE: '' };
+  return material;
 }
 
 /**
@@ -311,6 +328,255 @@ export function createToonOutline(
       quad.geometry.dispose();
       hullMaterial.dispose();
       hullGeometries.forEach((geometry) => geometry.dispose());
+    },
+  };
+}
+
+const screenVertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }`;
+/** Contact shade from depth: how much of the space just in front of a surface is taken. */
+const shadeFragment = /* glsl */ `
+  uniform highp sampler2D tDepth;
+  uniform vec2 texel;
+  uniform vec2 reach; // tan(half fov) across and up
+  uniform float cameraNear;
+  uniform float cameraFar;
+  varying vec2 vUv;
+  float distanceAt(vec2 uv) {
+    highp float d = texture2D(tDepth, uv).x;
+    return (cameraNear * cameraFar) / (cameraFar - (cameraFar - cameraNear) * d);
+  }
+  vec3 placeAt(vec2 uv) {
+    return vec3((uv * 2.0 - 1.0) * reach, -1.0) * distanceAt(uv);
+  }
+  void main() {
+    vec3 p = placeAt(vUv);
+    float away = -p.z;
+    if (away > cameraFar * 0.45) { gl_FragColor = vec4(1.0, 1.0 / away, 0.0, 1.0); return; }
+    // The surface's own slant, from whichever neighbour lies on the same surface.
+    vec3 l = p - placeAt(vUv - vec2(texel.x, 0.0)), r = placeAt(vUv + vec2(texel.x, 0.0)) - p,
+      d = p - placeAt(vUv - vec2(0.0, texel.y)), u = placeAt(vUv + vec2(0.0, texel.y)) - p;
+    vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(u.z) ? d : u));
+    float radius = clamp(away * 0.055, 0.07, 1.8);
+    vec2 span = radius / (away * reach * 2.0);
+    float turn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) * 6.2832;
+    float sum = 0.0;
+    for (int i = 0; i < TAPS; i++) {
+      float k = (float(i) + 0.5) / float(TAPS), a = turn + float(i) * 2.399963;
+      vec3 v = placeAt(vUv + vec2(cos(a), sin(a)) * span * sqrt(k)) - p;
+      float vv = dot(v, v), near = max(0.0, 1.0 - vv / (radius * radius));
+      sum += near * max(0.0, dot(v, n) - 0.012 * away * 0.35 - 0.002) / (sqrt(vv) + 0.004);
+    }
+    float open = clamp(1.0 - sum * 2.1 / float(TAPS), 0.0, 1.0);
+    gl_FragColor = vec4(mix(open, 1.0, smoothstep(cameraFar * 0.2, cameraFar * 0.45, away)), 1.0 / away, 0.0, 1.0);
+  }`;
+const shadeBlurFragment = /* glsl */ `
+  uniform sampler2D tShade;
+  uniform vec2 texel;
+  varying vec2 vUv;
+  void main() {
+    vec2 c = texture2D(tShade, vUv).rg;
+    float sum = c.r, all = 1.0;
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+      if (x == 0 && y == 0) continue;
+      vec2 s = texture2D(tShade, vUv + vec2(float(x), float(y)) * 1.5 * texel).rg;
+      float w = max(0.0, 1.0 - abs(s.g - c.g) / c.g * 14.0);
+      sum += s.r * w;
+      all += w;
+    }
+    gl_FragColor = vec4(sum / all, c.g, 0.0, 1.0);
+  }`;
+const glowFragment = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform highp sampler2D tDepth;
+  uniform vec2 texel;
+  varying vec2 vUv;
+  vec3 take(vec2 uv) {
+    vec3 c = min(texture2D(tColor, uv).rgb, vec3(4.0));
+    float l = max(c.r, max(c.g, c.b));
+    return c * smoothstep(0.85, 1.9, l) * step(texture2D(tDepth, uv).x, 0.99999);
+  }
+  void main() {
+    gl_FragColor = vec4((take(vUv + texel) + take(vUv - texel) + take(vUv + vec2(texel.x, -texel.y)) + take(vUv + vec2(-texel.x, texel.y))) * 0.25, 1.0);
+  }`;
+const glowBlurFragment = /* glsl */ `
+  uniform sampler2D tGlow;
+  uniform vec2 along;
+  varying vec2 vUv;
+  void main() {
+    vec3 c = texture2D(tGlow, vUv).rgb * 0.227;
+    c += (texture2D(tGlow, vUv + along * 1.385).rgb + texture2D(tGlow, vUv - along * 1.385).rgb) * 0.316;
+    c += (texture2D(tGlow, vUv + along * 3.231).rgb + texture2D(tGlow, vUv - along * 3.231).rgb) * 0.07;
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+const softFragment = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform highp sampler2D tDepth;
+  uniform sampler2D tShade;
+  uniform sampler2D tGlow;
+  uniform vec2 shadeTexel;
+  uniform float cameraNear;
+  uniform float cameraFar;
+  uniform vec3 gradeTint;
+  uniform vec3 gradeLift;
+  uniform float gradeSaturation;
+  varying vec2 vUv;
+  void main() {
+    vec4 base = texture2D(tColor, vUv);
+    gl_FragColor = vec4(base.rgb, 1.0);
+    highp float d = texture2D(tDepth, vUv).x;
+    vec3 glow = texture2D(tGlow, vUv).rgb;
+    // The background is a flat clear colour that the normal renderer never tone-maps.
+    if (d < 1.0) {
+      float inv = (cameraFar - (cameraFar - cameraNear) * d) / (cameraNear * cameraFar), sum = 0.0, all = 1e-4;
+      for (int i = 0; i < 4; i++) {
+        vec2 o = vec2(i < 2 ? -0.5 : 0.5, (i == 0 || i == 2) ? -0.5 : 0.5);
+        vec2 s = texture2D(tShade, vUv + o * shadeTexel).rg;
+        float w = max(0.002, 1.0 - abs(s.g - inv) / inv * 12.0);
+        sum += s.r * w;
+        all += w;
+      }
+      // Warm shade, never black; hardly any on water (it writes 0.5, see markSurface).
+      float open = mix(sum / all, 1.0, step(abs(base.a - 0.5), 0.08) * 0.8);
+      gl_FragColor.rgb *= mix(vec3(0.3, 0.235, 0.225), vec3(1.0), open);
+      gl_FragColor.rgb += glow * 0.3;
+      #include <tonemapping_fragment>
+      // Scene grade (neutral by default): saturation, tint, then lifted shadows.
+      float luma = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      gl_FragColor.rgb = mix(vec3(luma), gl_FragColor.rgb, gradeSaturation) * gradeTint;
+      gl_FragColor.rgb += gradeLift * (1.0 - gl_FragColor.rgb);
+    } else gl_FragColor.rgb += glow * 0.16;
+    #include <colorspace_fragment>
+  }`;
+
+/** Renders `scene` softly (see the top of this file). Call `render` instead of `renderer.render`. */
+export function createSoftLook(renderer: THREE.WebGLRenderer, { samples = 4, taps = 10 } = {}) {
+  const size = new THREE.Vector2(),
+    depthTexture = new THREE.DepthTexture(1, 1);
+  depthTexture.type = THREE.UnsignedIntType;
+  const plain = { type: THREE.HalfFloatType, depthBuffer: false } as const,
+    target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      depthTexture,
+      samples,
+    }),
+    shade = new THREE.WebGLRenderTarget(1, 1, plain),
+    shadeSoft = new THREE.WebGLRenderTarget(1, 1, plain),
+    glowA = new THREE.WebGLRenderTarget(1, 1, plain),
+    glowB = new THREE.WebGLRenderTarget(1, 1, plain),
+    near = { value: 0.1 },
+    far = { value: 100 },
+    tColor = { value: target.texture },
+    tDepth = { value: depthTexture },
+    halfTexel = { value: new THREE.Vector2() },
+    glowSource = { value: glowA.texture };
+  const pass = (
+    fragmentShader: string,
+    uniforms: Record<string, THREE.IUniform>,
+    defines: Record<string, number> = {},
+  ) =>
+    new THREE.ShaderMaterial({
+      vertexShader: screenVertex,
+      fragmentShader,
+      uniforms,
+      defines,
+      depthTest: false,
+      depthWrite: false,
+    });
+  const shadePass = pass(
+      shadeFragment,
+      {
+        tDepth,
+        texel: halfTexel,
+        reach: { value: new THREE.Vector2(1, 1) },
+        cameraNear: near,
+        cameraFar: far,
+      },
+      { TAPS: taps },
+    ),
+    shadeBlur = pass(shadeBlurFragment, { tShade: { value: shade.texture }, texel: halfTexel }),
+    glowPass = pass(glowFragment, { tColor, tDepth, texel: { value: new THREE.Vector2() } }),
+    glowBlur = pass(glowBlurFragment, { tGlow: glowSource, along: { value: new THREE.Vector2() } }),
+    last = pass(softFragment, {
+      tColor,
+      tDepth,
+      tShade: { value: shadeSoft.texture },
+      tGlow: { value: glowA.texture },
+      shadeTexel: halfTexel,
+      cameraNear: near,
+      cameraFar: far,
+      gradeTint: { value: new THREE.Vector3(1, 1, 1) },
+      gradeLift: { value: new THREE.Vector3(0, 0, 0) },
+      gradeSaturation: { value: 1 },
+    }),
+    passes = [shadePass, shadeBlur, glowPass, glowBlur, last];
+  // The half-size passes are measurements, not pictures: the renderer leaves them as they are.
+  passes.slice(0, 4).forEach((m) => (m.toneMapped = false));
+  const quad = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(
+    new THREE.PlaneGeometry(2, 2),
+    last,
+  );
+  quad.frustumCulled = false;
+  const quadScene = new THREE.Scene();
+  quadScene.add(quad);
+  const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => {
+    quad.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(quadScene, quadCamera);
+  };
+  return {
+    /** Colour grade for scene pixels (not the sky): tint, lifted shadows and saturation. */
+    setGrade(tint: THREE.Vector3, lift: THREE.Vector3, saturation: number) {
+      last.uniforms.gradeTint.value.copy(tint);
+      last.uniforms.gradeLift.value.copy(lift);
+      last.uniforms.gradeSaturation.value = saturation;
+    },
+    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+      renderer.getDrawingBufferSize(size);
+      if (target.width !== size.x || target.height !== size.y) {
+        target.setSize(size.x, size.y);
+        const hx = Math.max(1, size.x >> 1),
+          hy = Math.max(1, size.y >> 1),
+          qx = Math.max(1, size.x >> 2),
+          qy = Math.max(1, size.y >> 2);
+        shade.setSize(hx, hy);
+        shadeSoft.setSize(hx, hy);
+        glowA.setSize(qx, qy);
+        glowB.setSize(qx, qy);
+        halfTexel.value.set(1 / hx, 1 / hy);
+        glowPass.uniforms.texel.value.set(1 / size.x, 1 / size.y);
+      }
+      near.value = camera.near;
+      far.value = camera.far;
+      const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
+      shadePass.uniforms.reach.value.set(up * camera.aspect, up);
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      draw(shadePass, shade);
+      draw(shadeBlur, shadeSoft);
+      draw(glowPass, glowA);
+      const along = glowBlur.uniforms.along.value as THREE.Vector2;
+      for (const spread of [1, 2.2]) {
+        glowSource.value = glowA.texture;
+        along.set(spread / glowA.width, 0);
+        draw(glowBlur, glowB);
+        glowSource.value = glowB.texture;
+        along.set(0, spread / glowA.height);
+        draw(glowBlur, glowA);
+      }
+      draw(last, previous);
+    },
+    dispose() {
+      for (const t of [target, shade, shadeSoft, glowA, glowB]) t.dispose();
+      depthTexture.dispose();
+      passes.forEach((m) => m.dispose());
+      quad.geometry.dispose();
     },
   };
 }
