@@ -1544,3 +1544,50 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Daftar member: tekan tombol di atas meja, lalu proyektor menyorot panel putih di atas sofa (`projection.ts`, `join.tsx`).
 - Alamat: `#member`, `#member/daftar`, `#member/hadiah`, `#member/<hadiah>`, `#member/cctv`, `#member/cctv-1` sampai `cctv-9`.
 - Tombol "Semua ruangan" di bawah dihapus. Rumput Windstopia tumbuh sedikit ke lorong (`verge` di `meadow.ts`).
+
+## 87. Windstronout: planetarium berkubah 12 meter (25 Desember 2026)
+
+- `app/gallery/planetarium.ts` (baru): kubah aluminium diameter 12 m, proyektor bintang Zeiss di tengah, tanpa kursi. Lantai ruangan 1,35 m lebih tinggi daripada lorong (`RAISED`) supaya pintu lengkung berakhir di bawah kubah dan tidak memotongnya. Dari pintu ada sembilan anak tangga; kamera ikut naik (`onStairs`).
+- Karpet bludru tiga tingkat (arah bulu diacak di shader). Lantai tiap tingkat melengkung langsung menjadi sandaran (`level`), dan ketiga tingkat punya bantalan kepala 27 cm. Tangga antarbaris ada di kiri dan kanan.
+- Dinding busa akustik polos dengan 4 speaker tanam bertulisan DOLBY ATMOS sebagai teks biasa, bukan logonya.
+- Lampu: satu strip LED biru di belakang bantalan teratas (`STRIP`). Stripnya tidak pernah terlihat, hanya cahayanya di dinding dan kubah. Dihitung di shader.
+- Gerbangnya terbuka tanpa tirai (tirainya dihapus atas permintaan pemilik). Selama pertunjukan cahaya lorong di gerbang itu meredup sampai gelap (`dusk`).
+- **Tempat duduk** (`sky-seats.ts`): 38 tempat di karpet dalam tiga baris. Dipilih lewat denah di panel atau dengan menekan lingkaran di karpet (`#telescope/duduk`). Bisa pindah saat pertunjukan.
+- **Mulai pertunjukan** (`#telescope/pertunjukan`): lampu padam, langit Pangkep jam 21.00 WITA muncul, tur berjalan. Tombol **Lampu** mengembalikan ruangan.
+- `sky-console.tsx`: tombol melayang di atas langit dan meredup jika tidak disentuh. Isi: Tur, Cari, Tampilan, Duduk, Lampu, busur geser jam, keterangan dan kisah benda yang dipilih.
+- `sky-lines.ts`: garis 88 rasi antarbintang katalog. `sky-history.ts`: kisah 88 rasi dan 9 benda Tata Surya, ditambah siapa yang pertama mencatat rasinya (`since`). Ditulis dari pengetahuan umum, belum dicek ahli.
+- `sky-show.ts`: bintang anggota rasi lebih besar dan terang daripada bintang lain. Bima Sakti: lihat putaran 26 Desember. Posisi Bulan, Matahari dan planet dihitung `astronomy-engine`.
+- `sky-pictures.ts`: benda yang dipilih diproyeksikan mengikuti lengkung kubah dan bisa diperbesar sampai 80% kubah (geser, roda tetikus, cubit). Berkas ini sekarang hanya untuk Bulan dan planet (bola 3D dengan peta permukaan).
+- `sky-effects.ts` (baru): efek warp di kubah selama perjalanan, dan meteor. Tombol Meteor berisi tujuh hujan meteor setahun (`SHOWERS` di `sky-guide.ts`); langit pindah ke malam puncaknya. Jumlahnya dipercepat dan keterangannya menyebutkan itu.
+- Gambar benda langit dihitung dari mata pengunjung, bukan dari pusat kubah, jadi bulat dari kursi mana pun. Saat sebuah benda besar, Bima Sakti padam dan bintang lain meredup (`calm`). Peta Bulan 8K dan planet 4K hanya untuk laptop, dan baru dimuat saat bendanya dipilih. Lisensi di `public/sky/CREDITS.txt`.
+- Pemutar YouTube sempat dibuat lalu dihapus atas permintaan pemilik.
+- `sky-guide.ts`: nama dan arah. Nama Bugis (Tellu-tellué, Bola Képpang, Lambarué, Worong-porongngé) perlu dicek ke orang setempat.
+- Jendela teleskop lama tidak dipakai lagi di halaman depan, termasuk dari teleskop di kafe 3D. Masih dipakai di `/klasik`.
+- Papan kayu langit-langit lorong dipotong tepat di dinding ujung supaya tidak menembus kubah. Gambar CCTV kamera 8 diambil ulang.
+- **26 Desember 2026, fokus rasi, planet dan satelit.** Nebula, galaksi, gugus, lubang hitam dan bintang satuan sempat dibuat sebagai simulasi lalu dihapus atas permintaan pemilik. Salinannya di `~/Documents/windsverse-cadangan/` (di luar repo). Langitnya sendiri tetap: bintang katalog, Bima Sakti, hujan meteor.
+  - `sky-moons.ts` (baru): 20 satelit utama selain Bulan (Mars 2, Jupiter 4, Saturnus 7, Uranus 5, Neptunus 2) dengan ukuran, orbit, kisah dan permukaan. Permukaan digambar kartu grafis sekali saat didekati, meniru ciri aslinya (kawah Herschel, retakan Europa, garis harimau Enceladus), bukan peta foto. Dilepas lagi saat ditinggalkan.
+  - Posisi satelit Jupiter dari `astronomy-engine`. Yang lain: jarak, ukuran dan lama orbit asli, letak di orbitnya perkiraan. Keterangannya menyebut ini.
+  - **Perjalanan** (`travel` di `sky-show.ts`): posisi pengunjung dihitung dari planet tujuan dalam jari-jari planet, jadi planet, cincin dan satelit lain terlihat dengan ukuran dan arah yang benar. Sekitar 3 detik. Warp berpusat di tujuan dan habis sebelum tiba.
+  - **Kelilingi** memutar pengunjung mengelilingi benda, sisi siang dan malamnya ikut berubah. Baris nama untuk pindah antara planet dan satelitnya, dan "Semua satelit" untuk melihat semuanya sekaligus.
+  - **Tur berganti setiap malam** (`guideMe`): Bulan bila tampak, 2 planet dan 1 satelit bergiliran, 3 rasi terkenal dan 2 rasi lain, hanya yang cukup tinggi malam itu.
+  - Keterangan rasi memuat bintang paling terang, pencatat pertamanya, dan bulan saat ia paling tinggi pukul 21.00.
+  - `sky-milkyway.ts`: Bima Sakti memakai peta cahaya terukur `milkyway-glow.webp` (194 KB) dan `-hp` (80 KB), dari panorama ESO/S. Brunier dengan bintangnya dibuang.
+  - `sky-horizon.ts`: siluet karst Pangkep di tepi kubah. Arah gunungnya belum dicocokkan dengan arah asli.
+
+## 88. Gerakan Luna untuk mode Explore (26 Desember 2026)
+
+- `app/gallery/luna-moves.ts` (baru): berdiri, berjalan, naik dan turun tangga, duduk di kursi, rebahan di karpet planetarium, dan bangun lagi. Memakai Luna bertulang 51 dari `public/gallery/member/luna.glb`.
+- Tidak ada rekaman animasi. Tiap pose dihitung dari letak kaki dan tangan, jadi sepatunya menapak pas di anak tangga yang sebenarnya, dan tinggi kursi bisa diatur (`sit(y, back)`).
+- Pemakaian: `luna(scene)`, lalu `run(dt, ground, pace, way)` tiap frame; `ground(x, z)` memberi tinggi lantai.
+- `app/gallery/luna-face.ts` (baru): warna kulit dan wajah, sama dengan Luna di Windstopia, dengan senyum tipis dan kedipan (tiap 2–6 detik, kadang dua kali). Hanya untuk Luna yang bergerak; manekin Member Room tetap putih polos.
+- Mulutnya lalu dikecilkan dengan senyum tipis, dan gerakannya memakai prinsip animasi: ancang-ancang sebelum duduk, badan condong saat mulai berjalan, gerak lanjutan pada lengan dan kepala, berat badan di satu kaki saat berdiri, dan lari kecil.
+
+## 89. Explore with Luna (26 Desember 2026)
+
+- Halaman depan punya dua tombol di bawah pintu bundar: **Explore with Luna** dan **Explore cepat** (mode biasa seperti sebelumnya; menekan pintunya juga masih bisa). Di lorong ada tautan **Explore with Luna** juga.
+- `app/gallery/wander.ts` (baru): Luna datang dari trotoar, masuk lewat pintu, lalu dikendalikan tamu. Laptop: WASD atau panah, Shift untuk berlari, E untuk duduk atau berdiri, klik lantai untuk berjalan ke sana, geser untuk melihat sekeliling. HP: lingkaran di kiri bawah, dan ketuk lantai.
+- `app/gallery/footing.ts` (baru): denah lantai tiap ruangan (petak 10 cm) hasil pengukuran ruangan yang sebenarnya, supaya Luna tidak menembus perabot dan kamera tidak menembus dinding. **Kalau perabot dipindah, denah ruangan itu harus diukur ulang.** Windstopia tidak punya denah; di sana Luna mengikuti bentuk bukit.
+- `app/gallery/luna-tour.tsx` (baru): nama ruangan, tombol **Lihat ruangan** (membuka tampilan dan fitur biasa ruangan itu, lalu **Kembali ke Luna**), **Duduk** di kursi perpustakaan dan sofa Member Room, **Rebahan** dan **Lihat langit** di planetarium.
+- Luna (657 KB) baru diunduh saat tombolnya didekati atau ditekan, jadi halaman depan tidak bertambah berat. Kalau gagal dimuat, pintu tetap terbuka dalam mode biasa.
+- Perbaikan gerak: langkah dipendekkan sesuai panjang kakinya (lutut tidak lagi menekuk terus), kemiringan pinggul dibetulkan (tidak pincang), dan saat berbelok ia berputar sambil melangkah; kaki yang tertinggal ikut berputar sehingga tidak menyilang atau split. Larinya lebih tegak.
+- Di Windstopia Luna diberi sedikit cahaya sendiri supaya tidak menjadi siluet gelap. Di planetarium tidak: ruangannya memang gelap (permintaan pemilik).

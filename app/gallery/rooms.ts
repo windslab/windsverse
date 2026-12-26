@@ -64,7 +64,7 @@ export const ROOMS: Room[] = [
     id: 'telescope',
     name: 'Windstronout',
     line: 'Planetarium virtual',
-    text: 'Lihat bulan, planet, dan bintang di langit Pangkep dari ruangan yang gelap.',
+    text: 'Planetarium berkubah 12 meter. Rebahan di karpet tebal, bersandar di undakannya, redupkan lampunya, dan lihat langit malam Pangkep di atasmu. Geser untuk melihat sekeliling.',
     action: 'Lihat langit',
   },
 ];

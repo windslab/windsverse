@@ -28,6 +28,25 @@ function dressed(m: THREE.MeshStandardMaterial, own: number, down: number) {
   m.customProgramCacheKey = () => `dressed ${own} ${down}`;
 }
 
+/** Luna as she stands in the Member Room: a scene of her own every time it is asked for. */
+export async function fetchLuna() {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FILE);
+  scene.traverse((o) => {
+    const one = o as THREE.SkinnedMesh;
+    if (!one.isMesh) return;
+    const m = one.material as THREE.MeshStandardMaterial;
+    one.castShadow = m.name !== 'Lensa';
+    // Shadows would draw edges on the plain white head, and stripes on the hair.
+    one.receiveShadow = !/Lensa|Kulit|Rambut/.test(m.name);
+    if (m.name === 'Kulit') m.emissive.set(0x1c1a17);
+    if (/Kaos|Rib|Kerah/.test(m.name)) dressed(m, 0.12, 0.5);
+    if (/Celana|Saku/.test(m.name)) dressed(m, 0, 0.6);
+    if (/Rambut|Sepatu/.test(m.name)) dressed(m, 0.08, 0);
+    if (m.map) m.map.anisotropy = 8;
+  });
+  return scene;
+}
+
 export function mannequin(still: boolean) {
   const group = new THREE.Group();
   let asked = false,
@@ -36,21 +55,8 @@ export function mannequin(still: boolean) {
     rest = 0,
     speed = still ? 0 : 1;
   const load = async () => {
-    const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FILE);
+    const scene = await fetchLuna();
     if (gone) return;
-    scene.traverse((o) => {
-      const one = o as THREE.SkinnedMesh;
-      if (!one.isMesh) return;
-      const m = one.material as THREE.MeshStandardMaterial;
-      one.castShadow = m.name !== 'Lensa';
-      // Shadows would draw edges on the plain white head, and stripes on the hair.
-      one.receiveShadow = !/Lensa|Kulit|Rambut/.test(m.name);
-      if (m.name === 'Kulit') m.emissive.set(0x1c1a17);
-      if (/Kaos|Rib|Kerah/.test(m.name)) dressed(m, 0.12, 0.5);
-      if (/Celana|Saku/.test(m.name)) dressed(m, 0, 0.6);
-      if (/Rambut|Sepatu/.test(m.name)) dressed(m, 0.08, 0);
-      if (m.map) m.map.anisotropy = 8;
-    });
     group.add(scene);
   };
   return {

@@ -276,6 +276,52 @@
   position: absolute;
   clip-path: inset(50%);
 }
+.along {
+  margin-top: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-color: #f3f0e866;
+  cursor: pointer;
+}
+.along:hover {
+  text-decoration-color: currentColor;
+}
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  animation: arrive 0.7s both cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.modes button {
+  min-width: 190px;
+}
+.modes button:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+.second {
+  min-height: 50px;
+  padding: 0 28px;
+  border: 1px solid #f3f0e880;
+  border-radius: 4px;
+  background: #0b0c0b99;
+  color: var(--paper);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+.second:hover:not(:disabled) {
+  border-color: var(--paper);
+}
 .caption h2 {
   margin: 0;
   font-size: clamp(30px, 4vw, 46px);
@@ -396,6 +442,18 @@
   align-items: center;
   gap: 8px 18px;
   margin-top: 24px;
+}
+
+/* Under the dome nothing but the sky: its own controls take the place of the hall's. */
+.gallery[data-sky][data-stage='room']::before {
+  height: auto;
+  inset: auto 0 0;
+  top: 45%;
+  background: linear-gradient(to top, #04060cd9, #04060c85 34%, #04060c26 68%, transparent);
+}
+.gallery[data-sky] .bar,
+.gallery[data-sky] .top > :not(:first-child) {
+  display: none;
 }
 
 /* While reading, the light stays on both pages. */

@@ -27,6 +27,8 @@ import {
   GIFT,
   giftAt,
   GIFTS,
+  CARPET,
+  SHOW,
   SIGNUP,
   FUJI,
   LUNA,
@@ -51,7 +53,11 @@ import { SECTIONS, sectionOf } from './shelves';
 import { programme } from './album';
 import type { Memoir } from '@/lib/memoir-types';
 import { STORY } from './story';
+import SkyConsole, { SeatChooser } from './sky-console';
+import { FIRST_SEAT } from './sky-seats';
 import { ROOMS, type RoomId } from './rooms';
+import LunaTour from './luna-tour';
+import type { LunaState } from './wander';
 import styles from './gallery.module.css';
 
 const CafeScene = dynamic(() => import('../scene-3d'), {
@@ -61,7 +67,6 @@ const CafeScene = dynamic(() => import('../scene-3d'), {
 import { TOKEN_KEY } from '../member/card';
 import type { MusicRemote, MusicState } from '../noisegasm';
 const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
-const TelescopeView = dynamic(() => import('../telescope'), { ssr: false });
 const VintageCamera = dynamic(() => import('../vintage-camera'), { ssr: false });
 const Noisegasm = dynamic(() => import('../noisegasm'), { ssr: false });
 const MemberDialog = dynamic(() => import('../member/member-dialog'), { ssr: false });
@@ -77,6 +82,7 @@ export default function Gallery() {
   const canvas = useRef<HTMLCanvasElement>(null),
     api = useRef<GalleryApi | null>(null);
   const [ready, setReady] = useState(false),
+    [hall, setHall] = useState<GalleryApi | null>(null),
     [failed, setFailed] = useState(false),
     [opened, setOpened] = useState(false),
     [arriving, setArriving] = useState(false),
@@ -84,6 +90,10 @@ export default function Gallery() {
     // On the way through a doorway: the words wait until the hall is out of sight.
     [entering, setEntering] = useState(false),
     [stop, setStop] = useState(0),
+    // Exploring with Luna: waiting for her, walking with her, and what she is doing.
+    [calling, setCalling] = useState(false),
+    [touring, setTouring] = useState(false),
+    [luna, setLuna] = useState<LunaState | null>(null),
     [inside, setInside] = useState<number | null>(null),
     // What the guest is looking at closely on the menu table.
     [piece, setPiece] = useState<number | null>(null),
@@ -93,6 +103,7 @@ export default function Gallery() {
     [diving, setDiving] = useState(false),
     [music, setMusic] = useState<MusicState | null>(null);
   const remote = useRef<MusicRemote>(null);
+  const [seat, setSeat] = useState(FIRST_SEAT);
   const [books, setBooks] = useState<PublicBook[]>([]),
     [loaded, setLoaded] = useState(false),
     [unread, setUnread] = useState(false),
@@ -110,8 +121,8 @@ export default function Gallery() {
     // The page of it in view on a phone (-1 left, 1 right), or 0 when both are.
     [activity, setActivity] = useState<CafeActivity>(EMPTY_CAFE_ACTIVITY);
   // What the scene needs to know if it finishes loading after the guest already moved on.
-  const now = useRef({ opened, stop, inside, piece });
-  now.current = { opened, stop, inside, piece };
+  const now = useRef({ opened, stop, inside, piece, touring });
+  now.current = { opened, stop, inside, piece, touring };
 
   const passing = useRef(0),
     sinking = useRef(0);
@@ -140,6 +151,21 @@ export default function Gallery() {
     setLeaving(true);
     api.current?.exit();
   }, []);
+  const tour = useCallback(async () => {
+    setCalling(true);
+    const came = await api.current?.explore(true);
+    setCalling(false);
+    // Without her the door still opens.
+    if (!came) return void (now.current.opened || open());
+    setTouring(true);
+    setOpened(true);
+    setArriving(false);
+  }, [open]);
+  /** On without Luna, from where she is. */
+  const quick = useCallback(() => {
+    setTouring(false);
+    void api.current?.explore(false);
+  }, []);
   const step = useCallback((i: number | null) => {
     if (i !== null) {
       setLeaving(false);
@@ -150,7 +176,10 @@ export default function Gallery() {
     if (i !== null && now.current.inside === null && now.current.opened) {
       setEntering(true);
       window.clearTimeout(passing.current);
-      passing.current = window.setTimeout(() => setEntering(false), 3300);
+      passing.current = window.setTimeout(
+        () => setEntering(false),
+        now.current.touring ? 1900 : 3300,
+      );
     }
     if (i === null) setEntering(false);
     setInside(i);
@@ -227,8 +256,24 @@ export default function Gallery() {
     look(TABLET);
     remote.current?.play();
   };
-  const events = useRef({ enter, open, goOut, wentOut, press });
-  events.current = { enter, open, goOut, wentOut, press };
+  /** Lies down on a place in the planetarium. */
+  const sit = (i: number) => {
+    api.current?.sit(i);
+    setSeat(i);
+    if (piece !== SHOW) look(CARPET);
+  };
+  // From where Luna lies one looks up at the sky from the same place.
+  const wanted = useRef<number | null>(null);
+  useEffect(() => {
+    if (inside === null || wanted.current === null) return;
+    const i = wanted.current;
+    wanted.current = null;
+    api.current?.sit(i);
+    setSeat(i);
+    look(CARPET);
+  }, [inside, look]);
+  const events = useRef({ enter, open, goOut, wentOut, press, sit });
+  events.current = { enter, open, goOut, wentOut, press, sit };
 
   useEffect(() => {
     let alive = true;
@@ -268,8 +313,10 @@ export default function Gallery() {
             onArrived: () => setArriving(false),
             onStop: setStop,
             onPiece: (i) => (i === TABLET ? events.current.press() : look(i)),
+            onSeat: (i) => events.current.sit(i),
             onLeaf: setLeaf,
             onTune: setChannel,
+            onLuna: setLuna,
           },
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         );
@@ -278,7 +325,10 @@ export default function Gallery() {
         if (at.inside !== null) api.current.enter(at.inside);
         if (at.piece !== null) api.current.look(at.piece);
         await api.current.ready;
-        if (alive) setReady(true);
+        if (alive) {
+          setHall(api.current);
+          setReady(true);
+        }
       } catch {
         if (alive) setFailed(true);
       }
@@ -297,7 +347,7 @@ export default function Gallery() {
   }, [opened, stop]);
 
   // Nothing is drawn behind a full-screen feature.
-  const covered = cafe.open || feature === 'telescope' || feature === 'camera';
+  const covered = cafe.open || feature === 'camera';
   useEffect(() => api.current?.pause(covered), [covered, ready]);
 
   useEffect(() => {
@@ -398,7 +448,9 @@ export default function Gallery() {
     });
   }, [ready, music]);
 
-  const clubbing = inside !== null && ROOMS[inside].id === 'member',
+  const stargazing = inside !== null && ROOMS[inside].id === 'telescope' && !failed,
+    showing = stargazing && piece === SHOW,
+    clubbing = inside !== null && ROOMS[inside].id === 'member',
     joining = clubbing && piece === SIGNUP,
     gift = clubbing ? giftAt(piece) : undefined,
     cam = clubbing ? camAt(piece) : undefined;
@@ -450,6 +502,7 @@ export default function Gallery() {
       else if (piece !== null && e.key === 'ArrowLeft')
         look(piece === DISPLAY ? PIECES.length - 1 : (piece + PIECES.length - 1) % PIECES.length);
       else if (e.key === 'Escape' && inside !== null) leave();
+      else if (inside === null && touring) return;
       else if (inside === null && (e.key === 'ArrowRight' || e.key === 'ArrowUp')) walk(stop + 1);
       else if (inside === null && (e.key === 'ArrowLeft' || e.key === 'ArrowDown')) walk(stop - 1);
       else return;
@@ -461,6 +514,7 @@ export default function Gallery() {
     busy,
     opened,
     leaving,
+    touring,
     inside,
     piece,
     stop,
@@ -530,8 +584,17 @@ export default function Gallery() {
       data-entering={(entering && !failed) || undefined}
       data-desk={searching || section !== null || undefined}
       data-reading={story ? 'story' : joining && !failed ? 'join' : reading || undefined}
+      data-sky={showing || undefined}
       data-room={ROOMS[stop]?.id}
-      data-stage={!opened || ((arriving || leaving) && !room) ? 'door' : room ? 'room' : 'hall'}
+      data-stage={
+        !opened || ((arriving || leaving) && !room)
+          ? 'door'
+          : room
+            ? 'room'
+            : touring
+              ? 'luna'
+              : 'hall'
+      }
     >
       <canvas ref={canvas} className={styles.canvas} data-ready={ready || undefined} aria-hidden />
       <h1 className={styles.hidden}>{name}</h1>
@@ -562,10 +625,50 @@ export default function Gallery() {
           <button type="button" className={styles.knock} onClick={() => open()}>
             Buka pintu
           </button>
+          {ready && (
+            <div className={styles.modes}>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={calling}
+                aria-busy={calling}
+                onPointerEnter={() => api.current?.summon()}
+                onFocus={() => api.current?.summon()}
+                onClick={() => void tour()}
+              >
+                {calling ? 'Memanggil Luna…' : 'Explore with Luna'}
+              </button>
+              <button
+                type="button"
+                className={styles.second}
+                disabled={calling}
+                onClick={() => open()}
+              >
+                Explore cepat
+              </button>
+            </div>
+          )}
         </section>
       )}
 
-      {opened && !room && !failed && (
+      {touring && !room && !failed && hall && luna && (
+        <LunaTour
+          api={hall}
+          state={luna}
+          onLook={enter}
+          onSky={(at) => {
+            wanted.current = at;
+            enter(LAST);
+          }}
+          onQuick={quick}
+          onOut={() => {
+            quick();
+            goOut();
+          }}
+        />
+      )}
+
+      {opened && !touring && !room && !failed && (
         <section
           className={styles.hall}
           data-arriving={arriving || leaving || undefined}
@@ -604,6 +707,14 @@ export default function Gallery() {
               <ArrowRight size={20} />
             </button>
           </div>
+          <button
+            type="button"
+            className={styles.along}
+            disabled={calling || !ready}
+            onClick={() => void tour()}
+          >
+            {calling ? 'Memanggil Luna…' : 'Explore with Luna'}
+          </button>
           <nav className={styles.names} aria-label="Pilih ruangan">
             {ROOMS.map((r, i) => (
               <button
@@ -778,301 +889,327 @@ export default function Gallery() {
         <JoinScreen key="join" api={api} ready={ready} onBack={() => look(null)} />
       )}
 
-      {room && !reading && !(joining && !failed) && !recalling && !(among && piece !== null) && (
-        <section
-          className={styles.room}
-          aria-labelledby="room-name"
-          key={
-            room.id +
-            (shown
-              ? shown.id
-              : near
-                ? DISPLAY_ID
-                : posing
-                  ? 'fuji'
-                  : meeting
-                    ? 'luna'
-                    : (gift?.id ?? (cam ? 'cctv' : prop?.id) ?? ''))
-          }
-        >
-          <h2 id="room-name" ref={panel} tabIndex={-1}>
-            {shown
-              ? shown.name
-              : near
-                ? 'Best Seller'
-                : posing
-                  ? 'Fujifilm'
-                  : meeting
-                    ? 'Luna'
-                    : tablet
-                      ? music?.title || 'Noisegasm'
-                      : (gift?.name ?? cam?.name ?? prop?.name ?? room.name)}
-          </h2>
-          <p>
-            {shown
-              ? shown.line
-              : near
-                ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
-                : posing
-                  ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
-                  : meeting
-                    ? 'Penjaga satu-satunya kafe di pulau ini. Jadilah Luna, lalu jelajahi pulaunya sampai ke puncak gunung.'
-                    : tablet
-                      ? !music?.has
-                        ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
-                        : music.artist || prop!.line
-                      : (gift?.line ?? cam?.line ?? prop?.line ?? room.text)}
-          </p>
-          {shown && offer(shown) && (
-            <p className={styles.price}>
-              {money(offer(shown)!.price)}
-              {offer(shown)!.status !== 'tersedia' && ' (sedang habis)'}
+      {showing && <SkyConsole api={hall} seat={seat} onSeat={sit} onLights={() => look(CARPET)} />}
+      {stargazing && !showing && (
+        <SeatChooser
+          seat={piece === CARPET ? seat : null}
+          back={touring ? 'Kembali ke Luna' : 'Kembali ke lorong'}
+          onSeat={sit}
+          onStart={() => look(SHOW)}
+          onLeave={() => {
+            // From a place on the carpet, too, straight out into the hall.
+            if (piece === null) return leave();
+            history.replaceState(null, '', location.pathname + location.search);
+            step(null);
+          }}
+        />
+      )}
+
+      {room &&
+        !stargazing &&
+        !reading &&
+        !(joining && !failed) &&
+        !recalling &&
+        !(among && piece !== null) && (
+          <section
+            className={styles.room}
+            aria-labelledby="room-name"
+            key={
+              room.id +
+              (shown
+                ? shown.id
+                : near
+                  ? DISPLAY_ID
+                  : posing
+                    ? 'fuji'
+                    : meeting
+                      ? 'luna'
+                      : (gift?.id ?? (cam ? 'cctv' : prop?.id) ?? ''))
+            }
+          >
+            <h2 id="room-name" ref={panel} tabIndex={-1}>
+              {shown
+                ? shown.name
+                : near
+                  ? 'Best Seller'
+                  : posing
+                    ? 'Fujifilm'
+                    : meeting
+                      ? 'Luna'
+                      : tablet
+                        ? music?.title || 'Noisegasm'
+                        : (gift?.name ?? cam?.name ?? prop?.name ?? room.name)}
+            </h2>
+            <p>
+              {shown
+                ? shown.line
+                : near
+                  ? 'Tekan salah satu sajian untuk melihatnya dari dekat.'
+                  : posing
+                    ? 'Kamera digital dengan 12 film simulation. Hasil fotonya tersimpan 30 hari di sini.'
+                    : meeting
+                      ? 'Penjaga satu-satunya kafe di pulau ini. Jadilah Luna, lalu jelajahi pulaunya sampai ke puncak gunung.'
+                      : tablet
+                        ? !music?.has
+                          ? 'Belum ada musik yang dipasang. Coba lagi nanti, ya.'
+                          : music.artist || prop!.line
+                        : (gift?.line ?? cam?.line ?? prop?.line ?? room.text)}
             </p>
-          )}
-          {among && !failed && (
-            <ul className={styles.best}>
-              <li>
-                <button type="button" onClick={() => look(MONITOR)}>
-                  <span>Cari buku dan raknya</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => look(SHELF)}>
-                  <span>Susuri rak per genre</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => look(HISTORY)}>
-                  <span>Sejarah Winds Space</span>
-                </button>
-              </li>
-            </ul>
-          )}
-          {room.id === 'memoirs' && !failed && !!album.art.length && (
-            <ul className={styles.best}>
-              <li>
-                <button type="button" onClick={() => look(ART)}>
-                  <span>Lukisan di dinding</span>
-                </button>
-              </li>
-            </ul>
-          )}
-          {clubbing && !failed && !cam && (!gift || gift === GIFTS[0]) && (
-            <ul className={styles.best}>
-              {gift ? (
-                GIFTS.slice(1).map((one, i) => (
-                  <li key={one.id}>
-                    <button type="button" onClick={() => look(GIFT + 1 + i)}>
-                      <span>{one.name}</span>
-                    </button>
-                  </li>
-                ))
-              ) : (
-                <>
-                  <li>
-                    <button type="button" onClick={() => look(GIFT)}>
-                      <span>Hadiah member</span>
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" onClick={() => look(CCTV)}>
-                      <span>Lihat CCTV</span>
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" onClick={() => (holder ? look(SIGNUP) : start('member'))}>
-                      <span>{holder ? 'Daftarkan member baru' : 'Sudah punya kartu'}</span>
-                    </button>
-                  </li>
-                </>
-              )}
-            </ul>
-          )}
-          {room.id === 'menu' && !shown && (
-            <ul className={styles.best}>
-              {!failed && !near && (
-                <>
-                  <li>
-                    <button type="button" onClick={() => look(BOOK)}>
-                      <span>Buku menu</span>
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" onClick={() => look(DISPLAY)}>
-                      <span>Etalase best seller</span>
-                    </button>
-                  </li>
-                </>
-              )}
-              {(near || failed) &&
-                PIECES.map((one, i) => (
-                  <li key={one.id}>
-                    <button type="button" onClick={() => look(i)}>
-                      <span>{one.name}</span>
-                      {offer(one) && <span>{money(offer(one)!.price)}</span>}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          )}
-          <div className={styles.actions}>
-            {near ? (
-              <button type="button" className={styles.quiet} onClick={() => look(null)}>
-                <ArrowLeft size={18} /> Kembali ke ruangan
-              </button>
-            ) : shown ? (
-              <>
-                <button
-                  type="button"
-                  className={styles.round}
-                  aria-label="Sajian sebelumnya"
-                  onClick={() => look((piece! + PIECES.length - 1) % PIECES.length)}
-                >
-                  <ArrowLeft size={20} />
-                </button>
-                <button
-                  type="button"
-                  className={styles.round}
-                  aria-label="Sajian berikutnya"
-                  onClick={() => look((piece! + 1) % PIECES.length)}
-                >
-                  <ArrowRight size={20} />
-                </button>
-                <button type="button" className={styles.quiet} onClick={() => look(null)}>
-                  Kembali ke meja
-                </button>
-              </>
-            ) : cam ? (
-              <>
-                <button
-                  type="button"
-                  className={styles.round}
-                  aria-label="Kamera sebelumnya"
-                  onClick={() => camBy(-1)}
-                >
-                  <ArrowLeft size={20} />
-                </button>
-                <button
-                  type="button"
-                  className={styles.round}
-                  aria-label="Kamera berikutnya"
-                  onClick={() => camBy(1)}
-                >
-                  <ArrowRight size={20} />
-                </button>
-                <button
-                  type="button"
-                  className={styles.quiet}
-                  onClick={() => look(piece === CCTV ? null : CCTV)}
-                >
-                  {piece === CCTV ? 'Kembali ke ruangan' : 'Semua kamera'}
-                </button>
-              </>
-            ) : gift ? (
-              <>
-                {gift !== GIFTS[0] && (
+            {shown && offer(shown) && (
+              <p className={styles.price}>
+                {money(offer(shown)!.price)}
+                {offer(shown)!.status !== 'tersedia' && ' (sedang habis)'}
+              </p>
+            )}
+            {among && !failed && (
+              <ul className={styles.best}>
+                <li>
+                  <button type="button" onClick={() => look(MONITOR)}>
+                    <span>Cari buku dan raknya</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => look(SHELF)}>
+                    <span>Susuri rak per genre</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => look(HISTORY)}>
+                    <span>Sejarah Winds Space</span>
+                  </button>
+                </li>
+              </ul>
+            )}
+            {room.id === 'memoirs' && !failed && !!album.art.length && (
+              <ul className={styles.best}>
+                <li>
+                  <button type="button" onClick={() => look(ART)}>
+                    <span>Lukisan di dinding</span>
+                  </button>
+                </li>
+              </ul>
+            )}
+            {clubbing && !failed && !cam && (!gift || gift === GIFTS[0]) && (
+              <ul className={styles.best}>
+                {gift ? (
+                  GIFTS.slice(1).map((one, i) => (
+                    <li key={one.id}>
+                      <button type="button" onClick={() => look(GIFT + 1 + i)}>
+                        <span>{one.name}</span>
+                      </button>
+                    </li>
+                  ))
+                ) : (
                   <>
-                    <button
-                      type="button"
-                      className={styles.round}
-                      aria-label="Hadiah sebelumnya"
-                      onClick={() => giftBy(-1)}
-                    >
-                      <ArrowLeft size={20} />
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.round}
-                      aria-label="Hadiah berikutnya"
-                      onClick={() => giftBy(1)}
-                    >
-                      <ArrowRight size={20} />
-                    </button>
+                    <li>
+                      <button type="button" onClick={() => look(GIFT)}>
+                        <span>Hadiah member</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => look(CCTV)}>
+                        <span>Lihat CCTV</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => (holder ? look(SIGNUP) : start('member'))}
+                      >
+                        <span>{holder ? 'Daftarkan member baru' : 'Sudah punya kartu'}</span>
+                      </button>
+                    </li>
                   </>
                 )}
-                <button type="button" className={styles.quiet} onClick={() => look(null)}>
-                  Kembali ke ruangan
-                </button>
-              </>
-            ) : tablet ? (
-              <>
-                {music?.has && (
+              </ul>
+            )}
+            {room.id === 'menu' && !shown && (
+              <ul className={styles.best}>
+                {!failed && !near && (
                   <>
-                    <button
-                      type="button"
-                      className={styles.round}
-                      aria-label="Lagu sebelumnya"
-                      onClick={() => remote.current?.step(-1)}
-                    >
-                      <ArrowLeft size={20} />
-                    </button>
+                    <li>
+                      <button type="button" onClick={() => look(BOOK)}>
+                        <span>Buku menu</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => look(DISPLAY)}>
+                        <span>Etalase best seller</span>
+                      </button>
+                    </li>
+                  </>
+                )}
+                {(near || failed) &&
+                  PIECES.map((one, i) => (
+                    <li key={one.id}>
+                      <button type="button" onClick={() => look(i)}>
+                        <span>{one.name}</span>
+                        {offer(one) && <span>{money(offer(one)!.price)}</span>}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            )}
+            <div className={styles.actions}>
+              {near ? (
+                <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                  <ArrowLeft size={18} /> Kembali ke ruangan
+                </button>
+              ) : shown ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.round}
+                    aria-label="Sajian sebelumnya"
+                    onClick={() => look((piece! + PIECES.length - 1) % PIECES.length)}
+                  >
+                    <ArrowLeft size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.round}
+                    aria-label="Sajian berikutnya"
+                    onClick={() => look((piece! + 1) % PIECES.length)}
+                  >
+                    <ArrowRight size={20} />
+                  </button>
+                  <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                    Kembali ke meja
+                  </button>
+                </>
+              ) : cam ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.round}
+                    aria-label="Kamera sebelumnya"
+                    onClick={() => camBy(-1)}
+                  >
+                    <ArrowLeft size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.round}
+                    aria-label="Kamera berikutnya"
+                    onClick={() => camBy(1)}
+                  >
+                    <ArrowRight size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.quiet}
+                    onClick={() => look(piece === CCTV ? null : CCTV)}
+                  >
+                    {piece === CCTV ? 'Kembali ke ruangan' : 'Semua kamera'}
+                  </button>
+                </>
+              ) : gift ? (
+                <>
+                  {gift !== GIFTS[0] && (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.round}
+                        aria-label="Hadiah sebelumnya"
+                        onClick={() => giftBy(-1)}
+                      >
+                        <ArrowLeft size={20} />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.round}
+                        aria-label="Hadiah berikutnya"
+                        onClick={() => giftBy(1)}
+                      >
+                        <ArrowRight size={20} />
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                    Kembali ke ruangan
+                  </button>
+                </>
+              ) : tablet ? (
+                <>
+                  {music?.has && (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.round}
+                        aria-label="Lagu sebelumnya"
+                        onClick={() => remote.current?.step(-1)}
+                      >
+                        <ArrowLeft size={20} />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        onClick={() => remote.current?.toggle()}
+                      >
+                        {music.playing ? 'Jeda' : 'Putar'}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.round}
+                        aria-label="Lagu berikutnya"
+                        onClick={() => remote.current?.step(1)}
+                      >
+                        <ArrowRight size={20} />
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className={styles.quiet} onClick={() => look(null)}>
+                    Kembali ke ruangan
+                  </button>
+                </>
+              ) : (
+                <>
+                  {room.id === 'menu' ? (
+                    <a className={styles.primary} href="/menu">
+                      {room.action}
+                    </a>
+                  ) : failed && room.id === 'telescope' ? null : (
                     <button
                       type="button"
                       className={styles.primary}
-                      onClick={() => remote.current?.toggle()}
+                      onClick={() =>
+                        failed
+                          ? start(room.id)
+                          : room.id === 'memoirs'
+                            ? look(ALBUM)
+                            : clubbing && !holder
+                              ? look(SIGNUP)
+                              : sounding
+                                ? press()
+                                : start(room.id)
+                      }
                     >
-                      {music.playing ? 'Jeda' : 'Putar'}
+                      {meeting
+                        ? 'Main sebagai Luna'
+                        : clubbing && !holder
+                          ? 'Daftar jadi member'
+                          : room.action}
                     </button>
-                    <button
-                      type="button"
-                      className={styles.round}
-                      aria-label="Lagu berikutnya"
-                      onClick={() => remote.current?.step(1)}
-                    >
-                      <ArrowRight size={20} />
-                    </button>
-                  </>
-                )}
-                <button type="button" className={styles.quiet} onClick={() => look(null)}>
-                  Kembali ke ruangan
-                </button>
-              </>
-            ) : (
-              <>
-                {room.id === 'menu' ? (
-                  <a className={styles.primary} href="/menu">
-                    {room.action}
-                  </a>
-                ) : (
+                  )}
                   <button
                     type="button"
-                    className={styles.primary}
-                    onClick={() =>
-                      failed
-                        ? start(room.id)
-                        : room.id === 'memoirs'
-                          ? look(ALBUM)
-                          : clubbing && !holder
-                            ? look(SIGNUP)
-                            : sounding
-                              ? press()
-                              : start(room.id)
-                    }
+                    className={styles.quiet}
+                    onClick={() => (posing || prop || meeting ? look(null) : leave())}
                   >
-                    {meeting
-                      ? 'Main sebagai Luna'
-                      : clubbing && !holder
-                        ? 'Daftar jadi member'
-                        : room.action}
+                    <ArrowLeft size={18} />{' '}
+                    {failed
+                      ? 'Semua ruangan'
+                      : posing || prop || meeting
+                        ? 'Kembali ke ruangan'
+                        : touring
+                          ? 'Kembali ke Luna'
+                          : 'Kembali ke lorong'}
                   </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.quiet}
-                  onClick={() => (posing || prop || meeting ? look(null) : leave())}
-                >
-                  <ArrowLeft size={18} />{' '}
-                  {failed
-                    ? 'Semua ruangan'
-                    : posing || prop || meeting
-                      ? 'Kembali ke ruangan'
-                      : 'Kembali ke lorong'}
-                </button>
-              </>
-            )}
-          </div>
-        </section>
-      )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
 
       <nav className={styles.bar} aria-label="Pintasan">
         <button type="button" onClick={() => setSheet('track')}>
@@ -1107,10 +1244,9 @@ export default function Gallery() {
           <CafeScene
             activity={activity}
             onExploreExit={() => history.back()}
-            paused={feature === 'telescope'}
             tvRequest={cafe.tv}
             exploreRequest={cafe.explore}
-            onTelescopeClick={() => setFeature('telescope')}
+            onTelescopeClick={() => (location.hash = '#telescope/pertunjukan')}
             onBookshelfClick={() => setFeature('library')}
           />
           <button
@@ -1123,9 +1259,6 @@ export default function Gallery() {
         </div>
       )}
       {feature === 'library' && <PublicLibrary open onOpenChange={close} />}
-      {feature === 'telescope' && (
-        <TelescopeView open onOpenChange={close} onReturnToCafe={close} />
-      )}
       {feature === 'camera' && <VintageCamera open onOpenChange={close} />}
       {feature === 'member' && <MemberDialog onClose={close} />}
       {/* The café's music starts behind the door and plays on through every room. */}

@@ -218,7 +218,7 @@ export function ceiling(
     let z = 0;
     while (z < length) {
       // The first board of each row is cut short, so the joints never line up.
-      const long = (z ? 3.6 : 1) + chance(n + 40) * 2.4,
+      const long = Math.min((z ? 3.6 : 1) + chance(n + 40) * 2.4, length + 0.2 - z),
         x0 = -width / 2 + i * board + 0.006,
         x1 = x0 + board - 0.012,
         y = 0.012 + chance(n + 9) * 0.014,

@@ -52,6 +52,10 @@ export const FUJI = 102;
 export const LUNA = 103;
 /** In the Member Room: the picture on the wall that signs one up, and the table with gifts. */
 export const SIGNUP = 104;
+/** In the planetarium: the show itself, seen from the carpet. */
+export const SHOW = 105;
+/** In the planetarium: lying on the carpet with the lamps still on, to choose a place. */
+export const CARPET = 106;
 export const GIFTS = [
   {
     id: 'hadiah',
@@ -166,15 +170,19 @@ export const pieceId = (i: number) =>
                   ? 'luna'
                   : i === SIGNUP
                     ? 'daftar'
-                    : camAt(i)
-                      ? camAt(i)!.id
-                      : giftAt(i)
-                        ? giftAt(i)!.id
-                        : onStage(i)
-                          ? onStage(i)!.id
-                          : isShelf(i)
-                            ? 'rak-' + SECTIONS[i - SHELF].id
-                            : PIECES[i].id;
+                    : i === SHOW
+                      ? 'pertunjukan'
+                      : i === CARPET
+                        ? 'duduk'
+                        : camAt(i)
+                          ? camAt(i)!.id
+                          : giftAt(i)
+                            ? giftAt(i)!.id
+                            : onStage(i)
+                              ? onStage(i)!.id
+                              : isShelf(i)
+                                ? 'rak-' + SECTIONS[i - SHELF].id
+                                : PIECES[i].id;
 export const pieceAt = (room: string, id: string | undefined): number | null => {
   if (room === 'memoirs') {
     const [, kind, n] = /^(tv|lukisan)-(\d{1,2})$/.exec(id || '') || [];
@@ -197,7 +205,9 @@ export const pieceAt = (room: string, id: string | undefined): number | null => 
                   ]
                 : room === 'radio'
                   ? STAGE.map((_, i) => ON_STAGE + i)
-                  : [],
+                  : room === 'telescope'
+                    ? [SHOW, CARPET]
+                    : [],
     at = all.find((i) => pieceId(i) === id);
   return at ?? null;
 };

@@ -1,0 +1,867 @@
+import * as THREE from 'three';
+import { wakeFace } from './luna-face';
+
+// How Luna moves: standing, walking, going up and down stairs, sitting down on a chair, and lying back on
+// the carpet of the planetarium. Nothing is recorded: every pose is worked out from where her feet and
+// hands have to be, so that her shoes stand on the very steps she climbs.
+// She looks along +z, her left is +x; lengths are metres.
+
+const { clamp, lerp, smoothstep, euclideanModulo } = THREE.MathUtils;
+const RAD = Math.PI / 180;
+type V3 = [number, number, number];
+export type Ground = (x: number, z: number) => number;
+
+/** A value that passes smoothly through its keys: [time, value]. */
+const track = (...keys: [number, number][]) => {
+  const n = keys.length,
+    d = keys.slice(1).map(([t, v], i) => (v - keys[i][1]) / (t - keys[i][0])),
+    m = keys.map((_, i) =>
+      i === 0 || i === n - 1 || d[i - 1] * d[i] <= 0
+        ? 0
+        : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]),
+    );
+  return (t: number) => {
+    if (t <= keys[0][0]) return keys[0][1];
+    if (t >= keys[n - 1][0]) return keys[n - 1][1];
+    const i = keys.findIndex(([at]) => at > t) - 1,
+      h = keys[i + 1][0] - keys[i][0],
+      u = (t - keys[i][0]) / h,
+      w = 1 - u;
+    return (
+      keys[i][1] * (1 + 2 * u) * w * w +
+      m[i] * h * u * w * w +
+      keys[i + 1][1] * u * u * (3 - 2 * u) -
+      m[i + 1] * h * u * u * w
+    );
+  };
+};
+const track3 = (...keys: [number, V3][]) => {
+  const all = [0, 1, 2].map((k) => track(...keys.map(([t, v]): [number, number] => [t, v[k]])));
+  return (t: number) => new THREE.Vector3(all[0](t), all[1](t), all[2](t));
+};
+
+/** Turned about her own axes, in degrees: forward, to her left, tilted to her right. */
+const turn = (x: number, y = 0, z = 0) =>
+  new THREE.Quaternion().setFromEuler(new THREE.Euler(x * RAD, y * RAD, z * RAD, 'YXZ'));
+/** The turn that sets y along one direction and z as near as can be to another. */
+const facing = (y: THREE.Vector3, z: THREE.Vector3) => {
+  const a = y.clone().normalize(),
+    b = z.clone().addScaledVector(a, -z.dot(a)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(a, b), a, b),
+  );
+};
+const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** The smaller of two heights, without a corner where one takes over from the other. */
+const soft = (a: number, b: number) => (a + b - Math.hypot(a - b, 0.012)) / 2 + 0.002;
+/** How far the ankle moves when the foot tips onto its ball or its heel. */
+const tipped = (tip: number, yaw: number) => {
+  const pivot = tip > 0 ? BALL : HEEL;
+  return pivot
+    .clone()
+    .applyQuaternion(turn(0, yaw))
+    .sub(pivot.clone().applyQuaternion(turn(tip, yaw)));
+};
+/** Two links of given lengths from one point to another: the directions of both, bent towards `pole`. */
+const reach = (
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  pole: THREE.Vector3,
+  a: number,
+  b: number,
+) => {
+  const way = to.clone().sub(from),
+    far = clamp(way.length(), Math.abs(a - b) + 0.01, (a + b) * 0.9985);
+  way.normalize();
+  const side = pole.clone().addScaledVector(way, -pole.dot(way)).normalize(),
+    c = (a * a + far * far - b * b) / (2 * a * far),
+    one = way
+      .clone()
+      .multiplyScalar(c)
+      .addScaledVector(side, Math.sqrt(Math.max(0, 1 - c * c))),
+    two = way.clone().multiplyScalar(far).addScaledVector(one, -a).normalize();
+  return { one, two, axis: way.cross(side) };
+};
+
+const SIDES = ['Left', 'Right'] as const,
+  /** The ankle over the ground, the ball of the foot before it, the heel behind it. */
+  ANKLE = 0.078,
+  BALL = vec(0, 0.028 - ANKLE, 0.1),
+  HEEL = vec(0, -ANKLE, -0.075),
+  THIGH = 0.318,
+  SHIN = 0.408,
+  UPPER = 0.275,
+  LOWER = 0.197,
+  /** How far apart her feet stand. */
+  WIDE = 0.105;
+
+type Foot = {
+  /** Where the ankle is (without its height over the sole), which way the toes point, how the foot tips. */
+  at: THREE.Vector3;
+  yaw: number;
+  /** More than 0: the heel is up, on the ball of the foot. Less: the toes are up, on the heel. */
+  tip: number;
+  /** In the air the foot tips about the ankle. */
+  free?: boolean;
+  /** How far the toes are still bent as it leaves the ground. */
+  bent?: number;
+  /** How far the knee falls to the outside. */
+  splay?: number;
+};
+type Arm = {
+  /** Hanging: how far it swings forward, how far out, how much the elbow bends. */
+  swing: number;
+  out: number;
+  bend: number;
+  /** Or a place for the hand, which way the fingers and the palm look, where the elbow goes. */
+  to?: THREE.Vector3;
+  fingers?: THREE.Vector3;
+  palm?: THREE.Vector3;
+  elbow?: THREE.Vector3;
+  /** Between two ways to hold the hand. */
+  held?: THREE.Quaternion;
+  /** How much it reaches rather than hangs. */
+  much?: number;
+  curl?: number;
+};
+type Pose = {
+  hips: THREE.Vector3;
+  pelvis: THREE.Quaternion;
+  spine: THREE.Quaternion;
+  chest: THREE.Quaternion;
+  neck: THREE.Quaternion;
+  head: THREE.Quaternion;
+  feet: [Foot, Foot];
+  arms: [Arm, Arm];
+};
+
+/** Her bones, and how to set them. */
+function skeleton(scene: THREE.Object3D) {
+  let skin: THREE.SkinnedMesh | undefined;
+  scene.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) skin ??= o as THREE.SkinnedMesh;
+  });
+  const bones = new Map(skin!.skeleton.bones.map((b) => [b.name, b]));
+  skin!.skeleton.pose();
+  const rest = new Map<string, THREE.Quaternion>(),
+    now = new Map<string, THREE.Quaternion>();
+  for (const [name, b] of bones) {
+    // Inverse binds hold where each bone rests, whatever pose the file came in.
+    const i = skin!.skeleton.bones.indexOf(b),
+      q = new THREE.Quaternion();
+    skin!.skeleton.boneInverses[i]
+      .clone()
+      .invert()
+      .decompose(vec(0, 0, 0), q, vec(0, 0, 0));
+    rest.set(name, q);
+  }
+  const start = new Map([...bones].map(([name, b]) => [name, b.position.clone()])),
+    set = (name: string, q: THREE.Quaternion) => {
+      const b = bones.get(name)!,
+        up = now.get(b.parent!.name);
+      now.set(name, q);
+      b.quaternion.copy(up ? up.clone().invert().multiply(q) : q);
+    },
+    /** Turned as a whole from how it rests. */
+    by = (name: string, q: THREE.Quaternion) => set(name, q.clone().multiply(rest.get(name)!)),
+    /** Where the start of a bone is, once what it hangs on is set. */
+    where = (name: string): THREE.Vector3 => {
+      const b = bones.get(name)!,
+        up = b.parent!.name;
+      return bones.has(up)
+        ? start.get(name)!.clone().applyQuaternion(now.get(up)!).add(where(up))
+        : b.position.clone();
+    },
+    ahead = vec(0, 0, 1);
+  const dir = (name: string) => vec(0, 1, 0).applyQuaternion(rest.get(name)!),
+    limb = (name: string, way: THREE.Vector3, front: THREE.Vector3) =>
+      by(name, facing(way, front).multiply(facing(dir(name), ahead).invert()));
+  return {
+    bones: [...bones.values()],
+    hips: bones.get('Hips')!,
+    set(p: Pose) {
+      bones.get('Hips')!.position.copy(p.hips);
+      const g = p.pelvis.clone();
+      by('Hips', g);
+      by('Spine', g.multiply(p.spine));
+      by('Chest', g.multiply(p.chest));
+      const chest = g.clone();
+      by('Neck', g.multiply(p.neck));
+      by('Head', g.multiply(p.head));
+      SIDES.forEach((side, i) => {
+        const w = i ? -1 : 1,
+          { at, yaw, tip, free, splay = 0, bent = 0 } = p.feet[i],
+          whole = turn(tip, yaw),
+          ankle = at.clone().setY(at.y + ANKLE);
+        if (!free && tip) ankle.add(tipped(tip, yaw));
+        const hip = where(side + 'UpperLeg'),
+          // The knee bends to the front of a leg that stands, and upwards on one that lies.
+          across = vec(1, 0, 0).applyQuaternion(turn(0, yaw * 0.6)),
+          pole = ankle
+            .clone()
+            .sub(hip)
+            .normalize()
+            .cross(across)
+            .addScaledVector(across, w * splay),
+          { one, two, axis } = reach(hip, ankle, pole, THIGH, SHIN);
+        limb(side + 'UpperLeg', one, axis.clone().cross(one));
+        limb(side + 'LowerLeg', two, axis.clone().cross(two));
+        by(side + 'Foot', whole);
+        by(side + 'Toes', free ? whole.multiply(turn(-bent)) : turn(Math.min(tip, 0), yaw));
+
+        const { swing, out, bend, to, much = 1, curl = 14 } = p.arms[i];
+        by(side + 'Shoulder', chest);
+        const start_ = where(side + 'UpperArm'),
+          up = vec(w * Math.sin(out * RAD), -Math.cos(out * RAD), 0)
+            .applyQuaternion(turn(-swing))
+            .applyQuaternion(chest),
+          low = vec(w * Math.sin(out * RAD * 0.35), -Math.cos(out * RAD * 0.35), 0)
+            .applyQuaternion(turn(-swing - bend))
+            .applyQuaternion(chest),
+          front = vec(-w * 0.35, 0, 1).applyQuaternion(chest);
+        const pose = (u: THREE.Vector3, l: THREE.Vector3, f: THREE.Vector3) => {
+          limb(side + 'UpperArm', u, f);
+          limb(side + 'LowerArm', l, f);
+        };
+        let hand = facing(low, vec(-w, 0, 0.1).applyQuaternion(chest));
+        if (to && much > 0) {
+          const { one: u, two: l } = reach(
+            start_,
+            to,
+            p.arms[i].elbow ?? vec(w, -0.3, -0.6),
+            UPPER,
+            LOWER,
+          );
+          up.lerp(u, much).normalize();
+          low.lerp(l, much).normalize();
+          // The bend of the elbow says which way its inside looks.
+          front.lerp(l.clone().sub(u), much).normalize();
+          hand = hand.slerp(
+            p.arms[i].held ?? facing(p.arms[i].fingers ?? l, p.arms[i].palm ?? vec(0, -1, 0)),
+            much,
+          );
+        }
+        pose(up, low, front);
+        set(side + 'Hand', hand);
+        for (const [finger, more] of [
+          ['Index', 0.7],
+          ['Middle', 1],
+          ['Ring', 1.2],
+          ['Little', 1.35],
+        ] as const)
+          for (const k of [1, 2, 3])
+            bones.get(side + finger + k)!.quaternion.copy(turn(curl * more));
+      });
+    },
+  };
+}
+
+const still = (): Arm => ({ swing: 3, out: 24, bend: 14 }),
+  flat = (x: number, z = 0, y = 0): Foot => ({ at: vec(x, y, z), yaw: x > 0 ? 7 : -7, tip: 0 });
+
+/** Standing: her weight rests on one leg and moves to the other now and then; no two parts in step. */
+function standing(t: number, feet: [Foot, Foot] = [flat(WIDE), flat(-WIDE)]): Pose {
+  const air = Math.sin(t * 1.7),
+    later = Math.sin(t * 1.7 - 0.7),
+    // Lingers on either side, and passes quickly over the middle.
+    side = Math.tanh(Math.sin(t * 0.42 + 0.9) * 2.6),
+    gaze = Math.tanh(Math.sin(t * 0.31) * 3) * 8 + Math.sin(t * 0.83) * 2;
+  return {
+    hips: vec(side * 0.026, 0.796 + air * 0.0025 - Math.abs(side) * 0.004, 0.002),
+    pelvis: turn(1, side * 2, side * 2.4),
+    spine: turn(-1.5, -side, side * -2.6),
+    chest: turn(later * 1.3 - 0.5, -side * 1.5, side * -1.4),
+    neck: turn(1, gaze * 0.3, side * 0.8),
+    head: turn(1 - later * 0.8, gaze * 0.7, side * 2),
+    feet,
+    arms: [1, -1].map(
+      (w): Arm => ({
+        swing: 2 + later * 1.2 + side * w * 2,
+        out: 22 + later * 0.8 - side * w * 2,
+        bend: 15 + side * w * 4 + air,
+        curl: 16 + later * 2,
+      }),
+    ) as [Arm, Arm],
+  };
+}
+
+/** Sitting down on a seat: the top of the seat, and how far the hips move back. Lasts SIT seconds. */
+export const SIT = 2.3;
+function sitting(t: number, clock: number, seat: { y: number; back: number }): Pose {
+  const k = t / SIT,
+    low = seat.y + 0.075,
+    // First a little up, as one does before going down; then soft into the seat, and back up a touch.
+    drop = track(
+      [0, 0],
+      [0.1, -0.022],
+      [0.2, 0.03],
+      [0.58, 0.98],
+      [0.65, 1.045],
+      [0.76, 0.985],
+      [0.88, 1.004],
+      [1, 1],
+    )(k),
+    back = track([0, 0], [0.11, -0.05], [0.2, 0.02], [0.57, 0.96], [0.7, 1.02], [1, 1])(k),
+    bow = track([0, 0], [0.1, -5], [0.44, 42], [0.62, 26], [0.8, -7], [0.92, -2], [1, -3])(k),
+    done = smoothstep(k, 0.8, 1),
+    air = Math.sin(clock * 1.7),
+    // First back to find the edge, then onto the lap.
+    lapped = track([0, 0], [0.62, 0], [0.88, 1], [1, 1]),
+    finds = track([0, 0], [0.12, 0], [0.42, 1], [1, 1]);
+  const arm = (w: 1 | -1): Arm => {
+    // The left hand follows the right one.
+    const late = Math.max(0, k - (w > 0 ? 0.07 : 0)),
+      lap = lapped(late),
+      find = finds(late);
+    return {
+      ...still(),
+      swing: 3 - 18 * track([0, 0], [0.2, 0.2], [0.4, 1], [1, 1])(k),
+      to: vec(w * 0.33, seat.y + 0.035, -seat.back + 0.05).lerp(
+        vec(w * 0.09, low + 0.115 + air * 0.001, -seat.back + 0.235),
+        lap,
+      ),
+      held: facing(vec(w * 0.25, -0.35, 1), vec(0, -1, -0.1)).slerp(
+        facing(vec(-w * 0.55, -0.18, 0.8), vec(0, -1, -0.1)),
+        lap,
+      ),
+      elbow: vec(w, 0.1, -0.7),
+      much: find,
+      curl: lerp(14, 8, find),
+    };
+  };
+  return {
+    hips: vec(0, lerp(0.794, low, drop), -seat.back * back),
+    pelvis: turn(bow * 0.62),
+    spine: turn(bow * 0.3 + done * (2 + air * 0.4)),
+    chest: turn(bow * 0.18 + done * air * 0.8),
+    neck: turn(-bow * 0.2, track([0, 0], [0.16, 16], [0.4, 12], [0.72, 0], [1, 0])(k)),
+    head: turn(
+      -bow * 0.5 + track([0, 0], [0.2, 16], [0.5, 10], [0.8, 0], [1, 0])(k),
+      track([0, 0], [0.16, 20], [0.4, 14], [0.75, 0], [1, 0])(k) + done * Math.sin(clock * 0.4) * 6,
+    ),
+    feet: [WIDE, -WIDE].map((x) => ({ ...flat(x), splay: -0.05 * drop })) as [Foot, Foot],
+    arms: [arm(1), arm(-1)],
+  };
+}
+
+/** Lying back against the slope behind a row of the planetarium. Lasts LIE seconds. */
+export const LIE = 5.4;
+const DOWN = {
+  hips: track3(
+    [0, [0, 0.788, 0]],
+    [0.3, [0.01, 0.776, 0.015]],
+    [1.15, [0.05, 0.36, -0.13]],
+    [1.65, [0.03, 0.125, -0.24]],
+    [1.85, [0.02, 0.118, -0.245]],
+    [2.5, [0, 0.118, -0.245]],
+    [3.7, [0, 0.116, -0.195]],
+    [LIE, [0, 0.116, -0.19]],
+  ),
+  /** Forward first, then back: the pelvis, the back, the head. */
+  pelvis: track([0, 0], [0.3, 5], [1.1, 30], [1.7, -8], [2.3, -14], [3.6, -49], [LIE, -52]),
+  spine: track([0, 0], [1.1, 16], [1.7, 12], [2.4, 10], [3.5, 3], [LIE, 0]),
+  chest: track([0, 0], [1.1, 8], [1.7, 8], [2.4, 8], [3.5, 4], [LIE, 2]),
+  neck: track([0, 0], [1.1, -8], [1.7, 2], [2.6, 6], [3.5, 6], [LIE, 1]),
+  head: track([0, 0], [0.35, 14], [1.1, -4], [1.7, 6], [2.6, 8], [3.6, 4], [4.6, -6], [LIE, -7]),
+  look: track([0, 0], [0.35, -26], [1.1, -20], [1.8, -6], [2.5, 0], [LIE, 0]),
+  /** The right hand finds the floor, then the left one; both hold her as she leans back. */
+  right: track([0, 0], [0.4, 0], [1.1, 1], [LIE, 1]),
+  left: track([0, 0], [1.1, 0], [1.75, 1], [LIE, 1]),
+  belly: track([0, 0], [3.4, 0], [4.4, 1], [LIE, 1]),
+  /** The legs go out one after the other, and the ankles cross. */
+  far: [
+    track([0, 0], [2.0, 0], [2.65, 0.43], [LIE, 0.46]),
+    track([0, 0], [2.45, 0], [3.1, 0.42], [3.9, 0.43], [4.6, 0.485], [LIE, 0.485]),
+  ],
+  lift: [
+    track([0, 0], [2.0, 0], [2.3, 0.045], [2.65, 0], [LIE, 0]),
+    track(
+      [0, 0],
+      [2.45, 0],
+      [2.75, 0.045],
+      [3.1, 0],
+      [3.9, 0],
+      [4.25, 0.15],
+      [4.6, 0.085],
+      [LIE, 0.085],
+    ),
+  ],
+  cross: track([0, 0], [3.9, 0], [4.6, 1], [LIE, 1]),
+};
+function lying(t: number, clock: number): Pose {
+  const air = Math.sin(clock * 1.5) * smoothstep(t, 3.6, LIE),
+    hips = DOWN.hips(t),
+    belly = DOWN.belly(t),
+    cross = DOWN.cross(t);
+  const foot = (i: 0 | 1): Foot => {
+    const w = i ? -1 : 1,
+      out = DOWN.far[i](t),
+      up = DOWN.lift[i](t),
+      // Once the leg is out the foot rests on its heel.
+      tip = -62 * smoothstep(out, 0.08, 0.36);
+    return {
+      at: vec(lerp(w * WIDE, i ? 0.05 : 0.07, i ? cross : cross * 0.6), up, out + 0.01),
+      yaw: lerp(w * 7, w * (i ? -4 : 18), smoothstep(out, 0, 0.4)),
+      tip: tip + (i ? 0 : 0) + Math.sin(clock * 0.8 + i) * 2 * cross,
+      splay: lerp(0.05, 0.3, smoothstep(t, 0.7, 1.6)) * (1 - 0.6 * smoothstep(out, 0, 0.3)),
+    };
+  };
+  const arm = (w: 1 | -1): Arm => ({
+    ...still(),
+    to: vec(w * 0.36, 0.045, hips.z - 0.06).lerp(
+      vec(w * 0.045, 0.345 + air * 0.006, hips.z + 0.05 + (w > 0 ? 0.03 : -0.025)),
+      belly,
+    ),
+    held: facing(vec(w * 0.7, -0.05, 0.2), vec(0, -1, 0)).slerp(
+      facing(vec(-w, 0.12, 0.12), vec(0, -0.74, -0.66)),
+      belly,
+    ),
+    elbow: vec(w, 0.35, -0.5).lerp(vec(w, 0.25, 0), belly),
+    much: w > 0 ? DOWN.left(t) : DOWN.right(t),
+    curl: lerp(12, 9, belly),
+  });
+  const look = DOWN.look(t);
+  return {
+    hips,
+    pelvis: turn(DOWN.pelvis(t), look * 0.25),
+    spine: turn(DOWN.spine(t), look * 0.15),
+    chest: turn(DOWN.chest(t) - air * 1.1, look * 0.1),
+    neck: turn(DOWN.neck(t), look * 0.4),
+    head: turn(
+      DOWN.head(t) + air * 0.6,
+      look * 0.7 + Math.sin(clock * 0.33) * 7 * smoothstep(t, 4, LIE),
+    ),
+    feet: [foot(0), foot(1)],
+    arms: [arm(1), arm(-1)],
+  };
+}
+
+type Step = { from: Foot; to: Foot; u: number; time: number };
+export type Doing = 'stand' | 'sit' | 'lie';
+
+/** Luna, ready to be sent about. `root` is what one moves her by: the floor between her feet. */
+export function luna(scene: THREE.Object3D) {
+  const body = skeleton(scene),
+    root = new THREE.Group(),
+    at = root.position;
+  root.add(scene);
+  let blink: ReturnType<typeof wakeFace> | undefined;
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).name !== 'Kulit') return;
+    // Her own skin: the mannequin in the Member Room stays white.
+    o.material = (o.material as THREE.MeshStandardMaterial).clone();
+    blink = wakeFace(o.material as THREE.MeshStandardMaterial);
+  });
+  let yaw = 0,
+    clock = 0,
+    phase = 0,
+    going = false,
+    speed = 0,
+    bank = 0,
+    /** How fast she turns. */
+    spin = 0,
+    /** How fast she gains or loses speed; she leans into it. */
+    push = 0,
+    lean = 0,
+    leaning = 0,
+    /** The floor under her as it would be without steps, and how steep it is. */
+    floor: number | null = null,
+    slope = 0,
+    doing: Doing = 'stand',
+    /** What she is getting up from. */
+    was: Doing = 'stand',
+    /** How far through what she does she is, in seconds. */
+    along = 0,
+    seat = { y: 0.45, back: 0.36 },
+    blend = 1;
+  const planted: (Foot | null)[] = [null, null],
+    steps: (Step | null)[] = [null, null],
+    old = body.bones.map(() => new THREE.Quaternion()),
+    oldHips = new THREE.Vector3(),
+    /** How far each foot is tipped as it stands. */
+    tips = [0, 0];
+  const remember = () => {
+    body.bones.forEach((b, i) => old[i].copy(b.quaternion));
+    oldHips.copy(body.hips.position);
+    blend = 0;
+  };
+  // What hangs loosely comes after, swings a little past and settles: back, neck, head, arms, hands,
+  // each slower than the one it hangs on.
+  const loose = body.bones.flatMap((bone, i) => {
+    const name = bone.name.replace(/^(Left|Right)/, ''),
+      firm = { Spine: 26, Chest: 21, Neck: 17, Head: 13, UpperArm: 19, LowerArm: 14, Hand: 11 }[
+        name
+      ];
+    return firm
+      ? [{ bone, i, firm, at: null as THREE.Quaternion | null, by: new THREE.Vector4() }]
+      : [];
+  });
+  const trail = (dt: number) => {
+    for (const one of loose) {
+      const to = one.bone.quaternion;
+      if (!one.at) {
+        one.at = to.clone();
+        continue;
+      }
+      const q = one.at,
+        v = one.by,
+        flip = q.dot(to) < 0 ? -1 : 1,
+        parts = 3,
+        h = Math.min(dt, 0.05) / parts;
+      for (let k = 0; k < parts; k++) {
+        const pull = one.firm * one.firm * 1.6,
+          brake = 2 * 0.72 * Math.sqrt(pull);
+        v.x += ((to.x * flip - q.x) * pull - v.x * brake) * h;
+        v.y += ((to.y * flip - q.y) * pull - v.y * brake) * h;
+        v.z += ((to.z * flip - q.z) * pull - v.z * brake) * h;
+        v.w += ((to.w * flip - q.w) * pull - v.w * brake) * h;
+        q.set(q.x + v.x * h, q.y + v.y * h, q.z + v.z * h, q.w + v.w * h).normalize();
+      }
+      to.copy(q);
+    }
+  };
+  /** Where a foot belongs under her, so far ahead. */
+  const home = (i: number, ground: Ground, ahead = 0, turned = 0): Foot => {
+    const w = i ? -1 : 1,
+      wide = lerp(WIDE, 0.075, smoothstep(speed, 0, 0.7)),
+      // In a bend the way ahead curves, and the foot already points along it.
+      [s, c] = [Math.sin(yaw + turned / 2), Math.cos(yaw + turned / 2)],
+      [s2, c2] = [Math.sin(yaw + turned), Math.cos(yaw + turned)],
+      spot = (along_: number) => {
+        const z = ahead + along_;
+        return [at.x + c2 * w * wide + s * z, at.z - s2 * w * wide + c * z] as const;
+      },
+      level = (z: number) => {
+        const y = [-0.08, 0.04, 0.15].map((d) => ground(...spot(z + d)));
+        return Math.max(...y) - Math.min(...y) < 0.03;
+      };
+    // On stairs the whole shoe goes on the step.
+    let off = 0;
+    for (let k = 0; k < 36; k++) {
+      const z = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.01;
+      if (level(z)) {
+        off = z;
+        break;
+      }
+    }
+    const [x, z] = spot(off);
+    return { at: vec(x, ground(x, z), z), yaw: (yaw + turned) / RAD + w * 6, tip: 0 };
+  };
+  const walking = (dt: number, ground: Ground): Pose => {
+    const steep = smoothstep(Math.abs(slope), 0.15, 0.4),
+      // Two steps to a round: on stairs one step of the stairs for each.
+      // Faster than a walk she trots: longer steps, and for a moment both feet off the ground.
+      trot = smoothstep(speed, 1.65, 2.5) * (1 - steep),
+      // Her legs are short: with longer steps than these she would have to sink into her knees.
+      long = lerp(lerp(0.5, 0.88, smoothstep(speed, 0.1, 1.2)) + trot * 0.55, 0.58, steep),
+      // Turning on the spot, too, she sets one foot after the other.
+      round = Math.max(0, Math.abs(spin) - 0.35) * 0.17,
+      pace = speed + round,
+      go = pace > 0.04,
+      stand = lerp(lerp(0.6, 0.38, trot), 0.64, steep);
+    // From rest her right foot goes first, at once.
+    if (go && !going) phase = stand - 0.5;
+    going = go;
+    if (go) phase = euclideanModulo(phase + (pace * dt) / long, 1);
+    const feet = SIDES.map((_, i): Foot => {
+      const q = euclideanModulo(phase + i * 0.5, 1);
+      planted[i] ??= home(i, ground);
+      // (Slowing down she stands longer on each foot: one that is in the air already still flies on.)
+      if (go && (q >= stand || (steps[i] && q > 0.2))) {
+        const before = steps[i]?.u ?? 0,
+          u = clamp((q - stand) / (1 - stand), before, before + dt * 9);
+        steps[i] ??= { from: { ...planted[i]!, tip: tips[i] }, to: planted[i]!, u, time: 0 };
+        steps[i]!.u = u;
+        // Where it will come down, if she goes on like this.
+        if (u < 0.75 || steep < 0.3) {
+          const left = 1 - q + stand / 2;
+          steps[i]!.to = home(
+            i,
+            ground,
+            (long * left * speed) / pace,
+            clamp((spin * long * left) / pace, -0.6, 0.6),
+          );
+        }
+      } else if (steps[i] && go) {
+        planted[i] = steps[i]!.to;
+        steps[i] = null;
+      } else if (!go) {
+        // Coming to rest: whichever foot is out of place is set beside the other.
+        const want = home(i, ground),
+          one = steps[i];
+        if (one) {
+          one.to = want;
+          one.u += dt / 0.36;
+          if (one.u >= 1) {
+            planted[i] = want;
+            steps[i] = null;
+          }
+        } else if (
+          !steps[1 - i] &&
+          (planted[i]!.at.distanceTo(want.at) > 0.035 ||
+            Math.abs(Math.sin((planted[i]!.yaw - want.yaw) * RAD)) > 0.2)
+        )
+          steps[i] = { from: { ...planted[i]!, tip: tips[i] }, to: want, u: 0, time: 0.42 };
+      }
+      const one = steps[i];
+      if (!one) {
+        const f = planted[i]!;
+        // It lands on the heel, rolls over, and leaves from the ball.
+        const land = (1 - smoothstep(q, 0, 0.1)) * lerp(-15, slope < 0 ? 12 : 0, steep),
+          leave = smoothstep(q, stand * 0.62, stand) * lerp(30, 20, steep);
+        const tip = go ? (land + leave) * smoothstep(speed, 0.1, 0.6) : 0;
+        // Whatever it was before, it gets there without a jerk.
+        tips[i] += clamp(tip - tips[i], -dt * 260, dt * 260);
+        return { ...f, tip: tips[i] };
+      }
+      const u = Math.min(1, one.u),
+        s = smoothstep(u, 0, 1),
+        rise = one.to.at.y - one.from.at.y,
+        // Up it rises first, down it falls last.
+        sy = rise > 0.03 ? smoothstep(u, 0, 0.62) : rise < -0.03 ? smoothstep(u, 0.45, 1) : s,
+        place = one.from.at.clone().lerp(one.to.at, rise > 0.03 ? smoothstep(u, 0.12, 1) : s);
+      const last = go ? lerp(-15, slope < 0 ? 12 : 0, steep) * smoothstep(speed, 0.1, 0.6) : 0,
+        tip = lerp(one.from.tip, last, smoothstep(u, 0.12, 0.95));
+      place.y =
+        lerp(one.from.at.y, one.to.at.y, sy) +
+        Math.sin(Math.PI * u) ** 1.5 * lerp(go ? 0.035 + trot * 0.09 : 0.03, 0.075, steep);
+      place
+        .addScaledVector(tipped(one.from.tip, one.from.yaw), 1 - smoothstep(u, 0, 0.6))
+        .addScaledVector(tipped(last, one.to.yaw), smoothstep(u, 0.5, 1));
+      tips[i] = last;
+      return {
+        at: place,
+        yaw:
+          one.from.yaw +
+          (Math.atan2(
+            Math.sin((one.to.yaw - one.from.yaw) * RAD),
+            Math.cos((one.to.yaw - one.from.yaw) * RAD),
+          ) /
+            RAD) *
+            s,
+        tip: tip + Math.sin(Math.PI * Math.min(1, u * 1.6)) ** 1.5 * (go ? 14 + trot * 34 : 6),
+        bent: Math.max(0, one.from.tip) * (1 - smoothstep(u, 0, 0.4)),
+        free: true,
+      };
+    });
+    // From the world to her own frame. A foot that is left behind in a turn swivels on its ball and slips
+    // after her, before her legs could cross or slide apart.
+    const own = feet.map((f, i): Foot => {
+        const w = i ? -1 : 1,
+          local = f.at
+            .clone()
+            .sub(at)
+            .applyAxisAngle(vec(0, 1, 0), -yaw),
+          far = 0.3 + trot * 0.12,
+          x = w * clamp(local.x * w, 0.05, 0.17),
+          z = clamp(local.z, -far, far),
+          turned = Math.atan2(Math.sin(f.yaw * RAD - yaw), Math.cos(f.yaw * RAD - yaw)) / RAD,
+          held = w * clamp(turned * w, -12, 30);
+        if (!steps[i] && (x !== local.x || z !== local.z || held !== turned)) {
+          const moved = vec(x, 0, z).applyAxisAngle(vec(0, 1, 0), yaw);
+          planted[i]!.at.x = at.x + moved.x;
+          planted[i]!.at.z = at.z + moved.z;
+          planted[i]!.yaw = held + yaw / RAD;
+        }
+        return { ...f, at: vec(x, local.y, z), yaw: held };
+      }) as [Foot, Foot],
+      p = standing(clock, own),
+      much = smoothstep(pace, 0.05, 0.7),
+      a = phase * Math.PI * 2,
+      [s, c] = [Math.sin(a), Math.cos(a)],
+      w = lerp(1, 0.55, steep),
+      upward = steep * Math.sign(slope);
+    const bob = Math.cos(2 * a - 0.7),
+      walk: Pose = {
+        // Lowest just after a foot lands, highest as she passes over it, and over whichever foot she
+        // stands on. What hangs on what follows a little later: hips, back, chest, head.
+        hips: vec(
+          0.02 * Math.sin(a - 0.5) * (1 - 0.5 * trot),
+          0.787 -
+            lerp(0.013 * bob, -0.026 * Math.cos(2 * a - 0.2), trot) -
+            0.02 * steep -
+            trot * 0.004,
+          0.012 + 0.03 * Math.max(0, upward),
+        ),
+        pelvis: turn(2 + 6 * Math.max(0, upward) + trot * 3, -7 * c * w, 2.6 * s),
+        spine: turn(
+          3 + 3 * Math.max(0, upward) + trot * 2 + Math.cos(2 * a - 1.1) * 1.2,
+          6 * Math.cos(a - 0.2) * w,
+          -2.2 * Math.sin(a - 0.2) - bank * 3,
+        ),
+        chest: turn(
+          -1 + 2 * Math.max(0, upward) + Math.cos(2 * a - 1.5) * 1.6,
+          9 * Math.cos(a - 0.35) * w,
+          -1.2 * Math.sin(a - 0.4) - bank * 2,
+        ),
+        neck: turn(-trot * 4, -3.5 * Math.cos(a - 0.5) * w, 0.4 * Math.sin(a - 0.5)),
+        head: turn(
+          -1 - Math.cos(2 * a - 2) * 2 + (upward < 0 ? 11 : -4) * steep - trot * 4,
+          -3.5 * Math.cos(a - 0.6) * w + bank * 12,
+          0.6 * Math.sin(a - 0.7),
+        ),
+        feet: own,
+        arms: [0, 1].map((i): Arm => {
+          const f = Math.cos(a + (i ? 0 : Math.PI) - 0.3),
+            // The forearm swings after the upper arm.
+            g = Math.cos(a + (i ? 0 : Math.PI) - 0.85);
+          return {
+            swing: -1 + lerp(27, 34, trot) * f * w - trot * 6,
+            out: 20 + 2.5 * g - trot * 4,
+            bend: lerp(15 + 15 * Math.max(-0.4, g), 78 + 14 * g, trot) + 8 * steep,
+            curl: lerp(18 + 5 * g, 46, trot),
+          };
+        }) as [Arm, Arm],
+      };
+    const mixed: Pose = {
+      ...walk,
+      hips: p.hips.lerp(walk.hips, much),
+      pelvis: p.pelvis.slerp(walk.pelvis, much),
+      spine: p.spine.slerp(walk.spine, much),
+      chest: p.chest.slerp(walk.chest, much),
+      neck: p.neck.slerp(walk.neck, much),
+      head: p.head.slerp(walk.head, much),
+      arms: [0, 1].map((i): Arm => {
+        const [m, n] = [p.arms[i], walk.arms[i]];
+        return {
+          swing: lerp(m.swing, n.swing, much),
+          out: lerp(m.out, n.out, much),
+          bend: lerp(m.bend, n.bend, much),
+          curl: lerp(m.curl!, n.curl!, much),
+        };
+      }) as [Arm, Arm],
+    };
+    // Setting off she leans forward, stopping she leans back, and her head stays up.
+    mixed.pelvis.multiply(turn(clamp(lean * 0.9, -4, 4)));
+    mixed.spine.multiply(turn(clamp(lean * 0.8, -4, 4)));
+    mixed.head.multiply(turn(clamp(-lean * 1.1, -5, 5)));
+    // Never higher than both legs can reach.
+    own.forEach((f, i) => {
+      const lift = f.free || f.tip <= 0 ? 0 : Math.sin(f.tip * RAD) * 0.1,
+        x = f.at.x - (i ? -0.1 : 0.1),
+        z = f.at.z + (f.free ? 0 : lift * 0.4) - mixed.hips.z,
+        up = Math.sqrt(Math.max(0.05, ((THIGH + SHIN) * 0.992) ** 2 - x * x - z * z));
+      mixed.hips.y = lerp(
+        mixed.hips.y,
+        soft(mixed.hips.y, f.at.y + ANKLE + lift + up),
+        // She sinks towards a lower step while the foot is on its way there.
+        steps[i] ? smoothstep(steps[i]!.u, 0.2, 1) : 1,
+      );
+    });
+    return mixed;
+  };
+  return {
+    root,
+    get doing() {
+      return doing;
+    },
+    get speed() {
+      return speed;
+    },
+    /** Whether she has finished sitting or lying down, or getting up again. */
+    get settled() {
+      return doing === 'stand' ? along <= 0 : along >= (doing === 'sit' ? SIT : LIE);
+    },
+    place(x: number, y: number, z: number, way: number) {
+      at.set(x, y, z);
+      yaw = way;
+      floor = null;
+      doing = was = 'stand';
+      along = speed = push = lean = leaning = spin = 0;
+      for (const one of loose) {
+        one.at = null;
+        one.by.set(0, 0, 0, 0);
+      }
+      planted.fill(null);
+      steps.fill(null);
+      tips.fill(0);
+    },
+    /** She stands with her back to it: how high the seat is, and how far behind her. */
+    sit(y = 0.45, back = 0.36) {
+      seat = { y, back };
+      doing = 'sit';
+      was = 'sit';
+      along = 0;
+      remember();
+    },
+    lie() {
+      doing = was = 'lie';
+      along = 0;
+      remember();
+    },
+    up() {
+      doing = 'stand';
+    },
+    /** `pace` in metres a second, `way` the direction she is to walk in. */
+    run(dt: number, ground: Ground, pace = 0, way = yaw) {
+      clock += dt;
+      blink?.(dt);
+      if (doing !== 'stand') along = Math.min(along + dt, doing === 'sit' ? SIT : LIE);
+      else if (along > 0) {
+        // Up again the same way, a little quicker.
+        along = Math.max(0, along - dt * (was === 'lie' ? 1.5 : 1.25));
+        if (!along) {
+          remember();
+          planted.fill(null);
+          steps.fill(null);
+        }
+      }
+      const busy = along > 0 || doing !== 'stand';
+      if (!busy) {
+        const by = Math.atan2(Math.sin(way - yaw), Math.cos(way - yaw)),
+          // As fast as feet can follow, and gently in and out of it.
+          most = pace > 1.6 || speed > 1.6 ? 2.9 : 3.6;
+        spin += (clamp(by * 6, -most, most) - spin) * (1 - Math.exp(-dt * 13));
+        yaw += spin * dt;
+        bank +=
+          (clamp(spin / 3, -1, 1) * smoothstep(speed, 0.2, 1) - bank) * (1 - Math.exp(-dt * 6));
+        // On stairs she takes it slower.
+        const steep = smoothstep(Math.abs(slope), 0.12, 0.4);
+        const goal =
+            pace *
+            lerp(1, pace > 1.6 ? 0.32 : 0.46, steep) *
+            // Round first, then on: never sideways.
+            clamp(Math.cos(by) * 1.25 - 0.2, 0, 1),
+          before_ = speed;
+        // Slowly at first, then quicker, and slowly again: never at full speed at once.
+        push += ((goal - speed) * (pace ? 5 : 9) - push) * (1 - Math.exp(-dt * 11));
+        speed = Math.max(0, speed + push * dt);
+        leaning += ((speed - before_) / Math.max(dt, 1e-3) - leaning) * (1 - Math.exp(-dt * 8));
+        if (!pace && speed < 0.05) speed = push = 0;
+        at.x += Math.sin(yaw) * speed * dt;
+        at.z += Math.cos(yaw) * speed * dt;
+        const [s, c] = [Math.sin(yaw), Math.cos(yaw)],
+          wide = lerp(0.03, 0.29, smoothstep(speed, 0, 0.4)),
+          high = Array.from({ length: 13 }, (_, k) => {
+            const d = (k / 6 - 1) * wide;
+            return ground(at.x + s * d, at.z + c * d);
+          }),
+          mean = high.reduce((n, y) => n + y, 0) / 13,
+          rise =
+            (high.slice(9).reduce((n, y) => n + y, 0) -
+              high.slice(0, 4).reduce((n, y) => n + y, 0)) /
+            4 /
+            (wide * 1.5);
+        slope += ((speed > 0.05 ? rise : 0) - slope) * (1 - Math.exp(-dt * 7));
+        floor = floor === null ? mean : floor + (mean - floor) * (1 - Math.exp(-dt * 14));
+        at.y = floor;
+      } else speed = push = leaning = spin = 0;
+      lean += (leaning - lean) * (1 - Math.exp(-dt * 10));
+      body.set(
+        !busy
+          ? walking(dt, ground)
+          : was === 'sit'
+            ? sitting(along, clock, seat)
+            : lying(along, clock),
+      );
+      if (blend < 1) {
+        blend = Math.min(1, blend + dt / 0.45);
+        const s = blend * blend * blend * (blend * (blend * 6 - 15) + 10);
+        body.bones.forEach((b, i) => b.quaternion.copy(old[i].clone().slerp(b.quaternion, s)));
+        body.hips.position.copy(oldHips.clone().lerp(body.hips.position, s));
+      }
+      trail(dt);
+      root.rotation.y = yaw;
+    },
+  };
+}

@@ -599,6 +599,9 @@ export function meadow(renderer: THREE.WebGLRenderer, coarse: boolean, door: THR
     /** What grows out of it over the floor of the hall. */
     verge,
     hit,
+    /** This world itself, for whoever walks in it, and how high its hills are. */
+    world: wild,
+    hill,
     /** Luna, in the room. */
     luna,
     ready: () => Promise.all([awake, renderer.compileAsync(wild, new THREE.PerspectiveCamera())]),
