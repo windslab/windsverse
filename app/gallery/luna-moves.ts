@@ -1078,7 +1078,7 @@ export function luna(scene: THREE.Object3D) {
     return { at: vec(x, ground(x, z), z), yaw: (yaw + turned) / RAD + w * 6, tip: 0 };
   };
   const walking = (dt: number, ground: Ground): Pose => {
-    const steep = smoothstep(Math.abs(slope), 0.15, 0.4),
+    const steep = smoothstep(Math.abs(slope), 0.08, 0.2),
       // Two steps to a round: on stairs one step of the stairs for each.
       // Faster than a walk she trots: longer steps, and for a moment both feet off the ground.
       trot = smoothstep(speed, 1.65, 2.5) * (1 - steep),
@@ -1186,8 +1186,13 @@ export function luna(scene: THREE.Object3D) {
         // It lands on the heel, rolls over, and leaves from the ball.
         const land = (1 - smoothstep(q, 0, 0.11)) * lerp(-21, slope < 0 ? 22 : 0, steep),
           leave =
-            smoothstep(q, stand * lerp(0.52, 0.62, steep), stand * 1.04) *
-            lerp(44, slope > 0 ? 40 : 30, steep);
+            // (Up the stairs she is on her toes behind before the other foot takes her weight: that carries her
+            // up, and keeps her from sinking between the steps.)
+            smoothstep(
+              q,
+              stand * lerp(0.52, slope > 0 ? 0.36 : 0.62, steep),
+              stand * lerp(1.04, slope > 0 ? 0.8 : 1.04, steep),
+            ) * lerp(44, slope > 0 ? 52 : 30, steep);
         const tip = go
           ? lerp((land + leave) * smoothstep(speed, 0.1, 0.6), PITCH((q / stand) * 0.6), flow)
           : 0;
@@ -1308,26 +1313,26 @@ export function luna(scene: THREE.Object3D) {
         // (As people do: hips and shoulders turn against each other by a few degrees, the back takes up
         // what the hips tilt, and the head travels almost level.)
         hips: vec(
-          0.02 * Math.sin(a - 0.35) * (1 - 0.5 * trot),
+          0.027 * Math.sin(a - 0.35) * (1 - 0.5 * trot),
           0.787 +
             lerp(HEIGHT(beat), 0.026 * wave(0.2), trot) * lerp(1, 0.9, steep) -
             // (Down a step she goes with softer knees.)
             0.024 * Math.max(0, -upward),
-          0.012 + 0.006 * wave(2.6) + 0.02 * Math.max(0, upward),
+          0.012 + 0.006 * wave(2.6) + 0.012 * Math.max(0, upward),
         ),
         pelvis: turn(
-          2.5 + 1.3 * wave(1.6) + 3 * Math.max(0, upward) + trot * 3,
-          -6 * c * w,
-          3.6 * Math.sin(a + 0.1) * w,
+          2.5 + 1.3 * wave(1.6) + 6 * Math.max(0, upward) + trot * 3,
+          -8 * c * w,
+          4.4 * Math.sin(a + 0.1) * w,
         ),
         spine: turn(
-          1 + 2.5 * Math.max(0, upward) + trot * 2 + 1.8 * wave(1.9),
-          5.5 * Math.cos(a + 0.1) * w,
-          -3.6 * Math.sin(a + 0.1) * w - bank * 4,
+          1 + 6 * Math.max(0, upward) + trot * 2 + 1.8 * wave(1.9),
+          7.5 * Math.cos(a + 0.1) * w,
+          -4.4 * Math.sin(a + 0.1) * w - bank * 4,
         ),
         chest: turn(
-          0.5 + 1.5 * Math.max(0, upward) + 1.6 * wave(2.5),
-          (6.5 + odd * 0.6) * Math.cos(a + 0.05) * w,
+          0.5 + 4 * Math.max(0, upward) + 1.6 * wave(2.5),
+          (9 + odd * 0.8) * Math.cos(a + 0.05) * w,
           -1.4 * Math.sin(a) * w - bank * 3,
         ),
         neck: turn(-2 - trot * 4, -3 * Math.cos(a) * w + bank * 5, 0.7 * Math.sin(a) * w),
@@ -1338,14 +1343,15 @@ export function luna(scene: THREE.Object3D) {
           // the hand after the elbow. (Early here: the springs in `trail` hold them back once more.)
           const on = a + (i ? Math.PI : 0) + Math.PI,
             [f, g, k] = [0.45, 0.05, -0.45].map((early) => Math.cos(on + early)),
-            much_ = (i ? 0.92 : 1) * (1 + 0.07 * odd * (i ? -1 : 1)) * w;
+            much_ = (i ? 0.92 : 1) * (1 + 0.07 * odd * (i ? -1 : 1)) * lerp(1, 0.75, steep);
           return {
-            swing: 1 + lerp(24, 32, trot) * f * much_ - trot * 6,
+            // (Around where a relaxed arm hangs, a little behind her: so the hand goes as far back as forward.)
+            swing: -8 + 31 * f * much_ + 8 * Math.max(0, upward) + trot * 3,
             // Far enough out for the wide sleeves to pass the wide shirt, and the hands the trousers; a
             // little closer as they come forward, in a curve.
-            out: (i ? 34.5 : 33.5) - 2 * f,
+            out: (i ? 35.5 : 34.5) - 2.5 * f,
             cross: 12,
-            bend: lerp(33 + 17 * g * much_, 78 + 14 * g, trot) + 8 * steep,
+            bend: lerp(21 + 19 * g * much_, 78 + 14 * g, trot) + 9 * steep,
             wrist: 12 * (k - g) * much_ * (1 - trot),
             shrug: 4 * f * much_,
             curl: lerp(20 + 5 * k, 46, trot),
@@ -1550,7 +1556,7 @@ export function luna(scene: THREE.Object3D) {
         bank +=
           (clamp(spin / 3, -1, 1) * smoothstep(speed, 0.2, 1) - bank) * (1 - Math.exp(-dt * 6));
         // On stairs she takes it slower.
-        const steep = Math.max(smoothstep(Math.abs(slope), 0.12, 0.4), sinks * 0.9);
+        const steep = Math.max(smoothstep(Math.abs(slope), 0.08, 0.2), sinks * 0.9);
         const goal =
             pace *
             // An easy beat, the same on deep steps and on short ones.

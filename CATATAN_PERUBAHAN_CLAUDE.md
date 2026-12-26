@@ -1635,3 +1635,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - **Tangga**: badannya dulu tertinggal sekitar 5 cm di bawah anak tangga yang diinjak, sehingga lututnya selalu menekuk 40-50 derajat (seperti jalan jongkok). Sekarang kaki tumpuannya lurus dan kaki belakang mendorong. Iramanya sama di tangga dalam maupun pendek; saat turun kakinya tidak lagi terangkat tinggi.
 - **Jalan**: langkah sedikit lebih panjang dan iramanya lebih santai, ayunan kaki lebih rendah dan lancar, pinggul naik turun lebih terasa, badan lebih tegak, dan tangan berayun lebih lepas.
 - **Bangun** (rebahan, jendela, kursi, balkon) bukan lagi gerakan duduk yang diputar mundur: dia mengambil ancang-ancang ke belakang, mengayun duduk, berhenti sejenak, mengumpulkan tenaga lagi, lalu mendorong berdiri dan lututnya memberi sedikit. Urutannya di `up()` dan `heave()` di `luna-moves.ts`.
+
+## 95. Condong di tangga dan tangan yang berayun (26 Desember 2026)
+
+- **Jalan**: tangan dulu hanya berayun ke depan dan hampir tidak ke belakang badan. Sekarang berayun sama jauh ke depan dan ke belakang, sikutnya lurus di belakang dan menekuk di depan, dan bahu serta pinggul berputar berlawanan lebih terasa.
+- **Naik tangga**: badan condong ke depan 12-17 derajat dan kaki belakang mendorong dari ujung jari. Penyebab jalan jongkok yang tersisa: tanda "sedang di tangga" naik turun di setiap anak tangga, sehingga dorongan itu hilang setengah waktu. Batasnya sekarang lebih rendah (0,08-0,2).
+- **Berhenti di tengah tangga**: badan tegak lagi dan kedua kaki berdiri di anak tangga.
