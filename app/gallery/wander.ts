@@ -16,7 +16,11 @@ const GIRTH = 0.24,
   WALK = 1.12,
   /** What the eye looks at, over her feet, and how far behind her it stays. */
   CHEST = 1.18,
-  AWAY = 3;
+  AWAY = 3.6,
+  /** Up on the stairs of the library the whole tower is to be seen, not only the shelf beside her. */
+  TOWER = 4.8,
+  /** How the guest may zoom: beyond the nearest place the eye stays there and only looks closer. */
+  ZOOM = { least: 0.16, near: 0.4, most: 1.9 };
 /** Somewhere to sit or lie: where she stands before it, in the room, and which way she faces then. */
 type Spot = {
   x: number;
@@ -164,11 +168,26 @@ export function wander(world: {
     pitch = 0.16,
     away = AWAY,
     idle = 9,
+    /** How far away the guest wants the eye, as a share of its own distance; `zoom` follows `zoomTo`. */
+    zoom = 1,
+    zoomTo = 1,
+    /** How far to the side of her back there is more room for the eye. */
+    side = 0,
+    /** Whether the guest has turned the eye since she last walked: then it stays there. */
+    minded = false,
+    beat = 0,
+    /** Past which of her shoulders the eye looks: 1 is the right one. */
+    shoulder = 1,
+    shoulderTo = 1,
+    /** Which way round the tower she is going, and where the guest pointed for it. */
+    sense = 0,
+    aimed = 0,
     /** From where the eye was to behind her: 0 to 1. */
     mix = 1;
   const from = { at: new THREE.Vector3(), look: new THREE.Vector3() },
     eye = { at: new THREE.Vector3(), look: new THREE.Vector3() },
     focus = new THREE.Vector3(),
+    probe = new THREE.Vector3(),
     stick = new THREE.Vector2(),
     glow = { value: 0 },
     keys = new Set<string>();
@@ -346,6 +365,9 @@ export function wander(world: {
     yaw = Math.PI;
     pitch = 0.16;
     away = AWAY;
+    zoom = zoomTo = 1;
+    side = 0;
+    minded = false;
     entering = z === null;
     if (z !== null) {
       route = [];
@@ -503,6 +525,15 @@ export function wander(world: {
       yaw = turnBy(yaw - dx);
       pitch = clamp(pitch + dy, -0.32, 0.95);
       idle = 0;
+      minded = true;
+    },
+    /** Closer (more than 0) or further away: with the wheel, or two fingers. */
+    zoomBy(by: number) {
+      zoomTo = clamp(zoomTo * Math.exp(-by), ZOOM.least, ZOOM.most);
+    },
+    /** How much closer the eye looks when it cannot go any nearer: 1 is as always. */
+    get lens() {
+      return active && !held ? Math.min(1, zoom / ZOOM.near) : 1;
     },
     /** Walks to a tapped place on the floor. */
     tap(ray: THREE.Ray) {
@@ -598,6 +629,34 @@ export function wander(world: {
           then = null;
         }
       }
+      // ---- up and down the stairs of the library and along its gallery she keeps to the middle of them
+      if (
+        much > 0.12 &&
+        way !== undefined &&
+        room !== null &&
+        ids[room] === 'library' &&
+        at.y > 0.3
+      ) {
+        const [cx, cz] = outOf(room, 0, -3.6),
+          r = Math.hypot(at.x - cx, at.z - cz) || 1,
+          ox = (at.x - cx) / r,
+          oz = (at.z - cz) / r,
+          along = Math.sin(way) * oz - Math.cos(way) * ox;
+        // Once on her way she goes on, wherever the eye swings, until the guest points elsewhere.
+        const aim = Math.atan2(x, y);
+        if (!sense || Math.abs(turnBy(aim - aimed)) > 0.6) {
+          sense = Math.abs(along) > 0.15 ? Math.sign(along) : 0;
+          aimed = aim;
+        }
+        // Straight at the shelves or the railing she only turns.
+        if (!sense) pace = 0;
+        else {
+          const back = clamp((3.62 - r) * 2.5, -0.6, 0.6),
+            on = sense;
+          way = Math.atan2(on * oz + back * ox, -on * ox + back * oz);
+        }
+      }
+      if (much <= 0.12) sense = 0;
       // ---- along what stands in the way instead of into it
       const girth = room !== null && ids[room] === 'library' && at.y > 0.1 ? SLIM : GIRTH;
       if (pace && way !== undefined && !last) {
@@ -662,12 +721,6 @@ export function wander(world: {
         const off = turnBy(yaw - her.faced - her.turned * 0.5);
         yaw = turnBy(yaw - (off - clamp(off, -0.35, 0.35)) * (1 - Math.exp(-dt * 4)));
       }
-      if (!entering && her.doing === 'stand' && her.speed > 0.3 && idle > 1.1) {
-        const by = turnBy(root.rotation.y - yaw);
-        // Not when she walks towards the eye: it would swing round her.
-        if (Math.abs(by) < 2.5) yaw = turnBy(yaw + by * (1 - Math.exp(-dt * 1.25)));
-        pitch += (0.16 - pitch) * (1 - Math.exp(-dt * 0.7));
-      }
       const soft = now.still ? 1 : 1 - Math.exp(-dt * 9);
       if (entering && at.z > 1.6) {
         // On the street the eye waits before the door, and lets her come into the picture.
@@ -679,26 +732,77 @@ export function wander(world: {
         focus.z += (at.z - focus.z) * soft;
         focus.y += (at.y + low - focus.y) * (1 - Math.exp(-dt * 5));
       }
-      const wish = (now.portrait ? AWAY + 0.5 : AWAY) + (entering ? 0.6 : 0),
+      zoom += (zoomTo - zoom) * (now.still ? 1 : 1 - Math.exp(-dt * 8));
+      const upstairs = room !== null && ids[room] === 'library' && at.y > 0.3,
+        far = (upstairs ? TOWER : AWAY) + (now.portrait ? 0.5 : 0) + (entering ? 0.6 : 0),
+        wish = far * Math.max(zoom, ZOOM.near),
+        // Up close it looks past her shoulder, or there would be nothing to see but her hair.
+        beside_ = shoulder * 0.5 * (1 - smoothstep(zoom, ZOOM.near * 0.7, ZOOM.near * 1.3)),
         up = Math.sin(pitch),
         flat = Math.cos(pitch),
-        reach = (d: number, p: THREE.Vector3) =>
+        reach = (d: number, p: THREE.Vector3, way = yaw) => {
           p.set(
-            focus.x - Math.sin(yaw) * flat * d,
+            focus.x - Math.sin(way) * flat * d - Math.cos(way) * beside_,
             Math.max(at.y + 0.25, focus.y + 0.12 + up * d),
-            focus.z - Math.cos(yaw) * flat * d,
+            focus.z - Math.cos(way) * flat * d + Math.sin(way) * beside_,
           );
+          // Back out through the door it goes under the lintel.
+          if (room !== null) {
+            const v = into(room, p.x, p.z)[1];
+            p.y = Math.min(p.y, 2.35 + 1.5 * Math.max(0, -0.5 - v));
+          }
+          return p;
+        };
+      // Where a wall is close behind her the eye does not come closer: it looks for a side with more room.
+      const walks = !entering && her.doing === 'stand' && her.speed > 0.3 && idle > 1.1,
+        waits =
+          !walks && !pace && !entering && !minded && !perched && !her.high && !lying && idle > 1.1;
+      if (walks) minded = false;
+      if (zoom < 0.6) {
+        const open = (by: number) =>
+          airy(probe.set(focus.x - Math.cos(yaw) * by, focus.y, focus.z + Math.sin(yaw) * by));
+        if (!open(shoulderTo * 0.75) && open(shoulderTo * -0.75)) shoulderTo *= -1;
+      }
+      shoulder += (shoulderTo - shoulder) * (1 - Math.exp(-dt * 4));
+      if ((walks || waits) && ++beat % 6 === 0) {
+        const base = walks ? root.rotation.y : yaw,
+          want = Math.max(wish, far * 0.7),
+          roomy = (way: number) => {
+            let d = 0.35;
+            while (d < want && airy(reach(d + 0.2, probe, way))) d += 0.2;
+            return Math.min(d, want);
+          };
+        let best = -Infinity,
+          to = 0;
+        // While she walks it never looks across her way, or `forward` would lead her into the wall.
+        const most = walks ? 4 : 6;
+        for (let k = -most; k <= most; k++) {
+          const off = k * 0.25,
+            good = roomy(base + off) - Math.abs(off) - 0.4 * Math.abs(off - side);
+          if (good > best) [best, to] = [good, off];
+        }
+        side = to;
+      }
+      if (walks) {
+        const by = turnBy(root.rotation.y - yaw);
+        // Not when she walks towards the eye: it would swing round her.
+        if (Math.abs(by) < 2.5) yaw = turnBy(yaw + turnBy(by + side) * (1 - Math.exp(-dt * 1.25)));
+        pitch += ((upstairs ? 0.3 : 0.16) - pitch) * (1 - Math.exp(-dt * 0.7));
+      } else if (waits) {
+        // It is found anew from where the eye has come to, so it only leans that way.
+        const by = side * (1 - Math.exp(-dt * 1.1));
+        yaw = turnBy(yaw + by);
+        side -= by;
+      }
       let free = her.high ? 1.75 : 0.35;
       while (free < wish && airy(reach(free + 0.18, eye.at))) free += 0.08;
-      // Close to the shelves on the stairs of the library it swings round to the middle of the tower.
-      if (free < 1.1 && room !== null && ids[room] === 'library' && at.y > 0.3) {
-        const [u, v] = into(room, at.x, at.z),
-          by = turnBy(Math.atan2(u, v + 3.6) + turnOf(room) - yaw);
-        yaw = turnBy(yaw + by * (1 - Math.exp(-dt * 2)));
-      }
       away += (Math.min(free, wish) - away) * (1 - Math.exp(-dt * (free < away ? 16 : 2.4)));
       reach(away, eye.at);
-      eye.look.set(focus.x, focus.y + 0.3, focus.z);
+      eye.look.set(
+        focus.x - Math.cos(yaw) * beside_,
+        focus.y + 0.3,
+        focus.z + Math.sin(yaw) * beside_,
+      );
       root.visible = away > 0.85;
       if (mix < 1) {
         mix = now.still ? 1 : Math.min(1, mix + dt / (entering ? 3.2 : 1.8));

@@ -89,8 +89,10 @@ export default function LunaTour({
           state.ready &&
           !told && (
             <p>
-              <span className={styles.keys}>WASD atau panah untuk berjalan</span>
-              <span className={styles.thumb}>Geser lingkaran di kiri untuk berjalan</span>
+              <span className={styles.keys}>WASD atau panah untuk berjalan, gulir untuk zoom</span>
+              <span className={styles.thumb}>
+                Geser lingkaran di kiri untuk berjalan, cubit untuk zoom
+              </span>
             </p>
           )
         )}

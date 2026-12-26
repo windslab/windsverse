@@ -1641,3 +1641,10 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - **Jalan**: tangan dulu hanya berayun ke depan dan hampir tidak ke belakang badan. Sekarang berayun sama jauh ke depan dan ke belakang, sikutnya lurus di belakang dan menekuk di depan, dan bahu serta pinggul berputar berlawanan lebih terasa.
 - **Naik tangga**: badan condong ke depan 12-17 derajat dan kaki belakang mendorong dari ujung jari. Penyebab jalan jongkok yang tersisa: tanda "sedang di tangga" naik turun di setiap anak tangga, sehingga dorongan itu hilang setengah waktu. Batasnya sekarang lebih rendah (0,08-0,2).
 - **Berhenti di tengah tangga**: badan tegak lagi dan kedua kaki berdiri di anak tangga.
+
+## 96. Kamera Luna lebih jauh dan bisa di-zoom (26 Desember 2026)
+
+- **Jarak**: kamera sekarang 3,6 m di belakang Luna (dulu 3 m), dan 4,8 m di tangga serta mezzanine library. Kalau ada dinding dekat di belakangnya, kamera tidak lagi maju mendekat, tetapi bergeser ke sisi yang lapang. Lewat pintu, kamera turun sedikit di bawah kusen.
+- **Zoom**: gulir mouse, trackpad, atau cubit dua jari. Paling dekat, kamera melihat lewat bahunya dan lensanya menyempit supaya detail terlihat. Pilihan zoom bertahan selama menjelajah.
+- **Kamera yang diputar pengunjung** tidak digeser lagi sampai Luna berjalan.
+- **Tangga library**: Luna mengikuti tengah tangga dan mezzanine dengan sendirinya selama tombol jalan ditahan, ke arah mana pun kameranya bergerak.

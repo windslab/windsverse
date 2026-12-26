@@ -1651,7 +1651,9 @@ export async function createGallery(
   };
 
   /** The angle of view: wider in the tower, which one stands in the middle of. */
-  const field = () => (portrait ? 58 + lens * 14 : 50 + lens * 14);
+  /** How much closer the guest looks while exploring with Luna. */
+  let near = 1;
+  const field = () => (portrait ? 58 + lens * 14 : 50 + lens * 14) * near;
 
   /** The room that is drawn once behind the closed door, so that it is ready when the guest comes. */
   let warming = -1,
@@ -1814,7 +1816,7 @@ export async function createGallery(
     return Math.hypot(p[0] - q[0], p[1] - q[1]);
   };
   const down_ = (e: PointerEvent) => {
-    if (inside === LAST && piece === SHOW) {
+    if (guide.leads || (inside === LAST && piece === SHOW)) {
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
       if (fingers.size === 2) {
         pinch = apart();
@@ -1838,7 +1840,8 @@ export async function createGallery(
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
       if (fingers.size === 2) {
         const now = apart();
-        cosmos.guide.zoomBy(Math.log(now / pinch) * 0.45);
+        if (guide.leads) guide.zoomBy(Math.log(now / pinch) * 1.1);
+        else cosmos.guide.zoomBy(Math.log(now / pinch) * 0.45);
         pinch = now;
         return;
       }
@@ -2028,7 +2031,12 @@ export async function createGallery(
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (guide.leads) return;
+    if (guide.leads) {
+      // Two fingers on a trackpad that are spread come as a wheel with the control key, in small steps.
+      const by = THREE.MathUtils.clamp(-e.deltaY * (e.deltaMode ? 24 : 1), -120, 120);
+      guide.zoomBy(by * (e.ctrlKey ? 0.012 : 0.0018));
+      return;
+    }
     if (inside === LAST && piece === SHOW)
       cosmos.guide.zoomBy(
         THREE.MathUtils.clamp(-e.deltaY * (e.deltaMode ? 24 : 1), -90, 90) * 0.0014,
@@ -2448,7 +2456,11 @@ export async function createGallery(
       inside === LAST && piece === SHOW
         ? THREE.MathUtils.smoothstep(cosmos.guide.spread(), 16, 72) * 26 + cosmos.guide.rush() * 13
         : 0;
-    if (eyes || widened) camera.fov = field() + eyes;
+    const nearer = led ? guide.lens : near + (1 - near) * ease(4);
+    if (eyes || widened || nearer !== near) {
+      near = Math.abs(nearer - 1) < 0.0005 ? 1 : nearer;
+      camera.fov = field() + eyes;
+    }
     widened = eyes;
     aim();
     let seen = 1;
