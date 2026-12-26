@@ -9,12 +9,11 @@ import { SEATS } from './sky-seats';
 // Keys, a stick on the screen or a tap on the floor say where to; dragging looks around her.
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
-/** How wide she is, and how fast she walks and trots. */
+/** How wide she is, and how fast she walks: briskly, she never runs. */
 const GIRTH = 0.24,
   /** On the stairs of the library, where there is hardly more room than she needs. */
   SLIM = 0.12,
-  WALK = 1.15,
-  TROT = 2.6,
+  WALK = 1.45,
   /** What the eye looks at, over her feet, and how far behind her it stays. */
   CHEST = 1.18,
   AWAY = 3;
@@ -299,8 +298,6 @@ export function wander(world: {
     KeyA: 'left',
     ArrowRight: 'right',
     KeyD: 'right',
-    ShiftLeft: 'trot',
-    ShiftRight: 'trot',
   };
   const listening = () => active && !held,
     press = (e: KeyboardEvent) => {
@@ -473,8 +470,7 @@ export function wander(world: {
           seat = null;
         }
         way = yaw - Math.atan2(x, y);
-        pace =
-          keys.has('trot') || stick.length() > 0.93 ? TROT : WALK * clamp(much * 1.15, 0.45, 1);
+        pace = WALK * clamp(much * 1.15, 0.4, 1);
       }
       let last = false;
       const goal = route[0] ?? (mark ? { x: mark.x, z: mark.y, near: 0.12 } : null);
@@ -495,7 +491,7 @@ export function wander(world: {
             }
           } else {
             way = Math.atan2(dx, dz);
-            pace = Math.min(entering ? 1.5 : d > 4 ? TROT : WALK, 0.3 + d * 1.6);
+            pace = Math.min(WALK, 0.3 + d * 1.6);
             if (!last && !entering) stuck = her.speed < 0.25 ? stuck + dt : 0;
             if (last) stuck += d < 0.35 ? dt : 0;
             if (!last && stuck > 1.7) {

@@ -1585,9 +1585,10 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 ## 89. Explore with Luna (26 Desember 2026)
 
 - Halaman depan punya dua tombol di bawah pintu bundar: **Explore with Luna** dan **Explore cepat** (mode biasa seperti sebelumnya; menekan pintunya juga masih bisa). Di lorong ada tautan **Explore with Luna** juga.
-- `app/gallery/wander.ts` (baru): Luna datang dari trotoar, masuk lewat pintu, lalu dikendalikan tamu. Laptop: WASD atau panah, Shift untuk berlari, E untuk duduk atau berdiri, klik lantai untuk berjalan ke sana, geser untuk melihat sekeliling. HP: lingkaran di kiri bawah, dan ketuk lantai.
+- `app/gallery/wander.ts` (baru): Luna datang dari trotoar, masuk lewat pintu, lalu dikendalikan tamu. Laptop: WASD atau panah, E untuk duduk atau berdiri, klik lantai untuk berjalan ke sana, geser untuk melihat sekeliling. HP: lingkaran di kiri bawah, dan ketuk lantai.
 - `app/gallery/footing.ts` (baru): denah lantai tiap ruangan (petak 10 cm) hasil pengukuran ruangan yang sebenarnya, supaya Luna tidak menembus perabot dan kamera tidak menembus dinding. **Kalau perabot dipindah, denah ruangan itu harus diukur ulang.** Windstopia tidak punya denah; di sana Luna mengikuti bentuk bukit.
 - `app/gallery/luna-tour.tsx` (baru): nama ruangan, tombol **Lihat ruangan** (membuka tampilan dan fitur biasa ruangan itu, lalu **Kembali ke Luna**), **Duduk** di kursi perpustakaan dan sofa Member Room, **Rebahan** dan **Lihat langit** di planetarium.
 - Luna (657 KB) baru diunduh saat tombolnya didekati atau ditekan, jadi halaman depan tidak bertambah berat. Kalau gagal dimuat, pintu tetap terbuka dalam mode biasa.
 - Perbaikan gerak: langkah dipendekkan sesuai panjang kakinya (lutut tidak lagi menekuk terus), kemiringan pinggul dibetulkan (tidak pincang), dan saat berbelok ia berputar sambil melangkah; kaki yang tertinggal ikut berputar sehingga tidak menyilang atau split. Larinya lebih tegak.
 - Di Windstopia Luna diberi sedikit cahaya sendiri supaya tidak menjadi siluet gelap. Di planetarium tidak: ruangannya memang gelap (permintaan pemilik).
+- Luna tidak berlari lagi, hanya berjalan (sedikit lebih cepat dari sebelumnya). Lingkaran untuk berjalan kini setengah tembus pandang; di iPad lebih besar dan lebih jauh dari pojok.

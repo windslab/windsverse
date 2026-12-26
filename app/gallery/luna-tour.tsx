@@ -46,7 +46,7 @@ function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
       onPointerCancel={free}
       onLostPointerCapture={free}
     >
-      <i style={{ transform: `translate(${knob[0] * 34}px, ${knob[1] * 34}px)` }} />
+      <i style={{ transform: `translate(${knob[0] * 65}%, ${knob[1] * 65}%)` }} />
     </div>
   );
 }
@@ -89,9 +89,7 @@ export default function LunaTour({
           state.ready &&
           !told && (
             <p>
-              <span className={styles.keys}>
-                WASD atau panah untuk berjalan, Shift untuk berlari
-              </span>
+              <span className={styles.keys}>WASD atau panah untuk berjalan</span>
               <span className={styles.thumb}>Geser lingkaran di kiri untuk berjalan</span>
             </p>
           )
