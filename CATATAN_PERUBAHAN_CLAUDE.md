@@ -1653,3 +1653,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 - Paha Luna dulu maju sampai 39 derajat saat melangkah dan hampir tidak pernah ke belakang. Sekarang 29 derajat ke depan dan 15 derajat ke belakang.
 - Kaki mendarat lebih dekat ke badan, diangkat lebih rendah dengan puncak lebih awal (saat masih di belakang), dan pinggul sedikit lebih tinggi sehingga lutut lebih lurus saat mendarat dan mendorong. Tangga tidak berubah.
+
+## 98. Badan yang memantul saat naik tangga (26 Desember 2026)
+
+- Dulu badan Luna naik mendadak di setiap anak tangga, lalu datar. Sekarang badannya turun sedikit saat kaki mendarat, terdorong naik seperti pegas, dan melambat halus di puncak (`BOUNCE` dan `sinking` di `luna-moves.ts`).
+- Kaki belakang lepas sedikit lebih awal, supaya dorongannya tidak tertahan.
