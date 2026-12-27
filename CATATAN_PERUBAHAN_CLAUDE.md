@@ -1601,3 +1601,80 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Gambar yang dihitung saat memuat (beton, dinding Member Room, mural Noisegasm) hasilnya sama tetapi lebih cepat dibuat.
 - Dunia Windstopia tidak lagi ikut tampil di lorong saat Luna keluar dari pintunya.
 - Lorong lebih terang, juga di ujungnya. Ruangan lain dan halaman depan tidak berubah.
+
+## 91. Jalan Luna dengan 12 prinsip animasi (26 Desember 2026)
+
+- `luna-moves.ts`: jalannya ditulis ulang dari empat pose kunci (menapak, turun, melintas, naik). Langkahnya lebih panjang dan lebih tenang (1,2 m/detik), tumit menapak dulu dan ujung kaki mendorong, ayunan tangan melengkung dengan siku dan tangan menyusul, dan sisi kiri dan kanan tidak persis sama.
+- Badan sedikit memipih saat menapak dan memanjang saat naik; ia menekuk lutut sebelum berangkat dan saat berhenti, lalu merapatkan kakinya.
+- `luna-loose.ts` (baru): rambut dan ujung kaos menyusul gerakan badan lalu mereda. Dihitung di kartu grafis, tanpa tulang tambahan; manekin Member Room tidak ikut bergerak.
+- Diperbaiki: pinggul yang turun mendadak tiap kaki menapak, dan lutut yang menekuk saat berdiri (kini lurus seperti modelnya).
+- Lalu dihaluskan lagi: telapak kaki berputar dalam satu gerakan utuh (tumit, telapak, ujung kaki, mengayun), pinggul naik turun tanpa berhenti, dan tangan berayun seperti bandul dengan lengan bawah sedikit menyilang ke depan badan.
+- Bagian celana di balik kaos sedikit dikecilkan (hanya saat digambar) supaya tidak menembus kaos ketika pinggang memutar.
+- Sendinya lalu dibuat lebih banyak bermain: lutut menekuk sampai sekitar 75° saat kaki mengayun, siku 15–65°, dan punggung melentur, miring dan memutar mengikuti langkah.
+- Lalu disesuaikan dengan cara manusia berjalan: kepala ditahan tetap tegak di ruang (anggukan 2°, sebelumnya 16°), panggul dan bahu berputar berlawanan hanya beberapa derajat, siku 22–48°. Lengan dibuka secukupnya supaya tangan tidak menembus celana dan lengan baju tidak menabrak kaos; ini diukur pada permukaan modelnya. **Kalau bajunya diganti, sudut lengan (`out` di `luna-moves.ts`) perlu diukur ulang.**
+
+## 92. Tangga dan kursi untuk Luna (26 Desember 2026)
+
+- **Tangga**: langkahnya mengikuti lebar anak tangga yang sebenarnya (library ±44 cm, planetarium 29 cm). Satu kaki per anak tangga, telapak seluruhnya di atas pijakan, dan kaki tidak lagi menembus tepi tangga. Pinggulnya naik dan turun dengan lembut.
+- **Duduk**: tinggi dan tepi depan tiap kursi diukur dari model perabotnya. Celana dan ujung kaos rata di atas dudukan (shader di `luna-loose.ts`). Di kursi tinggi kakinya menggantung dan berayun pelan.
+- **Tempat duduk** (tombol Duduk atau tombol E): kursi baca dan 7 tempat di bangku panjang library, bangku kayu Story of Winds, bangku Noisegasm, 4 tempat di sofa dan kursi kulit Member Room. Daftarnya `REST` di `wander.ts`. **Kalau perabot dipindah, angkanya harus ikut diubah.**
+- Bantal di jendela library dan di tepi balkon atas: lihat bagian 93.
+
+## 93. Rebahan, tangga panjat dan tepi balkon untuk Luna (26 Desember 2026)
+
+- **Rebahan di planetarium**: dia duduk dulu, menumpu dengan kedua tangan, lalu bersandar pelan. Posisinya diukur pada lereng karpet dan bantalan kepala yang sebenarnya: kepala bersandar di depan bantalan, dan rambut serta kaos rata di permukaannya (`SLOPE` di `luna-loose.ts`). **Kalau lereng atau bantalan (`STEPS`, `LEAN`, `KERB` di `planetarium.ts`) diubah, angka di `SLOPE` dan `DOWN` harus diukur ulang.**
+- **Tangga panjat library**: tombol "Naik ke jendela" muncul di anak tangga dekat ketiga tangga kecil. Tangan dan kaki bergantian di tiap palang, lalu dia masuk ke ceruk jendela dan duduk menyamping dengan punggung ke bantal. Tombol "Turun" atau tombol jalan membuatnya turun lagi.
+- **Tepi balkon library**: 6 bantal di tepi balkon atas bisa diduduki, dengan kaki menggantung di atas undakan di bawahnya.
+- Kamera di tangga dan balkon library tidak lagi terjepit di rak buku.
+- Tempat-tempatnya ada di `REST` (`up`) di `wander.ts`; gerakannya `climbing` dan `perching` di `luna-moves.ts`.
+- **Lutut tidak lagi menembus dada** saat duduk dan berdiri (planetarium, jendela, balkon): satu kaki diluruskan ke depan dulu, kaki kedua menyusul saat badannya mendarat. Di balkon dia melangkah turun ke undakan, lalu duduk seperti di kursi. Diukur di model: dari 28 cm menjadi 0-1 cm.
+- **Jendela library diperbesar**: 0,96 x 1,8 m menjadi 1,4 x 2,3 m, supaya kakinya bisa berselonjor. **Kalau lebarnya diubah lagi, ubah juga `half` (setengah lebar) di `REST`, `wander.ts`.**
+
+## 94. Tangga tegak, jalan ringan, dan ancang-ancang bangun (26 Desember 2026)
+
+- **Tangga**: badannya dulu tertinggal sekitar 5 cm di bawah anak tangga yang diinjak, sehingga lututnya selalu menekuk 40-50 derajat (seperti jalan jongkok). Sekarang kaki tumpuannya lurus dan kaki belakang mendorong. Iramanya sama di tangga dalam maupun pendek; saat turun kakinya tidak lagi terangkat tinggi.
+- **Jalan**: langkah sedikit lebih panjang dan iramanya lebih santai, ayunan kaki lebih rendah dan lancar, pinggul naik turun lebih terasa, badan lebih tegak, dan tangan berayun lebih lepas.
+- **Bangun** (rebahan, jendela, kursi, balkon) bukan lagi gerakan duduk yang diputar mundur: dia mengambil ancang-ancang ke belakang, mengayun duduk, berhenti sejenak, mengumpulkan tenaga lagi, lalu mendorong berdiri dan lututnya memberi sedikit. Urutannya di `up()` dan `heave()` di `luna-moves.ts`.
+
+## 95. Condong di tangga dan tangan yang berayun (26 Desember 2026)
+
+- **Jalan**: tangan dulu hanya berayun ke depan dan hampir tidak ke belakang badan. Sekarang berayun sama jauh ke depan dan ke belakang, sikutnya lurus di belakang dan menekuk di depan, dan bahu serta pinggul berputar berlawanan lebih terasa.
+- **Naik tangga**: badan condong ke depan 12-17 derajat dan kaki belakang mendorong dari ujung jari. Penyebab jalan jongkok yang tersisa: tanda "sedang di tangga" naik turun di setiap anak tangga, sehingga dorongan itu hilang setengah waktu. Batasnya sekarang lebih rendah (0,08-0,2).
+- **Berhenti di tengah tangga**: badan tegak lagi dan kedua kaki berdiri di anak tangga.
+
+## 96. Kamera Luna lebih jauh dan bisa di-zoom (26 Desember 2026)
+
+- **Jarak**: kamera sekarang 3,6 m di belakang Luna (dulu 3 m), dan 4,8 m di tangga serta mezzanine library. Kalau ada dinding dekat di belakangnya, kamera tidak lagi maju mendekat, tetapi bergeser ke sisi yang lapang. Lewat pintu, kamera turun sedikit di bawah kusen.
+- **Zoom**: gulir mouse, trackpad, atau cubit dua jari. Paling dekat, kamera melihat lewat bahunya dan lensanya menyempit supaya detail terlihat. Pilihan zoom bertahan selama menjelajah.
+- **Kamera yang diputar pengunjung** tidak digeser lagi sampai Luna berjalan.
+- **Tangga library**: Luna mengikuti tengah tangga dan mezzanine dengan sendirinya selama tombol jalan ditahan, ke arah mana pun kameranya bergerak.
+
+## 97. Paha yang berayun seimbang saat berjalan (26 Desember 2026)
+
+- Paha Luna dulu maju sampai 39 derajat saat melangkah dan hampir tidak pernah ke belakang. Sekarang 29 derajat ke depan dan 15 derajat ke belakang.
+- Kaki mendarat lebih dekat ke badan, diangkat lebih rendah dengan puncak lebih awal (saat masih di belakang), dan pinggul sedikit lebih tinggi sehingga lutut lebih lurus saat mendarat dan mendorong. Tangga tidak berubah.
+
+## 98. Badan yang memantul saat naik tangga (26 Desember 2026)
+
+- Dulu badan Luna naik mendadak di setiap anak tangga, lalu datar. Sekarang badannya turun sedikit saat kaki mendarat, terdorong naik seperti pegas, dan melambat halus di puncak (`BOUNCE` dan `sinking` di `luna-moves.ts`).
+- Kaki belakang lepas sedikit lebih awal, supaya dorongannya tidak tertahan.
+
+## 99. Kaki lebih lurus saat naik, dan memantul saat turun (26 Desember 2026)
+
+- **Naik**: kaki belakang lepas tepat saat kaki depan mendarat, sehingga kedua lutut tidak lagi menekuk bersamaan. Condongnya sekarang dari punggung, bukan dari pinggul yang menonjol ke belakang, dan kaki tidak diangkat setinggi dulu.
+- **Turun**: badan memberi saat mendarat, naik lagi di atas kaki itu, lalu turun halus ke anak tangga berikutnya (`LAND` di `luna-moves.ts`). Kecepatan jatuhnya turun dari 1,2 menjadi di bawah 1 meter per detik.
+
+## 100. Kaki yang menapak di tangga selalu lurus (26 Desember 2026)
+
+- Di tangga, tinggi badan Luna sekarang mengikuti kaki yang menapak, dan berpindah ke anak tangga berikutnya dalam satu gerakan di sekitar saat kaki mendarat (`CARRY` di `luna-moves.ts`). Lutut kaki yang menapak saat naik hanya menekuk 6-12 derajat hampir sepanjang langkah (dulu sampai 50-60). Yang menekuk adalah kaki yang sedang naik.
+- Telapak tetap rata sampai badan berpindah, baru mendorong dari ujung jari.
+- Ini menggantikan pegas dari bagian 98. Saat berhenti di tengah tangga gerakannya memudar halus.
+
+## 101. Naik tangga tanpa melompat (26 Desember 2026)
+
+- Badan Luna dulu berpindah ke anak tangga berikutnya terlalu cepat (sampai 1,3 meter per detik) dan kedua kakinya sempat lepas dari lantai. Sekarang perpindahannya lebih panjang dan rata (paling cepat 0,67 meter per detik), dan kaki belakang baru lepas setelah kaki depan mendarat. Kaki yang menapak tetap lurus.
+
+## 102. Dorongan naik tangga yang benar (26 Desember 2026)
+
+- Pantulannya dulu terbalik: kecepatan naiknya merata, dan badan paling condong justru di puncak. Sekarang badan turun sedikit sebelum kaki mendarat, mendorong cepat, lalu makin pelan sampai puncak, seperti benda yang dilempar ke atas.
+- Badan paling condong saat mendorong (sekitar 18 derajat) dan tegak lagi di puncak (sekitar 8 derajat).

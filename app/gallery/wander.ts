@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AFLOAT, HILLS } from './afield';
 import { FLOORS, footing, PLANS } from './footing';
-import { luna as awaken, type Doing } from './luna-moves';
+import { luna as awaken, type Doing, type Seat, type Ladder, type Brink } from './luna-moves';
 import { fetchLuna } from './mannequin';
 import { SEATS } from './sky-seats';
 
@@ -13,15 +13,72 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const GIRTH = 0.24,
   /** On the stairs of the library, where there is hardly more room than she needs. */
   SLIM = 0.12,
-  WALK = 1.45,
+  WALK = 1.12,
   /** What the eye looks at, over her feet, and how far behind her it stays. */
   CHEST = 1.18,
-  AWAY = 3;
-/** Somewhere to sit or lie: in the room, which way she faces, how high the seat, how far behind her. */
-type Spot = { x: number; z: number; way: number; y: number; back: number; lie?: number };
+  AWAY = 3.6,
+  /** Up on the stairs of the library the whole tower is to be seen, not only the shelf beside her. */
+  TOWER = 4.8,
+  /** How the guest may zoom: beyond the nearest place the eye stays there and only looks closer. */
+  ZOOM = { least: 0.16, near: 0.4, most: 1.9 };
+/** Somewhere to sit or lie: where she stands before it, in the room, and which way she faces then. */
+type Spot = {
+  x: number;
+  z: number;
+  way: number;
+  on?: Seat;
+  lie?: number;
+  round?: boolean;
+  up?: Ladder | Brink;
+};
+/** How far from the edge of a seat she stands before she sits down. */
+const BEFORE = 0.16;
+/**
+ * A seat by the middle of its front edge, as measured on the furniture itself: `y` is how high its top is
+ * over the floor before it. When furniture moves, this has to follow.
+ */
+const sits = (x: number, z: number, way: number, y: number, half: number, deep = 0.2): Spot => ({
+  x: x + Math.sin(way) * BEFORE,
+  z: z + Math.cos(way) * BEFORE,
+  way,
+  on: { y, edge: BEFORE, deep, half },
+});
+/** The stool in the photo studio: she sits down on it from whichever side she comes. */
+const STOOL = { x: 1.5, z: -5.5, r: 0.17 };
+/** A place in the tower of the library, so many degrees round it, looking out (1) or in (-1). */
+const round = (degrees: number, r: number, out: 1 | -1) => {
+  const a = (degrees * Math.PI) / 180,
+    [c, s] = [Math.cos(a), Math.sin(a)];
+  return { x: c * r, z: -3.6 - s * r, way: Math.atan2(out * c, -out * s) };
+};
 const REST: Record<string, Spot[]> = {
-  library: [{ x: -0.065, z: -3.135, way: -0.14, y: 0.5, back: 0.45 }],
-  member: [-4.85, -3.75].map((z) => ({ x: -2.18, z, way: Math.PI / 2, y: 0.42, back: 0.44 })),
+  library: [
+    // Up the ladders on the stairs to the seats in the windows.
+    ...[3, 8, 13].map((k, i) => ({
+      ...round(8 + ((k + 0.5) * 120) / 18, 3.72, 1),
+      up: { seat: [1.895, 1.917, 1.939][i], rungs: 7, side: i % 2 ? -1 : 1, half: 0.7 } as Ladder,
+    })),
+    // The cushions along the edge of the gallery, with one's feet over the ledge.
+    ...Array.from({ length: 6 }, (_, k) => ({
+      ...round(150.92 + ((k + 0.5) * 62.45) / 6, 3.74, -1),
+      up: { near: 0.13, edge: 0.55, top: 0.075, drop: 0.495 } as Brink,
+    })),
+    sits(-0.056, -3.2, -0.14, 0.545, 0.27),
+    // The long bench along the wall, a place on each of its cushions.
+    ...Array.from({ length: 7 }, (_, k) => {
+      const a = ((128 + (k + 0.5) * (90 / 7)) * Math.PI) / 180,
+        [c, s] = [Math.cos(a), Math.sin(a)];
+      return sits(c * 3.33, -3.6 - s * 3.33, Math.atan2(-c, s), 0.49, 0.32);
+    }),
+  ],
+  camera: [
+    { ...STOOL, way: 0, on: { y: 0.605, edge: BEFORE, deep: STOOL.r, half: STOOL.r }, round: true },
+  ],
+  radio: [sits(0.72, -4.5, 0, 0.482, 0.3)],
+  member: [
+    ...[-5.05, -4.65, -3.75, -3.35].map((z) => sits(-2.44, z, Math.PI / 2, 0.51, 0.3)),
+    sits(1.02, -5.45, -0.75, 0.5, 0.27),
+  ],
   telescope: SEATS.map(({ x, z, row }, i) => {
     const a = Math.atan2(x, z),
       r = [1.93, 3.53, 5.03][row];
@@ -29,8 +86,6 @@ const REST: Record<string, Spot[]> = {
       x: Math.sin(a) * r,
       z: -6.35 + Math.cos(a) * r,
       way: a + Math.PI,
-      y: 0,
-      back: 0,
       lie: i,
     };
   }),
@@ -40,8 +95,10 @@ export type LunaState = {
   ready: boolean;
   room: number | null;
   /** Whether there is somewhere to rest beside her. */
-  rest: 'sit' | 'lie' | null;
+  rest: 'sit' | 'lie' | 'climb' | null;
   doing: Doing;
+  /** Whether it is a ladder she went up. */
+  high: boolean;
   /** The place she lies on in the planetarium. */
   seat: number | null;
 };
@@ -111,11 +168,26 @@ export function wander(world: {
     pitch = 0.16,
     away = AWAY,
     idle = 9,
+    /** How far away the guest wants the eye, as a share of its own distance; `zoom` follows `zoomTo`. */
+    zoom = 1,
+    zoomTo = 1,
+    /** How far to the side of her back there is more room for the eye. */
+    side = 0,
+    /** Whether the guest has turned the eye since she last walked: then it stays there. */
+    minded = false,
+    beat = 0,
+    /** Past which of her shoulders the eye looks: 1 is the right one. */
+    shoulder = 1,
+    shoulderTo = 1,
+    /** Which way round the tower she is going, and where the guest pointed for it. */
+    sense = 0,
+    aimed = 0,
     /** From where the eye was to behind her: 0 to 1. */
     mix = 1;
   const from = { at: new THREE.Vector3(), look: new THREE.Vector3() },
     eye = { at: new THREE.Vector3(), look: new THREE.Vector3() },
     focus = new THREE.Vector3(),
+    probe = new THREE.Vector3(),
     stick = new THREE.Vector2(),
     glow = { value: 0 },
     keys = new Set<string>();
@@ -181,7 +253,7 @@ export function wander(world: {
       [u, v] = into(i, x, z);
     if (v < 0.05 && Math.abs(u) < 14 && (room !== null || Math.abs(u) < 1.6)) {
       if (ids[i] === 'windstopia') return hill?.(u, v) ?? 0.012;
-      return FLOORS[ids[i]]?.(u, v) ?? 0;
+      return FLOORS[ids[i]]?.(u, v, her?.root.position.y ?? 0) ?? 0;
     }
     return z > 0.86 ? 0.05 : z > 0.02 ? 0.09 : 0;
   };
@@ -201,6 +273,11 @@ export function wander(world: {
       );
     }
     if (v > -0.45 && p.y > 2.5) return false;
+    // On the stairs and the gallery of the library there is only the open tower round her.
+    if (ids[i] === 'library' && (her?.root.position.y ?? 0) > 0.3 && v < -0.5) {
+      const r = Math.hypot(u, v + 3.6);
+      return r < 3.75 && (r < 3 || p.y > FLOORS.library(u, v, 9) + 0.35);
+    }
     return !!groundOf(i)?.open(u, v);
   };
 
@@ -209,7 +286,14 @@ export function wander(world: {
       state: LunaState = {
         ready: !!her && active && !entering,
         room,
-        rest: near ? (near.lie === undefined ? 'sit' : 'lie') : null,
+        rest: near
+          ? near.up && 'rungs' in near.up
+            ? 'climb'
+            : near.lie === undefined
+              ? 'sit'
+              : 'lie'
+          : null,
+        high: !!her && her.doing === 'climb' && her.high,
         doing: her?.doing ?? 'stand',
         seat,
       },
@@ -227,10 +311,22 @@ export function wander(world: {
     let best: Spot | null = null,
       least = 1.15;
     for (const spot of REST[ids[room]] ?? []) {
-      const d = Math.hypot(spot.x - u, spot.z - v);
-      if (spot.lie !== undefined && Math.abs(height(...outOf(room, spot.x, spot.z)) - floor) > 0.1)
-        continue;
-      if (d < least) [best, least] = [spot, d];
+      let one = spot;
+      if (spot.round) {
+        const way = Math.atan2(u - spot.x, v - spot.z),
+          far = STOOL.r + BEFORE;
+        one = { ...spot, way, x: spot.x + Math.sin(way) * far, z: spot.z + Math.cos(way) * far };
+      }
+      const d = Math.hypot(one.x - u, one.z - v);
+      // A ladder can be reached from the steps beside it.
+      const reach_ = one.up && 'rungs' in one.up ? 0.36 : 0.1;
+      if (d >= least || Math.abs(height(...outOf(room, one.x, one.z)) - floor) > reach_) continue;
+      // Nothing may stand between her and the seat.
+      let free = true;
+      for (let k = 0.35; k < d && free; k += 0.1)
+        free =
+          clear(...outOf(room, one.x + ((u - one.x) * k) / d, one.z + ((v - one.z) * k) / d)) > 0.1;
+      if (free) [best, least] = [one, d];
     }
     return best;
   };
@@ -269,6 +365,9 @@ export function wander(world: {
     yaw = Math.PI;
     pitch = 0.16;
     away = AWAY;
+    zoom = zoomTo = 1;
+    side = 0;
+    minded = false;
     entering = z === null;
     if (z !== null) {
       route = [];
@@ -426,6 +525,15 @@ export function wander(world: {
       yaw = turnBy(yaw - dx);
       pitch = clamp(pitch + dy, -0.32, 0.95);
       idle = 0;
+      minded = true;
+    },
+    /** Closer (more than 0) or further away: with the wheel, or two fingers. */
+    zoomBy(by: number) {
+      zoomTo = clamp(zoomTo * Math.exp(-by), ZOOM.least, ZOOM.most);
+    },
+    /** How much closer the eye looks when it cannot go any nearer: 1 is as always. */
+    get lens() {
+      return active && !held ? Math.min(1, zoom / ZOOM.near) : 1;
     },
     /** Walks to a tapped place on the floor. */
     tap(ray: THREE.Ray) {
@@ -512,14 +620,43 @@ export function wander(world: {
         at.x += (sx - at.x) * (1 - Math.exp(-dt * 6));
         at.z += (sz - at.z) * (1 - Math.exp(-dt * 6));
         if (Math.abs(turnBy(root.rotation.y - to)) < 0.06 && her.speed < 0.05) {
-          if (then.lie === undefined) her.sit(then.y, then.back);
+          if (then.up) her.climb(then.up);
+          else if (then.on) her.sit(then.on);
           else {
             her.lie();
-            seat = then.lie;
+            seat = then.lie ?? null;
           }
           then = null;
         }
       }
+      // ---- up and down the stairs of the library and along its gallery she keeps to the middle of them
+      if (
+        much > 0.12 &&
+        way !== undefined &&
+        room !== null &&
+        ids[room] === 'library' &&
+        at.y > 0.3
+      ) {
+        const [cx, cz] = outOf(room, 0, -3.6),
+          r = Math.hypot(at.x - cx, at.z - cz) || 1,
+          ox = (at.x - cx) / r,
+          oz = (at.z - cz) / r,
+          along = Math.sin(way) * oz - Math.cos(way) * ox;
+        // Once on her way she goes on, wherever the eye swings, until the guest points elsewhere.
+        const aim = Math.atan2(x, y);
+        if (!sense || Math.abs(turnBy(aim - aimed)) > 0.6) {
+          sense = Math.abs(along) > 0.15 ? Math.sign(along) : 0;
+          aimed = aim;
+        }
+        // Straight at the shelves or the railing she only turns.
+        if (!sense) pace = 0;
+        else {
+          const back = clamp((3.62 - r) * 2.5, -0.6, 0.6),
+            on = sense;
+          way = Math.atan2(on * oz + back * ox, -on * ox + back * oz);
+        }
+      }
+      if (much <= 0.12) sense = 0;
       // ---- along what stands in the way instead of into it
       const girth = room !== null && ids[room] === 'library' && at.y > 0.1 ? SLIM : GIRTH;
       if (pace && way !== undefined && !last) {
@@ -557,8 +694,14 @@ export function wander(world: {
         }
       } else if (into(room, at.x, at.z)[1] > 0.02) room = null;
 
-      shade.position.set(at.x, height(at.x, at.z) + 0.016, at.z);
-      shade.material.opacity = 0.55 * (her.doing === 'lie' ? 0.4 : 1);
+      const floor = height(at.x, at.z);
+      shade.position.set(at.x, floor + 0.016, at.z);
+      shade.material.opacity =
+        0.55 *
+        (her.doing === 'lie' ? 0.4 : 1) *
+        (her.settled && her.doing === 'stand'
+          ? 1
+          : 1 - smoothstep(Math.abs(at.y - floor), 0.1, 0.4));
 
       glow.value +=
         ((room === null ? 0.05 : (GLOW[ids[room]] ?? 0.04)) - glow.value) * (1 - Math.exp(-dt * 3));
@@ -566,12 +709,17 @@ export function wander(world: {
       // ---- the eye
       idle += dt;
       const lying = her.doing === 'lie',
-        low = her.doing === 'sit' ? 0.82 : lying ? 0.5 : CHEST;
-      if (!entering && her.speed > 0.3 && idle > 1.1) {
-        const by = turnBy(root.rotation.y - yaw);
-        // Not when she walks towards the eye: it would swing round her.
-        if (Math.abs(by) < 2.5) yaw = turnBy(yaw + by * (1 - Math.exp(-dt * 1.25)));
-        pitch += (0.16 - pitch) * (1 - Math.exp(-dt * 0.7));
+        perched = her.doing === 'climb' && !her.high,
+        low = her.doing === 'sit' || perched ? 0.82 : lying ? 0.5 : her.niche ? 0.5 : CHEST;
+      // On the edge of the gallery she is seen from over the ledge, and not from inside the shelves.
+      if (perched) {
+        const off = turnBy(yaw - her.faced - Math.PI);
+        yaw = turnBy(yaw - (off - clamp(off, -1, 1)) * (1 - Math.exp(-dt * 2)));
+      }
+      // On a ladder and in a window the eye stays behind her, over the open tower.
+      if (her.high) {
+        const off = turnBy(yaw - her.faced - her.turned * 0.5);
+        yaw = turnBy(yaw - (off - clamp(off, -0.35, 0.35)) * (1 - Math.exp(-dt * 4)));
       }
       const soft = now.still ? 1 : 1 - Math.exp(-dt * 9);
       if (entering && at.z > 1.6) {
@@ -584,20 +732,77 @@ export function wander(world: {
         focus.z += (at.z - focus.z) * soft;
         focus.y += (at.y + low - focus.y) * (1 - Math.exp(-dt * 5));
       }
-      const wish = (now.portrait ? AWAY + 0.5 : AWAY) + (entering ? 0.6 : 0),
+      zoom += (zoomTo - zoom) * (now.still ? 1 : 1 - Math.exp(-dt * 8));
+      const upstairs = room !== null && ids[room] === 'library' && at.y > 0.3,
+        far = (upstairs ? TOWER : AWAY) + (now.portrait ? 0.5 : 0) + (entering ? 0.6 : 0),
+        wish = far * Math.max(zoom, ZOOM.near),
+        // Up close it looks past her shoulder, or there would be nothing to see but her hair.
+        beside_ = shoulder * 0.5 * (1 - smoothstep(zoom, ZOOM.near * 0.7, ZOOM.near * 1.3)),
         up = Math.sin(pitch),
         flat = Math.cos(pitch),
-        reach = (d: number, p: THREE.Vector3) =>
+        reach = (d: number, p: THREE.Vector3, way = yaw) => {
           p.set(
-            focus.x - Math.sin(yaw) * flat * d,
+            focus.x - Math.sin(way) * flat * d - Math.cos(way) * beside_,
             Math.max(at.y + 0.25, focus.y + 0.12 + up * d),
-            focus.z - Math.cos(yaw) * flat * d,
+            focus.z - Math.cos(way) * flat * d + Math.sin(way) * beside_,
           );
-      let free = 0.35;
+          // Back out through the door it goes under the lintel.
+          if (room !== null) {
+            const v = into(room, p.x, p.z)[1];
+            p.y = Math.min(p.y, 2.35 + 1.5 * Math.max(0, -0.5 - v));
+          }
+          return p;
+        };
+      // Where a wall is close behind her the eye does not come closer: it looks for a side with more room.
+      const walks = !entering && her.doing === 'stand' && her.speed > 0.3 && idle > 1.1,
+        waits =
+          !walks && !pace && !entering && !minded && !perched && !her.high && !lying && idle > 1.1;
+      if (walks) minded = false;
+      if (zoom < 0.6) {
+        const open = (by: number) =>
+          airy(probe.set(focus.x - Math.cos(yaw) * by, focus.y, focus.z + Math.sin(yaw) * by));
+        if (!open(shoulderTo * 0.75) && open(shoulderTo * -0.75)) shoulderTo *= -1;
+      }
+      shoulder += (shoulderTo - shoulder) * (1 - Math.exp(-dt * 4));
+      if ((walks || waits) && ++beat % 6 === 0) {
+        const base = walks ? root.rotation.y : yaw,
+          want = Math.max(wish, far * 0.7),
+          roomy = (way: number) => {
+            let d = 0.35;
+            while (d < want && airy(reach(d + 0.2, probe, way))) d += 0.2;
+            return Math.min(d, want);
+          };
+        let best = -Infinity,
+          to = 0;
+        // While she walks it never looks across her way, or `forward` would lead her into the wall.
+        const most = walks ? 4 : 6;
+        for (let k = -most; k <= most; k++) {
+          const off = k * 0.25,
+            good = roomy(base + off) - Math.abs(off) - 0.4 * Math.abs(off - side);
+          if (good > best) [best, to] = [good, off];
+        }
+        side = to;
+      }
+      if (walks) {
+        const by = turnBy(root.rotation.y - yaw);
+        // Not when she walks towards the eye: it would swing round her.
+        if (Math.abs(by) < 2.5) yaw = turnBy(yaw + turnBy(by + side) * (1 - Math.exp(-dt * 1.25)));
+        pitch += ((upstairs ? 0.3 : 0.16) - pitch) * (1 - Math.exp(-dt * 0.7));
+      } else if (waits) {
+        // It is found anew from where the eye has come to, so it only leans that way.
+        const by = side * (1 - Math.exp(-dt * 1.1));
+        yaw = turnBy(yaw + by);
+        side -= by;
+      }
+      let free = her.high ? 1.75 : 0.35;
       while (free < wish && airy(reach(free + 0.18, eye.at))) free += 0.08;
       away += (Math.min(free, wish) - away) * (1 - Math.exp(-dt * (free < away ? 16 : 2.4)));
       reach(away, eye.at);
-      eye.look.set(focus.x, focus.y + 0.3, focus.z);
+      eye.look.set(
+        focus.x - Math.cos(yaw) * beside_,
+        focus.y + 0.3,
+        focus.z + Math.sin(yaw) * beside_,
+      );
       root.visible = away > 0.85;
       if (mix < 1) {
         mix = now.still ? 1 : Math.min(1, mix + dt / (entering ? 3.2 : 1.8));

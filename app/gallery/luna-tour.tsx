@@ -89,8 +89,10 @@ export default function LunaTour({
           state.ready &&
           !told && (
             <p>
-              <span className={styles.keys}>WASD atau panah untuk berjalan</span>
-              <span className={styles.thumb}>Geser lingkaran di kiri untuk berjalan</span>
+              <span className={styles.keys}>WASD atau panah untuk berjalan, gulir untuk zoom</span>
+              <span className={styles.thumb}>
+                Geser lingkaran di kiri untuk berjalan, cubit untuk zoom
+              </span>
             </p>
           )
         )}
@@ -98,7 +100,11 @@ export default function LunaTour({
           <div className={styles.acts}>
             {(resting || state.rest) && (
               <button type="button" onClick={api.rest}>
-                {resting ? 'Berdiri' : state.rest === 'lie' ? 'Rebahan' : 'Duduk'}
+                {resting
+                  ? state.high
+                    ? 'Turun'
+                    : 'Berdiri'
+                  : { sit: 'Duduk', lie: 'Rebahan', climb: 'Naik ke jendela' }[state.rest!]}
               </button>
             )}
             {state.seat !== null ? (
