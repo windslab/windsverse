@@ -1685,3 +1685,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Ketukan, keras-pelan, dan perkiraan vokal dibaca dari lagu yang diupload (`lib/rhythm.ts`), satu kali per lagu, di browser admin saat Cafe Management → Noisegasm terbuka. Hasilnya disimpan di R2 `rhythm/<id>` dan dibaca lewat `/api/music/<id>/rhythm`. Naikkan `HEARING` kalau semua lagu perlu dibaca ulang.
 - Lagu yang belum dibaca dimainkan dengan tempo tetap. Saat musik dijeda, mereka beristirahat.
 - Setelah deploy: buka halaman Noisegasm di Cafe Management sampai tulisan "Membaca ketukan" hilang.
+
+## 104. Gaji shift dihitung dari omzet (29 Desember 2026)
+
+- Permintaan pemilik: mulai shift tanggal 1 Januari 2027 tier gaji dicocokkan dengan **omzet shift** (setelah diskon, tanpa pajak, hadiah member tetap dihitung terjual), bukan laba shift. Batas tanggalnya `WAGE_FROM_SALES` di `lib/model.ts`. Shift sebelumnya tetap dari laba.
+- Bonus tidak berubah: persentase total dari laba bersih bulanan, dibagi sesuai jumlah shift.
+- Admin perlu menyesuaikan batas tier pada 1 Januari, karena omzet lebih besar daripada laba. Tier baru berlaku untuk shift yang ditutup setelah diubah.

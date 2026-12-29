@@ -2018,7 +2018,7 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
   const hppNotice = showHpp && missingRecipeProducts.length > 0 && (
     <div className="notice warning">
       Kasir tetap bisa dipakai untuk uji coba. Menu tanpa resep/HPP dicatat dengan HPP Rp0 dan stok
-      bahan tidak dipotong; laba shift dan gaji bersifat sementara sampai resep dilengkapi.
+      bahan tidak dipotong; laba shift dan bonus bersifat sementara sampai resep dilengkapi.
     </div>
   );
   // Classic opens a list, the new look shows every choice.
@@ -3309,12 +3309,12 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
           </div>,
         )}
         <div className="notice">
-          Gaji mengikuti laba bersih shift sebelum gaji. Setiap staf yang hadir mendapat tier penuh.
-          Koreksi shift selesai mempertahankan tier yang tersimpan saat penutupan. Gaji bisa
-          dihitung kapan saja dari shift yang sudah selesai; hitung ulang setelah ada shift baru
-          yang selesai. Pembayaran baru bisa dicatat setelah semua shift periode ini selesai dan HPP
-          lengkap. Bonus bulanan: {settings?.bonusPercentage}% laba positif setelah biaya bulanan
-          dan gaji, dibagi menurut jumlah shift hadir.
+          Gaji shift mengikuti omzet shift (sebelum 1 Januari 2027: laba shift). Setiap staf yang
+          hadir mendapat tier penuh. Koreksi shift selesai mempertahankan tier yang tersimpan saat
+          penutupan. Gaji bisa dihitung kapan saja dari shift yang sudah selesai; hitung ulang
+          setelah ada shift baru yang selesai. Pembayaran baru bisa dicatat setelah semua shift
+          periode ini selesai dan HPP lengkap. Bonus bulanan: {settings?.bonusPercentage}% laba
+          positif setelah biaya bulanan dan gaji, dibagi menurut jumlah shift hadir.
         </div>
         {(() => {
           const waiting = s.shifts.filter(
@@ -3367,7 +3367,7 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
                   setModal({
                     title: 'Atur tier gaji',
                     description:
-                      'Mulai dari Rp0, tanpa celah. Kosongkan batas atas tier terakhir. Tier baru berlaku untuk penutupan shift berikutnya; koreksi shift lama tetap memakai tier historisnya. Laba negatif memakai tier pertama.',
+                      'Mulai dari Rp0, tanpa celah. Kosongkan batas atas tier terakhir. Tier baru berlaku untuk penutupan shift berikutnya; koreksi shift lama tetap memakai tier historisnya. Shift mulai 1 Januari 2027 memakai omzet, sebelumnya memakai laba shift.',
                     fields: [
                       { key: 'rows', label: 'Tier gaji', type: 'tiers' },
                       { key: 'reason', label: 'Alasan perubahan tier', required: true },
@@ -3394,8 +3394,8 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
               ))}
             </div>
             <p className="muted">
-              Tier di atas Rp300.000 masih memakai Rp25.000 sebagai nilai awal. Sesuaikan sebelum
-              operasional.
+              Shift mulai 1 Januari 2027 dihitung dari omzet (penjualan setelah diskon, tanpa
+              pajak). Shift sebelumnya tetap dari laba shift. Bonus tetap dari laba bersih bulanan.
             </p>
           </section>
         )}
@@ -3480,11 +3480,11 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
                       </div>
                     </div>
                     {table(
-                      ['Tanggal', 'Shift', ...(admin ? ['Laba shift'] : []), 'Gaji shift'],
+                      ['Tanggal', 'Shift', ...(admin ? ['Omzet', 'Laba shift'] : []), 'Gaji shift'],
                       worked.map(({ sh, wage }) => [
                         fmtDate(sh.date),
                         sh.name,
-                        ...(admin ? [money(sh.snapshot.profit)] : []),
+                        ...(admin ? [money(sh.snapshot.revenue), money(sh.snapshot.profit)] : []),
                         money(wage),
                       ]),
                     )}

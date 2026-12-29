@@ -439,15 +439,13 @@ export const CHAPTERS: Chapter[] = [
       {
         flow: [
           { title: 'Omzet shift', sub: 'penjualan setelah diskon' },
-          { title: '− HPP', sub: 'modal bahan' },
-          { title: '− biaya harian', sub: 'bagian shift' },
-          { title: '= Laba shift' },
-          { title: 'Tingkat gaji', sub: 'dari besar laba' },
+          { title: 'Tingkat gaji', sub: 'dari besar omzet' },
           { title: 'Gaji tiap staf hadir', sub: 'nominal penuh' },
         ],
       },
       {
         ul: [
+          'Mulai 1 Januari 2027 gaji shift dihitung dari omzet. Shift sebelum itu tetap dari laba shift.',
           'Gaji sementara bulan berjalan terlihat dari shift yang sudah selesai.',
           'Bonus bulanan dibagi dari laba bulan itu setelah gaji dan biaya bulanan, sesuai jumlah shift yang kamu hadiri.',
           'Admin menghitung periode bulanan dan mencatat pembayarannya. Uangnya dibayarkan terpisah oleh admin.',

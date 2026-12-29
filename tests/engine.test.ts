@@ -101,6 +101,25 @@ test('tier boundaries have no Rp200001–200999 gap', () => {
     /tanpa celah/,
   );
 });
+test('from 2027 the shift wage follows gross sales, before that the shift profit', () => {
+  const f = fixture();
+  f.s.orders.push({
+    id: 'test',
+    shiftId: f.shift.id,
+    paid: true,
+    status: 'selesai',
+    subtotal: 260000,
+    discount: 9999,
+    hpp: 150000,
+    tax: 26000,
+  });
+  const wageOn = (date: string) => shiftTotals(f.s, { ...f.shift, date }).wage;
+  assert.equal(wageOn('2026-12-31'), 20000);
+  assert.equal(wageOn('2027-01-01'), 25000);
+  f.s.orders[0].discount = 60000;
+  assert.equal(wageOn('2027-01-01'), 20000);
+  assert.equal(shiftTotals(f.s, { ...f.shift, date: '2027-01-01' }).profit, 50000);
+});
 test('server prices, HPP, stock and tax determine sale', () => {
   const f = fixture();
   const o = sell(f, 2);

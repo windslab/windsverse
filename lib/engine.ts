@@ -292,7 +292,7 @@ export function apply(
     validateTiers(sh.snapshot.tiers);
     const historicalTiers = structuredClone(sh.snapshot.tiers);
     const totals = shiftTotals(s, sh);
-    assert(totals.wage !== undefined, 'Laba tidak cocok dengan tier gaji.');
+    assert(totals.wage !== undefined, 'Omzet atau laba shift tidak cocok dengan tier gaji.');
     const attendance = s.attendance.filter((at) => at.shiftId === sh.id && at.status === 'hadir');
     sh.snapshot = {
       ...totals,
@@ -314,7 +314,7 @@ export function apply(
     assertPeriodEditable(sh.date.slice(0, 7));
     validateTiers(s.tiers);
     const totals = shiftTotals(s, sh);
-    assert(totals.wage !== undefined, 'Laba tidak cocok dengan tier gaji.');
+    assert(totals.wage !== undefined, 'Omzet atau laba shift tidak cocok dengan tier gaji.');
     const attendance = s.attendance.filter((at) => at.shiftId === sh.id && at.status === 'hadir');
     sh.snapshot = {
       ...totals,
@@ -1755,7 +1755,7 @@ export function apply(
     for (const at of attendance) if (!at.checkOut) at.checkOut = stamp;
     validateTiers(s.tiers);
     const totals = shiftTotals(s, sh);
-    assert(totals.wage !== undefined, 'Laba tidak cocok dengan tier gaji.');
+    assert(totals.wage !== undefined, 'Omzet atau laba shift tidak cocok dengan tier gaji.');
     sh.snapshot = {
       ...totals,
       employees: attendance.map((at) => ({ employeeId: at.employeeId, wage: totals.wage })),

@@ -202,9 +202,16 @@ export const monthlyExpenses = (s: State, period: string) =>
     .reduce((v, e) => v + e.amount, 0);
 /**
  * A member's reward (stamp 5 money off, the stamp 10 or friends free drink) still counts as sold:
- * the café, not the shift, pays for it, so it does not lower the shift's profit or the wage.
+ * the café, not the shift, pays for it, so it does not lower the shift's sales, its profit or the wage.
  */
 export const memberRewardValue = (o: Row) => (o.memberFree?.value as number | undefined) ?? 0;
+/**
+ * From this date the shift wage follows the shift's gross sales; until then it follows its profit.
+ * It goes by the shift's own date, so months already worked keep the rule they were worked under.
+ */
+export const WAGE_FROM_SALES = '2027-01-01';
+export const wageBasis = (shift: Row, t: { revenue: number; profit: number }) =>
+  shift.date >= WAGE_FROM_SALES ? t.revenue : t.profit;
 export function shiftTotals(s: State, shift: Row) {
   const orders = s.orders.filter(
     (o) => o.shiftId === shift.id && o.paid && o.status !== 'dibatalkan',
@@ -220,9 +227,8 @@ export function shiftTotals(s: State, shift: Row) {
       ? shift.snapshot.tiers
       : s.tiers),
   ].sort((a, b) => a.min - b.min);
-  const wage = tiers.find(
-    (t) => Math.max(0, profit) >= t.min && (t.max === null || Math.max(0, profit) <= t.max),
-  )?.wage;
+  const earned = Math.max(0, wageBasis(shift, { revenue, profit }));
+  const wage = tiers.find((t) => earned >= t.min && (t.max === null || earned <= t.max))?.wage;
   return {
     revenue,
     hpp,
