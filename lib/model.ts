@@ -206,12 +206,15 @@ export const monthlyExpenses = (s: State, period: string) =>
  */
 export const memberRewardValue = (o: Row) => (o.memberFree?.value as number | undefined) ?? 0;
 /**
- * From this date the shift wage follows the shift's gross sales; until then it follows its profit.
- * It goes by the shift's own date, so months already worked keep the rule they were worked under.
+ * What the wage tiers are matched with: the shift's profit or its gross sales. The admin picks it
+ * in the settings (wage.basis). A closed shift keeps the choice it was last worked out with, so a
+ * paid month never changes.
  */
-export const WAGE_FROM_SALES = '2027-01-01';
-export const wageBasis = (shift: Row, t: { revenue: number; profit: number }) =>
-  shift.date >= WAGE_FROM_SALES ? t.revenue : t.profit;
+export type WageBasis = 'profit' | 'revenue';
+export const wageBasis = (s: State, shift?: Row): WageBasis =>
+  (shift?.status === 'closed' ? shift.snapshot?.wageBasis : s.settings[0]?.wageBasis) === 'revenue'
+    ? 'revenue'
+    : 'profit';
 export function shiftTotals(s: State, shift: Row) {
   const orders = s.orders.filter(
     (o) => o.shiftId === shift.id && o.paid && o.status !== 'dibatalkan',
@@ -227,7 +230,8 @@ export function shiftTotals(s: State, shift: Row) {
       ? shift.snapshot.tiers
       : s.tiers),
   ].sort((a, b) => a.min - b.min);
-  const earned = Math.max(0, wageBasis(shift, { revenue, profit }));
+  const basis = wageBasis(s, shift),
+    earned = Math.max(0, basis === 'revenue' ? revenue : profit);
   const wage = tiers.find((t) => earned >= t.min && (t.max === null || earned <= t.max))?.wage;
   return {
     revenue,
@@ -235,6 +239,7 @@ export function shiftTotals(s: State, shift: Row) {
     costs,
     profit,
     wage,
+    wageBasis: basis,
     orderCount: orders.length,
     memberRewards,
     tax: orders.reduce((v, o) => v + o.tax, 0),

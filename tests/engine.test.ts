@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, validateTiers } from '../lib/engine';
+import { visible } from '../lib/visible';
 import { estimatesFor, payrollEstimate } from '../lib/payroll-estimate';
 import { initial, monthlyExpenses, ordersByDate, shiftTotals, type Actor } from '../lib/model';
 const owner: Actor = {
@@ -101,24 +102,65 @@ test('tier boundaries have no Rp200001–200999 gap', () => {
     /tanpa celah/,
   );
 });
-test('from 2027 the shift wage follows gross sales, before that the shift profit', () => {
+test('the admin switches the wage between profit and gross sales; a paid month stays', () => {
   const f = fixture();
-  f.s.orders.push({
-    id: 'test',
-    shiftId: f.shift.id,
-    paid: true,
-    status: 'selesai',
-    subtotal: 260000,
-    discount: 9999,
-    hpp: 150000,
-    tax: 26000,
-  });
-  const wageOn = (date: string) => shiftTotals(f.s, { ...f.shift, date }).wage;
-  assert.equal(wageOn('2026-12-31'), 20000);
-  assert.equal(wageOn('2027-01-01'), 25000);
-  f.s.orders[0].discount = 60000;
-  assert.equal(wageOn('2027-01-01'), 20000);
-  assert.equal(shiftTotals(f.s, { ...f.shift, date: '2027-01-01' }).profit, 50000);
+  const closed = (id: string, date: string) => {
+    const sh = {
+      ...f.shift,
+      id,
+      date,
+      status: 'closed',
+      snapshot: { tiers: structuredClone(f.s.tiers) } as any,
+    };
+    f.s.shifts.push(sh);
+    f.s.attendance.push({
+      id: 'at-' + id,
+      shiftId: id,
+      employeeId: f.staff.employeeId,
+      status: 'hadir',
+    });
+    f.s.orders.push({
+      id: 'o-' + id,
+      no: id,
+      date,
+      shiftId: id,
+      paid: true,
+      status: 'selesai',
+      items: [],
+      subtotal: 260000,
+      discount: 9999,
+      hpp: 150000,
+      tax: 26000,
+    });
+    // As shifts closed before the choice existed were stored: without a wageBasis.
+    const { wageBasis: _, ...totals } = shiftTotals(f.s, sh);
+    sh.snapshot = {
+      ...totals,
+      tiers: sh.snapshot.tiers,
+      employees: [{ employeeId: f.staff.employeeId, wage: totals.wage }],
+    };
+    return sh;
+  };
+  const paid = closed('paid', '2026-08-01'),
+    due = closed('due', '2026-09-01');
+  f.s.payrolls.push({ id: 'p', period: '2026-08', status: 'lunas' });
+  f.s.payrolls.push({ id: 'q', period: '2026-09', status: 'belum_dibayar' });
+  const wage = (sh: any) => sh.snapshot.employees[0].wage;
+  assert.equal(wage(due), 20000);
+  assert.throws(() => apply(f.s, f.staff, 'wage.basis', { basis: 'revenue' }), /Hanya admin/);
+  apply(f.s, owner, 'wage.basis', { basis: 'revenue' }, morning);
+  assert.equal(wage(due), 25000);
+  assert.equal(due.snapshot.profit, 100001);
+  assert.equal(wage(paid), 20000);
+  assert.equal(shiftTotals(f.s, paid).wage, 20000);
+  assert.deepEqual(
+    f.s.payrolls.map((pr) => pr.id),
+    ['p'],
+  );
+  assert.equal(visible(f.s, f.staff).settings[0].wageBasis, undefined);
+  assert.equal(f.s.settings[0].wageBasis, 'revenue');
+  apply(f.s, owner, 'wage.basis', { basis: 'profit' }, morning);
+  assert.equal(wage(due), 20000);
 });
 test('server prices, HPP, stock and tax determine sale', () => {
   const f = fixture();

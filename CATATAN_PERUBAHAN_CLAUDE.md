@@ -1686,8 +1686,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Lagu yang belum dibaca dimainkan dengan tempo tetap. Saat musik dijeda, mereka beristirahat.
 - Setelah deploy: buka halaman Noisegasm di Cafe Management sampai tulisan "Membaca ketukan" hilang.
 
-## 104. Gaji shift dihitung dari omzet (29 Desember 2026)
+## 104. Dasar hitung gaji pokok bisa dipilih (29 Desember 2026)
 
-- Permintaan pemilik: mulai shift tanggal 1 Januari 2027 tier gaji dicocokkan dengan **omzet shift** (setelah diskon, tanpa pajak, hadiah member tetap dihitung terjual), bukan laba shift. Batas tanggalnya `WAGE_FROM_SALES` di `lib/model.ts`. Shift sebelumnya tetap dari laba.
+- Permintaan pemilik: di Pengaturan ada dua tombol, **Dari pemasukan bersih** (laba shift, bawaan) dan **Dari pemasukan kotor** (omzet setelah diskon, tanpa pajak). Hanya admin yang melihat dan mengubahnya (`wage.basis` di `lib/engine.ts`, `wageBasis` di `lib/model.ts`; dihapus dari data staf di `lib/visible.ts`).
+- Mengganti pilihan menghitung ulang semua shift tertutup di bulan yang gajinya belum dibayar, memakai tier historis shift itu, dan membatalkan payroll yang belum dibayar. Bulan yang sudah dibayar tidak berubah.
 - Bonus tidak berubah: persentase total dari laba bersih bulanan, dibagi sesuai jumlah shift.
-- Admin perlu menyesuaikan batas tier pada 1 Januari, karena omzet lebih besar daripada laba. Tier baru berlaku untuk shift yang ditutup setelah diubah.

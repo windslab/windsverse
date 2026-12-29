@@ -34,6 +34,8 @@ export function visible(s: State, a: Actor): State {
   v.attendance = v.attendance.filter((x) => x.employeeId === a.employeeId);
   v.payrolls = v.payrolls.filter((x) => x.employeeId === a.employeeId);
   v.tiers = [];
+  // How the wage is worked out is the admin's to see.
+  v.settings.forEach((x) => delete x.wageBasis);
   v.feedback = [];
   const ownShift = (o: Row) =>
     s.shifts.some(

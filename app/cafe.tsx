@@ -131,6 +131,7 @@ import {
   dateTime,
   labels,
   shiftTotals,
+  wageBasis,
   memberRewardValue,
   expenseScope,
   dailyExpenses,
@@ -3309,12 +3310,17 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
           </div>,
         )}
         <div className="notice">
-          Gaji shift mengikuti omzet shift (sebelum 1 Januari 2027: laba shift). Setiap staf yang
-          hadir mendapat tier penuh. Koreksi shift selesai mempertahankan tier yang tersimpan saat
-          penutupan. Gaji bisa dihitung kapan saja dari shift yang sudah selesai; hitung ulang
-          setelah ada shift baru yang selesai. Pembayaran baru bisa dicatat setelah semua shift
-          periode ini selesai dan HPP lengkap. Bonus bulanan: {settings?.bonusPercentage}% laba
-          positif setelah biaya bulanan dan gaji, dibagi menurut jumlah shift hadir.
+          {admin &&
+            'Gaji shift dihitung dari ' +
+              (wageBasis(s) === 'revenue'
+                ? 'pemasukan kotor (omzet). '
+                : 'pemasukan bersih (laba). ')}
+          Setiap staf yang hadir mendapat tier penuh. Koreksi shift selesai mempertahankan tier yang
+          tersimpan saat penutupan. Gaji bisa dihitung kapan saja dari shift yang sudah selesai;
+          hitung ulang setelah ada shift baru yang selesai. Pembayaran baru bisa dicatat setelah
+          semua shift periode ini selesai dan HPP lengkap. Bonus bulanan:{' '}
+          {settings?.bonusPercentage}% laba positif setelah biaya bulanan dan gaji, dibagi menurut
+          jumlah shift hadir.
         </div>
         {(() => {
           const waiting = s.shifts.filter(
@@ -3367,7 +3373,7 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
                   setModal({
                     title: 'Atur tier gaji',
                     description:
-                      'Mulai dari Rp0, tanpa celah. Kosongkan batas atas tier terakhir. Tier baru berlaku untuk penutupan shift berikutnya; koreksi shift lama tetap memakai tier historisnya. Shift mulai 1 Januari 2027 memakai omzet, sebelumnya memakai laba shift.',
+                      'Mulai dari Rp0, tanpa celah. Kosongkan batas atas tier terakhir. Tier baru berlaku untuk penutupan shift berikutnya; koreksi shift lama tetap memakai tier historisnya. Laba negatif memakai tier pertama.',
                     fields: [
                       { key: 'rows', label: 'Tier gaji', type: 'tiers' },
                       { key: 'reason', label: 'Alasan perubahan tier', required: true },
@@ -3394,8 +3400,9 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
               ))}
             </div>
             <p className="muted">
-              Shift mulai 1 Januari 2027 dihitung dari omzet (penjualan setelah diskon, tanpa
-              pajak). Shift sebelumnya tetap dari laba shift. Bonus tetap dari laba bersih bulanan.
+              Dicocokkan dengan{' '}
+              {wageBasis(s) === 'revenue' ? 'pemasukan kotor (omzet)' : 'pemasukan bersih (laba)'}{' '}
+              shift. Bisa diganti di Pengaturan.
             </p>
           </section>
         )}
@@ -4287,11 +4294,42 @@ export default function Cafe({ name, look }: { name: string; look: StaffLook }) 
           <BackupPanel onRestored={load} />
         </div>
         <section className="panel">
+          <h2>Dasar hitung gaji pokok</h2>
+          <div className="row" role="group" aria-label="Dasar hitung gaji pokok">
+            {(
+              [
+                ['profit', 'Dari pemasukan bersih'],
+                ['revenue', 'Dari pemasukan kotor'],
+              ] as const
+            ).map(([basis, label]) => (
+              <button
+                key={basis}
+                className={wageBasis(s) === basis ? 'button primary' : 'button'}
+                aria-pressed={wageBasis(s) === basis}
+                disabled={busy}
+                onClick={() => {
+                  if (wageBasis(s) !== basis)
+                    act('wage.basis', { basis }, 'Gaji dihitung ' + label.toLowerCase());
+                }}
+              >
+                {wageBasis(s) === basis && <Check size={16} />}
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="muted">
+            Bersih = omzet − HPP − pengeluaran harian. Kotor = omzet setelah diskon, tanpa pajak.
+            Semua bulan yang gajinya belum dibayar langsung dihitung ulang, dan estimasi gaji yang
+            dilihat karyawan ikut berubah. Bulan yang sudah dibayar tidak berubah. Bonus selalu dari
+            laba bersih.
+          </p>
+        </section>
+        <section className="panel">
           <h2>Aturan hitung versi 1</h2>
           <ul className="bullets">
             <li>
-              Laba untuk tier = omzet setelah diskon (tanpa pajak) − HPP − bagian shift dari
-              pengeluaran harian.
+              Laba shift = omzet setelah diskon (tanpa pajak) − HPP − bagian shift dari pengeluaran
+              harian. Tier gaji memakai laba ini atau omzet, sesuai pilihan di atas.
             </li>
             <li>
               Gaji shift itu sendiri dikurangkan setelah tier ditentukan. Laba negatif memakai tier

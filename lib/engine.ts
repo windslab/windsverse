@@ -530,6 +530,21 @@ export function apply(
     }
     return row;
   }
+  if (action === 'wage.basis') {
+    admin(a);
+    const basis = z.enum(['profit', 'revenue']).parse(p.basis);
+    s.settings[0].wageBasis = basis;
+    // Every month not paid yet is worked out again, so the two ways can be compared at will.
+    for (const sh of s.shifts) {
+      const locked = s.payrolls.some(
+        (pr) => pr.period === sh.date.slice(0, 7) && pr.status === 'lunas',
+      );
+      if (sh.status !== 'closed' || locked || !sh.snapshot?.tiers?.length) continue;
+      sh.snapshot.wageBasis = basis;
+      refreshClosedShift(sh);
+    }
+    return;
+  }
   if (action === 'tiers.replace') {
     admin(a);
     assert(typeof p.reason === 'string' && p.reason.trim(), 'Alasan perubahan tier wajib diisi.');
