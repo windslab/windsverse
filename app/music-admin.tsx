@@ -1,10 +1,19 @@
 'use client';
 // Cafe Management → Noisegasm: upload songs or set a YouTube playlist for the landing page radio.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, LoaderCircle, Pencil, Trash2, Upload } from 'lucide-react';
 
-type Track = { id: string; title: string; artist: string; size: number; src: string };
+import { HEARING, hear, pack } from '@/lib/rhythm';
+
+type Track = {
+  id: string;
+  title: string;
+  artist: string;
+  size: number;
+  src: string;
+  rhythm?: number;
+};
 type Config = { source: 'upload' | 'youtube'; youtube: string; autoplay: boolean; volume: number };
 
 const errorOf = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
@@ -62,6 +71,33 @@ export default function MusicAdmin() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The musicians in the Noisegasm room play to the beat of these songs: whichever has not been listened
+  // to yet is listened to here, one after the other.
+  const busy = useRef(false),
+    tried = useRef(new Set<string>()),
+    [listening, setListening] = useState('');
+  useEffect(() => {
+    if (busy.current || uploading) return;
+    const next = tracks.find((t) => t.rhythm !== HEARING && !tried.current.has(t.id));
+    if (!next) return;
+    busy.current = true;
+    tried.current.add(next.id);
+    setListening(next.title);
+    void (async () => {
+      let rhythm = next.rhythm;
+      try {
+        const heard = await hear(next.src);
+        await post({ action: 'rhythm', id: next.id, rhythm: heard && pack(heard) });
+        rhythm = HEARING;
+      } catch {
+        /* Tried again the next time this page is opened. */
+      }
+      busy.current = false;
+      setListening('');
+      setTracks((list) => list.map((t) => (t.id === next.id ? { ...t, rhythm } : t)));
+    })();
+  }, [tracks, uploading]);
 
   const saveConfig = async () => {
     if (!config) return;
@@ -229,6 +265,12 @@ export default function MusicAdmin() {
           </label>
         </div>
         {uploading && <p className="muted">{uploading}</p>}
+        {listening && (
+          <p className="muted">
+            Membaca ketukan &quot;{listening}&quot; untuk pemusik di ruangan Noisegasm. Biarkan
+            halaman ini terbuka sebentar.
+          </p>
+        )}
         <small className="muted">
           MP3, M4A, OGG, WAV, atau FLAC, maksimal 20 MB per lagu. Nama file &quot;Penyanyi -
           Judul&quot; otomatis dipisah. Pastikan kafe punya izin memutar lagu-lagu ini.

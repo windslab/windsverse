@@ -6,6 +6,7 @@ import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { database } from './store';
 import { Fault } from './engine';
+import { HEARING, type Notes } from './rhythm';
 
 export const MAX_TRACK_BYTES = 20 * 1024 * 1024;
 export const MAX_TRACKS = 60;
@@ -24,6 +25,8 @@ export type Track = {
   size: number;
   order: number;
   createdAt: string;
+  /** Which HEARING its rhythm was worked out with; absent until an admin's browser has listened. */
+  rhythm?: number;
 };
 
 const DEFAULT_CONFIG: MusicConfig = { source: 'upload', youtube: '', autoplay: true, volume: 0.5 };
@@ -143,6 +146,30 @@ export async function updateTrack(id: string, input: unknown) {
   await putTrack({ ...track, ...p });
 }
 
+const curve = z
+  .string()
+  .max(40_000)
+  .regex(/^[0-9a-z]*$/);
+const notes = z.object({
+  beats: z.array(z.number().int().min(-60_000).max(7_200_000)).min(2).max(20_000),
+  tempo: z.number().min(0.3).max(5),
+  rate: z.number().min(1).max(200),
+  loud: curve,
+  voice: curve,
+});
+/** Keeps what was heard in a song; null for one without a beat, so that nobody listens again. */
+export async function saveRhythm(id: string, input: unknown) {
+  const track = await getTrack(id);
+  if (!track) throw new Fault('Lagu tidak ditemukan.', 404);
+  if (!env.BUCKET) throw new Fault('Penyimpanan file belum tersedia.', 503);
+  const heard: Notes | null = notes.nullable().parse(input);
+  await env.BUCKET.put('rhythm/' + track.id, JSON.stringify(heard), {
+    httpMetadata: { contentType: 'application/json' },
+  });
+  // Read again: the title may have been changed while the song was listened to.
+  await putTrack({ ...((await getTrack(id)) ?? track), rhythm: HEARING });
+}
+
 /** Saves a new order: `ids` lists every track from first to last. */
 export async function reorderTracks(ids: unknown) {
   const order = z.array(z.string()).max(MAX_TRACKS).parse(ids);
@@ -157,5 +184,5 @@ export async function deleteTrack(id: string) {
     .prepare("DELETE FROM records WHERE id=? AND kind='track'")
     .bind('track-' + id)
     .run();
-  await env.BUCKET?.delete('music/' + id);
+  await env.BUCKET?.delete(['music/' + id, 'rhythm/' + id]);
 }

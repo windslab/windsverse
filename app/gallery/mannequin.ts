@@ -29,8 +29,8 @@ function dressed(m: THREE.MeshStandardMaterial, own: number, down: number) {
 }
 
 /** Luna as she stands in the Member Room: a scene of her own every time it is asked for. */
-export async function fetchLuna() {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FILE);
+export async function fetchLuna(file = FILE) {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(file);
   scene.traverse((o) => {
     const one = o as THREE.SkinnedMesh;
     if (!one.isMesh) return;

@@ -24,7 +24,7 @@ const Gramophone3D = dynamic(() => import('./gramophone-3d'), {
   loading: () => <span className={styles.stageLoading}>Menyiapkan gramofon…</span>,
 });
 
-type Track = { id: string; title: string; artist: string; src: string };
+type Track = { id: string; title: string; artist: string; src: string; rhythm?: number };
 type Config = { source: 'upload' | 'youtube'; youtube: string; autoplay: boolean; volume: number };
 
 type YTPlayer = {
@@ -103,9 +103,22 @@ const session = {
   },
 };
 
-export type MusicState = { has: boolean; playing: boolean; title: string; artist: string };
+export type MusicState = {
+  has: boolean;
+  playing: boolean;
+  title: string;
+  artist: string;
+  /** Where the beats of the uploaded song are, if somebody has listened to it. */
+  rhythm: string;
+};
 /** For a page that shows the player in its own way. Call these from a click. */
-export type MusicRemote = { play: () => void; toggle: () => void; step: (dir: 1 | -1) => void };
+export type MusicRemote = {
+  play: () => void;
+  toggle: () => void;
+  step: (dir: 1 | -1) => void;
+  /** How far the uploaded song is, in seconds, as it is heard. */
+  time: () => number;
+};
 
 export default function Noisegasm({
   open,
@@ -356,10 +369,13 @@ export default function Noisegasm({
       if (hasMusic) toggle();
     },
     step,
+    time: () => (audio.current?.currentTime ?? 0) - (graph.current?.ctx.outputLatency || 0),
   }));
+  const current = youtube ? undefined : tracks[index],
+    rhythm = current?.rhythm ? `/api/music/${current.id}/rhythm?v=${current.rhythm}` : '';
   useEffect(() => {
-    if (config) onState?.({ has: hasMusic, playing, ...nowPlaying });
-  }, [config, hasMusic, playing, nowPlaying, onState]);
+    if (config) onState?.({ has: hasMusic, playing, rhythm, ...nowPlaying });
+  }, [config, hasMusic, playing, rhythm, nowPlaying, onState]);
 
   if (!config) return null;
   if (!hasMusic)

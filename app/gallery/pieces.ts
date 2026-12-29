@@ -127,7 +127,7 @@ export const STAGE = [
     line: 'Deretan batang logam yang gemerincing saat disapu tangan.',
   },
   { id: 'piano', name: 'Piano Digital', line: '88 tuts, dengan partitur dan iPad di sandarannya.' },
-  { id: 'cello', name: 'Cello', line: 'Bersandar di sudut, dengan penggeseknya di samping.' },
+  { id: 'cello', name: 'Cello', line: 'Suaranya rendah dan hangat, dimainkan di bangku piano.' },
   {
     id: 'mic',
     name: 'Mikrofon',

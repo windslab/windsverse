@@ -13,6 +13,18 @@ const SKIN = '#fbd9bf',
   /** From open to closed. */
   LIDS = [0, 0.45, 0.8, 1];
 type Pen = CanvasRenderingContext2D;
+/** Whose face: the colour of the skin and how it is toned, all but the eyes, and one eye. */
+export type Face = {
+  skin: string;
+  tone: string;
+  still: (g: Pen) => void;
+  eye: (g: Pen, s: number, shut: number) => void;
+  /** The mouth, for whoever sings: `open` from 0 to 1. It is painted over the one of `still`. */
+  mouth?: (g: Pen, open: number) => void;
+};
+/** The part of the face the mouth moves in, and how many pictures there are of it. */
+const LIP = 396,
+  MOUTHS = 8;
 
 const glowOn = (g: Pen) => (x: number, y: number, rx: number, ry: number, c: string, a: string) => {
   g.save();
@@ -232,8 +244,11 @@ function eye(g: Pen, s: number, shut: number) {
   g.restore();
 }
 
+// Deeper than it is drawn: the lights of the gallery are bright.
+export const LUNA: Face = { skin: SKIN, tone: '#f8dcd0', still, eye };
+
 /** Gives her skin its colour and its face. What it returns is called with the seconds that passed. */
-export function wakeFace(skin: THREE.MeshStandardMaterial) {
+export function wakeFace(skin: THREE.MeshStandardMaterial, who: Face = LUNA) {
   const sheet = () => {
       const c = document.createElement('canvas');
       c.width = c.height = 512 * FINE;
@@ -242,7 +257,7 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
     [plain, eyes] = [sheet(), sheet()],
     [a, b] = [plain, eyes].map((c) => c.getContext('2d')!);
   a.scale(FINE, FINE);
-  still(a);
+  who.still(a);
   LIDS.forEach((shut, i) => {
     b.save();
     b.beginPath();
@@ -251,7 +266,7 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
     b.translate(0, (i * 128 - BAND) * FINE);
     b.drawImage(plain, 0, 0);
     b.scale(FINE, FINE);
-    for (const s of [-1, 1]) eye(b, s, shut);
+    for (const s of [-1, 1]) who.eye(b, s, shut);
     b.restore();
   });
   const [face, lids] = [plain, eyes].map((c) => {
@@ -260,10 +275,29 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
       map.anisotropy = 4;
       return map;
     }),
-    row = { value: 0 };
-  // Deeper than it is drawn: the lights of the gallery are bright.
-  const tone = new THREE.Color('#f8dcd0');
-  skin.color.set(SKIN).multiply(tone);
+    row = { value: 0 },
+    sung = { value: 0 };
+  let mouths: THREE.CanvasTexture | null = null;
+  if (who.mouth) {
+    const c = sheet(),
+      g = c.getContext('2d')!;
+    for (let i = 0; i < MOUTHS; i++) {
+      g.save();
+      g.beginPath();
+      g.rect(0, i * 64 * FINE, 512 * FINE, 64 * FINE);
+      g.clip();
+      g.translate(0, (i * 64 - LIP) * FINE);
+      g.drawImage(plain, 0, 0);
+      g.scale(FINE, FINE);
+      who.mouth(g, i / (MOUTHS - 1));
+      g.restore();
+    }
+    mouths = new THREE.CanvasTexture(c);
+    mouths.colorSpace = THREE.SRGBColorSpace;
+    mouths.anisotropy = 4;
+  }
+  const tone = new THREE.Color(who.tone);
+  skin.color.set(who.skin).multiply(tone);
   skin.roughness = 0.82;
   skin.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
@@ -271,6 +305,8 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
       uLids: { value: lids },
       uRow: row,
       uTone: { value: tone },
+      uMouths: { value: mouths },
+      uSung: sung,
     });
     // From her body at rest back to the head on its own, upright and small, as the face was drawn for.
     s.vertexShader = s.vertexShader
@@ -291,7 +327,11 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vFace;\nuniform sampler2D uFace, uLids;\nuniform float uRow;\nuniform vec3 uTone;',
+        `#include <common>
+        varying vec3 vFace;
+        uniform sampler2D uFace, uLids${mouths ? ', uMouths' : ''};
+        uniform float uRow${mouths ? ', uSung' : ''};
+        uniform vec3 uTone;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -302,12 +342,18 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
           vec3 look = texture2D(uFace, at).rgb,
             lid = texture2D(uLids, vec2(at.x, 1. - (uRow + t) / 4.)).rgb;
           look = mix(look, lid, step(.02, t) * step(t, .98));
+          ${
+            mouths
+              ? `float l = ((1. - at.y) * 512. - ${LIP}.) / 64.;
+          look = mix(look, texture2D(uMouths, vec2(at.x, 1. - (uSung + l) / ${MOUTHS}.)).rgb, step(.02, l) * step(l, .98));`
+              : ''
+          }
           diffuseColor.rgb = mix(diffuseColor.rgb, look * uTone, smoothstep(.015, .055, vFace.z) * smoothstep(.0, .012, vFace.y));
         }`,
       );
   };
   skin.userData = { row };
-  skin.customProgramCacheKey = () => 'luna-face';
+  skin.customProgramCacheKey = () => (mouths ? 'luna-face sings' : 'luna-face');
   skin.needsUpdate = true;
   /** One blink: which picture, and until when. */
   const BLINK: [number, number][] = [
@@ -319,13 +365,15 @@ export function wakeFace(skin: THREE.MeshStandardMaterial) {
   ];
   let wait = 1.5,
     at = 9;
-  return (dt: number) => {
+  /** `shut` keeps the eyes at least that far closed, `open` is how wide the mouth is. */
+  return (dt: number, shut = 0, open = 0) => {
     at += dt;
     if ((wait -= dt) < 0) {
       at = 0;
       // Now and then twice in a row.
       wait = Math.random() < 0.16 ? 0.32 : 2.2 + Math.random() * 3.4;
     }
-    row.value = BLINK.find(([end]) => at < end)?.[1] ?? 0;
+    row.value = Math.max(BLINK.find(([end]) => at < end)?.[1] ?? 0, Math.round(shut * 3));
+    sung.value = Math.round(open * (MOUTHS - 1));
   };
 }

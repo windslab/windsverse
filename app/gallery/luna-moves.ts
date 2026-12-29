@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wakeFace } from './luna-face';
+import { wakeFace, type Face } from './luna-face';
 import { loosen } from './luna-loose';
 
 // How Luna moves: standing, walking, going up and down stairs, sitting down on a chair, and lying back on
@@ -78,17 +78,17 @@ const track3 = (...keys: [number, V3][]) => {
 /** The short way round, in degrees. */
 const turnOf = (by: number) => euclideanModulo(by + 180, 360) - 180;
 /** Turned about her own axes, in degrees: forward, to her left, tilted to her right. */
-const turn = (x: number, y = 0, z = 0) =>
+export const turn = (x: number, y = 0, z = 0) =>
   new THREE.Quaternion().setFromEuler(new THREE.Euler(x * RAD, y * RAD, z * RAD, 'YXZ'));
 /** The turn that sets y along one direction and z as near as can be to another. */
-const facing = (y: THREE.Vector3, z: THREE.Vector3) => {
+export const facing = (y: THREE.Vector3, z: THREE.Vector3) => {
   const a = y.clone().normalize(),
     b = z.clone().addScaledVector(a, -z.dot(a)).normalize();
   return new THREE.Quaternion().setFromRotationMatrix(
     new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(a, b), a, b),
   );
 };
-const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** The smaller of two heights, without a corner where one takes over from the other. */
 const soft = (a: number, b: number, wide: number) =>
   (a + b - Math.hypot(a - b, wide)) / 2 + wide / 6;
@@ -146,7 +146,7 @@ const SIDES = ['Left', 'Right'] as const,
   /** How far apart her feet stand. */
   WIDE = 0.105;
 
-type Foot = {
+export type Foot = {
   /** Where the ankle is (without its height over the sole), which way the toes point, how the foot tips. */
   at: THREE.Vector3;
   yaw: number;
@@ -159,7 +159,7 @@ type Foot = {
   /** How far the knee falls to the outside. */
   splay?: number;
 };
-type Arm = {
+export type Arm = {
   /** Hanging: how far it swings forward, how far out, how much the elbow bends. */
   swing: number;
   out: number;
@@ -180,7 +180,7 @@ type Arm = {
   /** How far the bent forearm turns in, across her. */
   cross?: number;
 };
-type Pose = {
+export type Pose = {
   hips: THREE.Vector3;
   pelvis: THREE.Quaternion;
   spine: THREE.Quaternion;
@@ -192,7 +192,7 @@ type Pose = {
 };
 
 /** Her bones, and how to set them. */
-function skeleton(scene: THREE.Object3D) {
+export function skeleton(scene: THREE.Object3D) {
   let skin: THREE.SkinnedMesh | undefined;
   scene.traverse((o) => {
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) skin ??= o as THREE.SkinnedMesh;
@@ -376,7 +376,7 @@ function standing(t: number, feet: [Foot, Foot] = [flat(WIDE), flat(-WIDE)]): Po
  *  far it reaches to either side of her. */
 export type Seat = { y: number; edge: number; deep: number; half: number };
 /** From the top of a seat to her hips. */
-const LAP = 0.112;
+export const LAP = 0.112;
 /** Sitting down. On a high seat her feet do not reach the floor: they hang and dangle. Lasts SIT seconds. */
 export const SIT = 2.3;
 function sitting(t: number, clock: number, seat: Seat): Pose {
@@ -916,7 +916,7 @@ type Step = {
 export type Doing = 'stand' | 'sit' | 'lie' | 'climb';
 
 /** Luna, ready to be sent about. `root` is what one moves her by: the floor between her feet. */
-export function luna(scene: THREE.Object3D) {
+export function luna(scene: THREE.Object3D, face?: Face) {
   const body = skeleton(scene),
     root = new THREE.Group(),
     at = root.position;
@@ -926,7 +926,7 @@ export function luna(scene: THREE.Object3D) {
     if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).name !== 'Kulit') return;
     // Her own skin: the mannequin in the Member Room stays white.
     o.material = (o.material as THREE.MeshStandardMaterial).clone();
-    blink = wakeFace(o.material as THREE.MeshStandardMaterial);
+    blink = wakeFace(o.material as THREE.MeshStandardMaterial, face);
   });
   const loose_ = loosen(scene),
     size = scene.scale.clone();
