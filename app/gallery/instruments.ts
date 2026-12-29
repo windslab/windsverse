@@ -1972,7 +1972,10 @@ export function digitalPiano(round: number) {
       .rotateY(0.6)
       .translate(-0.5, y + 0.146, -0.085),
   );
-  // The bench stands half under the keys and a little crooked.
+  return k.make();
+}
+/** The bench of that piano. */
+export function pianoBench(round: number) {
   const seat = new Kit(round, 1);
   seat.add(cushion(0.56, 0.055, 0.29, 0.02, 0.008), [0x1b1a1c, 0.6, 0, LEATHER], 0, 0.468, 0);
   seat.box(MATT, 0.5, 0.018, 0.25, 0, 0.425, 0, 0.003);
@@ -1989,6 +1992,5 @@ export function digitalPiano(round: number) {
     for (const t of [-1, 1]) seat.box(INK, 0.03, 0.014, 0.034, s * 0.215, 0, t * 0.152, 0.005);
   }
   bar(seat, MATT, [-0.215, 0.24, 0], [0.215, 0.24, 0], 0.008);
-  k.parts.push(seat.make().rotateY(0.11).translate(0.09, 0, 0.27));
-  return k.make();
+  return seat.make();
 }

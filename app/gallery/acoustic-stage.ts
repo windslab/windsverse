@@ -9,6 +9,7 @@ import {
   cord,
   cushion,
   digitalPiano,
+  pianoBench,
   INK,
   MATT,
   pot,
@@ -683,6 +684,12 @@ function mural(coarse: boolean) {
 
 /** How high above the foot of the guitar its neck widens into the head. */
 const NUT = 0.9;
+/** Where the three musicians sit, how high that is, and which way they look. */
+export const PLACES = {
+  sings: { x: 0.22, z: WALL.z + 0.42, y: 0.475, way: 0.02 },
+  guitar: { x: -0.68, z: WALL.z + 0.42, y: 0.475, way: 0.12 },
+  cello: { x: 1.26, z: WALL.z + 1.3, y: 0.488, way: -0.42 },
+};
 
 export function acousticStage(
   plaster: (color: number) => THREE.MeshStandardMaterial,
@@ -1288,7 +1295,7 @@ export function acousticStage(
     [0.44, 0.42, -0.6, 0.69, -0.1, -0.34, 0.07, 0.26],
     [0.4, 0.37, -0.24, 0.655, -0.06, -0.5, -0.2, -0.12],
     [0.42, 0.4, 0.62, 0.68, -0.09, -0.4, -0.13, -0.24],
-    [0.34, 0.3, 0.34, 0.565, 0.07, -1.28, 0.3, 0.1],
+    [0.34, 0.3, 0.27, 0.64, -0.11, -0.42, 0.06, 0.1],
   ];
   lounging.forEach(([w, h, x, y, z, a, c, d], i) =>
     cosy(
@@ -1444,7 +1451,7 @@ export function acousticStage(
     BOX.turn,
   );
   placed(crash(fine), -1.71, TOP + 0.012, Z + 1.0, 0.4);
-  placed(chimes(fine), -0.8, TOP + 0.014, Z + 0.92, -0.22);
+  placed(chimes(fine), 1.6, TOP + 0.014, Z + 0.36, -0.3);
   // Where the hands hit it the varnish has gone.
   const slapped = sheet(BOX.w - 0.01, 0.45, coarse ? 6 : 10, (x, w, h) => {
     for (const [px, py, r, a] of [
@@ -1488,17 +1495,14 @@ export function acousticStage(
   const byWall = (g: THREE.BufferGeometry) =>
     g.rotateY(-Math.PI / 2 + 0.16).translate(HALF - 0.29, TOP + 0.012, Z + 1.27);
   k.parts.push(byWall(digitalPiano(fine)));
-  // In the corner behind it a cello leans against the mural, half turned to the left, its bow beside it.
-  const CELLO = { x: 1.74, y: TOP + 0.285, z: Z + 0.29, turn: -0.62 },
-    leaning = (g: THREE.BufferGeometry) =>
-      g.rotateX(-0.12).rotateY(CELLO.turn).translate(CELLO.x, CELLO.y, CELLO.z);
-  k.parts.push(
-    leaning(violin(fine, 2.12)),
-    bow(fine, 0.72)
-      .rotateX(-0.06)
-      .rotateZ(-0.05)
-      .translate(2.05, TOP + 0.03, Z + 0.07),
-  );
+  // Its bench has been pulled out to the front: the cellist sits on it (musicians.ts).
+  placed(pianoBench(fine), PLACES.cello.x, TOP + 0.012, PLACES.cello.z, PLACES.cello.way);
+  // The cello and its bow are played, so they are things of their own.
+  const cello = new THREE.Group(),
+    fiddle = new THREE.Mesh(violin(fine, 2.12), metal),
+    stick = new THREE.Mesh(bow(fine, 0.72), metal);
+  fiddle.castShadow = stick.castShadow = true;
+  cello.add(fiddle);
   // What years of playing did to its belly: gold where the varnish is thin, dark edges, rosin.
   const varnish = sheet(0.22, 0.355, coarse ? 18 : 40, (x, w, h) => {
     const roll = dice(41),
@@ -1563,7 +1567,7 @@ export function acousticStage(
   marks.push(varnish);
   const old = laid(varnish);
   old.roughness = 0.6;
-  put(leaning(celloBelly(2.12, 0.0003)), old);
+  cello.add(new THREE.Mesh(celloBelly(2.12, 0.0003), old));
   // What the tablet on it shows: a player, with a cover of the solar system.
   let song = { title: 'Noisegasm', artist: 'Winds Space', playing: false };
   const player = paint(coarse ? 512 : 1024, coarse ? 368 : 736, () => {}),
@@ -1712,7 +1716,15 @@ export function acousticStage(
   mic.add(new THREE.TorusGeometry(0.0272, 0.0024, 8, 32).rotateX(Math.PI / 2), CHROME, 0, 0.027, 0);
   mic.box(STEEL, 0.008, 0.017, 0.004, 0, -0.045, 0.0175, 0.001);
   // Its stand is on the floor beside the table, as high as the mouth of whoever sings from the bench.
-  const M = { x: 0.45, y: TOP + 1.0, z: Z + 0.98, lean: -0.95, turn: 0.3 };
+  const M = { x: PLACES.sings.x + 0.25, y: TOP + 1.0, z: PLACES.sings.z + 0.42 },
+    // An arm brings it to her mouth.
+    MIC = {
+      x: PLACES.sings.x + 0.03,
+      y: TOP + 1.07,
+      z: PLACES.sings.z + 0.33,
+      lean: 1.15,
+      turn: 0.5,
+    };
   pot(
     k,
     [0x141416, 0.6, 0.3],
@@ -1748,12 +1760,19 @@ export function acousticStage(
   );
   mic.add(new THREE.CylinderGeometry(0.0205, 0.0185, 0.044, 24, 1, true), MATT, 0, -0.045, 0);
   mic.box(MATT, 0.014, 0.034, 0.02, 0, -0.062, 0.027, 0.004);
-  k.parts.push(mic.make().rotateX(M.lean).rotateY(M.turn).translate(M.x, M.y, M.z));
+  k.parts.push(mic.make().rotateX(-MIC.lean).rotateY(MIC.turn).translate(MIC.x, MIC.y, MIC.z));
   const tail = [
-    M.x + Math.sin(M.turn) * 0.126,
-    M.y - Math.cos(M.lean) * 0.155,
-    M.z - Math.sin(M.lean) * 0.155 * Math.cos(M.turn),
+    MIC.x + Math.sin(MIC.turn) * Math.sin(MIC.lean) * 0.155,
+    MIC.y - Math.cos(MIC.lean) * 0.155,
+    MIC.z + Math.cos(MIC.turn) * Math.sin(MIC.lean) * 0.155,
   ];
+  bar(
+    k,
+    [0x141416, 0.6, 0.3],
+    [M.x, M.y - 0.032, M.z],
+    [(MIC.x + tail[0]) / 2, (MIC.y + tail[1]) / 2 - 0.024, (MIC.z + tail[2]) / 2],
+    0.006,
+  );
   cord(
     k,
     INK,
@@ -2366,10 +2385,10 @@ export function acousticStage(
   under(2.5, 1.15, BENCH.x, TOP + 0.016, BENCH.z);
   under(0.62, 1.7, 1.83, TOP + 0.0162, Z + 1.27);
   under(0.6, 0.6, BOX.x, TOP + 0.0165, BOX.z);
-  under(0.6, 0.5, 1.74, TOP + 0.0161, Z + 0.28);
+  under(0.75, 0.75, PLACES.cello.x, TOP + 0.0161, PLACES.cello.z);
   under(0.36, 0.36, M.x, TOP + 0.0162, M.z);
   under(0.44, 0.44, -1.71, TOP + 0.0164, Z + 1.0);
-  under(0.42, 0.42, -0.8, TOP + 0.0167, Z + 0.92);
+  under(0.42, 0.42, 1.6, TOP + 0.0167, Z + 0.36);
   under(0.95, 0.95, T.x, TOP + 0.0168, T.z);
   under(0.5, 0.5, LAMP.x, TOP + 0.016, LAMP.z);
   put(
@@ -2425,7 +2444,7 @@ export function acousticStage(
           [0.42, 0.52, 0.36],
         ],
         ['cymbal', [-1.71, TOP + 0.6, Z + 1.0], [0.4, 0.5, 1], [0.5, 0.56], [0.42, 0.3, 0.42]],
-        ['chimes', [-0.8, TOP + 0.62, Z + 0.93], [-0.1, 0.12, 1], [0.56, 0.52], [0.54, 0.4, 0.12]],
+        ['chimes', [1.6, TOP + 0.62, Z + 0.37], [-0.3, 0.25, 1], [0.56, 0.52], [0.54, 0.4, 0.12]],
         [
           'piano',
           [HALF - 0.36, TOP + 0.72, Z + 1.27],
@@ -2435,12 +2454,12 @@ export function acousticStage(
         ],
         [
           'cello',
-          [CELLO.x + 0.03, TOP + 0.9, CELLO.z - 0.05],
-          [-0.62, 0.16, 1],
-          [0.5, 1.42],
-          [0.44, 1.5, 0.3],
+          [PLACES.cello.x, TOP + 0.86, PLACES.cello.z],
+          [Math.sin(PLACES.cello.way) - 0.25, 0.14, Math.cos(PLACES.cello.way)],
+          [0.9, 1.5],
+          [0.6, 1.5, 0.6],
         ],
-        ['mic', [M.x, M.y - 0.06, M.z], [0.75, 0.16, 0.7], [0.4, 0.4], [0.14, 0.95, 0.2]],
+        ['mic', [MIC.x, MIC.y, MIC.z], [0.75, 0.16, 0.7], [0.4, 0.4], [0.14, 0.95, 0.2]],
       ] as [string, number[], number[], number[], number[]][]
     ).map(([id, at, from, [w, h], box]) => {
       const hit = new THREE.Mesh(
@@ -2450,7 +2469,7 @@ export function acousticStage(
       hit.position.fromArray(at);
       if (id === 'mic') hit.position.y = TOP + 0.55;
       if (id === 'piano') hit.position.y = TOP + 0.42;
-      if (id === 'cello') hit.rotation.y = CELLO.turn;
+      if (id === 'cello') hit.rotation.y = PLACES.cello.way;
       hit.name = id;
       hits.push(hit);
       group.add(hit);
@@ -2475,6 +2494,11 @@ export function acousticStage(
     /** Places to step up to by their address, and the boxes that take a click, named the same. */
     spots,
     hits,
+    /** What the cellist plays, and the material of it all. */
+    cello,
+    bow: stick,
+    /** The floor of the stage. */
+    floor: TOP + 0.014,
     /** Where the drink stands on the table. */
     cup: CUP,
     /** Shows on the tablet what is playing. */

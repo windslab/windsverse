@@ -66,6 +66,7 @@ const CafeScene = dynamic(() => import('../scene-3d'), {
 });
 import { TOKEN_KEY } from '../member/card';
 import type { MusicRemote, MusicState } from '../noisegasm';
+import { unpack, type Notes } from '@/lib/rhythm';
 const PublicLibrary = dynamic(() => import('../public-library'), { ssr: false });
 const VintageCamera = dynamic(() => import('../vintage-camera'), { ssr: false });
 const Noisegasm = dynamic(() => import('../noisegasm'), { ssr: false });
@@ -467,6 +468,28 @@ export default function Gallery() {
       playing: music.playing,
     });
   }, [ready, music]);
+  // The musicians play along: to the beats of the song once they are known, evenly until then.
+  const playsNow = !!music?.playing,
+    beats = music?.rhythm ?? '',
+    musicRoom = inside !== null && ROOMS[inside].id === 'radio';
+  useEffect(() => {
+    if (ready) api.current?.along({ playing: playsNow, time: () => remote.current?.time() ?? 0 });
+  }, [ready, playsNow]);
+  useEffect(() => {
+    if (!ready) return;
+    api.current?.hears(null);
+    if (!beats || !musicRoom) return;
+    let alive = true;
+    void fetch(beats)
+      .then((r) => (r.ok ? (r.json() as Promise<Notes | null>) : null))
+      .then((n) => {
+        if (alive && n) api.current?.hears(unpack(n));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [ready, beats, musicRoom]);
 
   const stargazing = inside !== null && ROOMS[inside].id === 'telescope' && !failed,
     showing = stargazing && piece === SHOW,

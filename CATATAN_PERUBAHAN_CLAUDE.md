@@ -1678,3 +1678,10 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 - Pantulannya dulu terbalik: kecepatan naiknya merata, dan badan paling condong justru di puncak. Sekarang badan turun sedikit sebelum kaki mendarat, mendorong cepat, lalu makin pelan sampai puncak, seperti benda yang dilempar ke atas.
 - Badan paling condong saat mendorong (sekitar 18 derajat) dan tegak lagi di puncak (sekitar 8 derajat).
+
+## 103. Tiga pemusik di ruangan Noisegasm, bermain mengikuti lagu (29 Desember 2026)
+
+- Gitaris dan vokalis duduk di sofa, pemain cello di bangku piano (`musicians.ts`, `man-face.ts`, `public/gallery/radio/man.glb`). Gitarisnya memetik, jari-jari kedua tangan ikut bergerak, dan bow digesek melintang di senar. Luna tidak lagi duduk di sofa itu dan berjalan mengitari mereka (`SEATED` di `footing.ts`).
+- Ketukan, keras-pelan, dan perkiraan vokal dibaca dari lagu yang diupload (`lib/rhythm.ts`), satu kali per lagu, di browser admin saat Cafe Management → Noisegasm terbuka. Hasilnya disimpan di R2 `rhythm/<id>` dan dibaca lewat `/api/music/<id>/rhythm`. Naikkan `HEARING` kalau semua lagu perlu dibaca ulang.
+- Lagu yang belum dibaca dimainkan dengan tempo tetap. Saat musik dijeda, mereka beristirahat.
+- Setelah deploy: buka halaman Noisegasm di Cafe Management sampai tulisan "Membaca ketukan" hilang.
