@@ -42,6 +42,7 @@ const actions: Record<string, string> = {
   'attendance.correct': 'Koreksi absensi',
   'attendance.delete': 'Hapus absensi',
   'tiers.replace': 'Ubah tier gaji',
+  'wage.basis': 'Ubah dasar hitung gaji',
   'payroll.generate': 'Hitung payroll',
   'payroll.pay': 'Catat pembayaran gaji',
   'backup.create': 'Buat cadangan',

@@ -202,9 +202,19 @@ export const monthlyExpenses = (s: State, period: string) =>
     .reduce((v, e) => v + e.amount, 0);
 /**
  * A member's reward (stamp 5 money off, the stamp 10 or friends free drink) still counts as sold:
- * the café, not the shift, pays for it, so it does not lower the shift's profit or the wage.
+ * the café, not the shift, pays for it, so it does not lower the shift's sales, its profit or the wage.
  */
 export const memberRewardValue = (o: Row) => (o.memberFree?.value as number | undefined) ?? 0;
+/**
+ * What the wage tiers are matched with: the shift's profit or its gross sales. The admin picks it
+ * in the settings (wage.basis). A closed shift keeps the choice it was last worked out with, so a
+ * paid month never changes.
+ */
+export type WageBasis = 'profit' | 'revenue';
+export const wageBasis = (s: State, shift?: Row): WageBasis =>
+  (shift?.status === 'closed' ? shift.snapshot?.wageBasis : s.settings[0]?.wageBasis) === 'revenue'
+    ? 'revenue'
+    : 'profit';
 export function shiftTotals(s: State, shift: Row) {
   const orders = s.orders.filter(
     (o) => o.shiftId === shift.id && o.paid && o.status !== 'dibatalkan',
@@ -220,15 +230,16 @@ export function shiftTotals(s: State, shift: Row) {
       ? shift.snapshot.tiers
       : s.tiers),
   ].sort((a, b) => a.min - b.min);
-  const wage = tiers.find(
-    (t) => Math.max(0, profit) >= t.min && (t.max === null || Math.max(0, profit) <= t.max),
-  )?.wage;
+  const basis = wageBasis(s, shift),
+    earned = Math.max(0, basis === 'revenue' ? revenue : profit);
+  const wage = tiers.find((t) => earned >= t.min && (t.max === null || earned <= t.max))?.wage;
   return {
     revenue,
     hpp,
     costs,
     profit,
     wage,
+    wageBasis: basis,
     orderCount: orders.length,
     memberRewards,
     tax: orders.reduce((v, o) => v + o.tax, 0),

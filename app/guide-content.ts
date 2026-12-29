@@ -438,11 +438,8 @@ export const CHAPTERS: Chapter[] = [
     blocks: [
       {
         flow: [
-          { title: 'Omzet shift', sub: 'penjualan setelah diskon' },
-          { title: '− HPP', sub: 'modal bahan' },
-          { title: '− biaya harian', sub: 'bagian shift' },
-          { title: '= Laba shift' },
-          { title: 'Tingkat gaji', sub: 'dari besar laba' },
+          { title: 'Penjualan shift', sub: 'setelah diskon' },
+          { title: 'Tingkat gaji', sub: 'dari hasil shift' },
           { title: 'Gaji tiap staf hadir', sub: 'nominal penuh' },
         ],
       },

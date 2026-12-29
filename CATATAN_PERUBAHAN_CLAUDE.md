@@ -1685,3 +1685,9 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Ketukan, keras-pelan, dan perkiraan vokal dibaca dari lagu yang diupload (`lib/rhythm.ts`), satu kali per lagu, di browser admin saat Cafe Management → Noisegasm terbuka. Hasilnya disimpan di R2 `rhythm/<id>` dan dibaca lewat `/api/music/<id>/rhythm`. Naikkan `HEARING` kalau semua lagu perlu dibaca ulang.
 - Lagu yang belum dibaca dimainkan dengan tempo tetap. Saat musik dijeda, mereka beristirahat.
 - Setelah deploy: buka halaman Noisegasm di Cafe Management sampai tulisan "Membaca ketukan" hilang.
+
+## 104. Dasar hitung gaji pokok bisa dipilih (29 Desember 2026)
+
+- Permintaan pemilik: di Pengaturan ada dua tombol, **Dari pemasukan bersih** (laba shift, bawaan) dan **Dari pemasukan kotor** (omzet setelah diskon, tanpa pajak). Hanya admin yang melihat dan mengubahnya (`wage.basis` di `lib/engine.ts`, `wageBasis` di `lib/model.ts`; dihapus dari data staf di `lib/visible.ts`).
+- Mengganti pilihan menghitung ulang semua shift tertutup di bulan yang gajinya belum dibayar, memakai tier historis shift itu, dan membatalkan payroll yang belum dibayar. Bulan yang sudah dibayar tidak berubah.
+- Bonus tidak berubah: persentase total dari laba bersih bulanan, dibagi sesuai jumlah shift.

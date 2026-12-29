@@ -292,7 +292,7 @@ export function apply(
     validateTiers(sh.snapshot.tiers);
     const historicalTiers = structuredClone(sh.snapshot.tiers);
     const totals = shiftTotals(s, sh);
-    assert(totals.wage !== undefined, 'Laba tidak cocok dengan tier gaji.');
+    assert(totals.wage !== undefined, 'Omzet atau laba shift tidak cocok dengan tier gaji.');
     const attendance = s.attendance.filter((at) => at.shiftId === sh.id && at.status === 'hadir');
     sh.snapshot = {
       ...totals,
@@ -314,7 +314,7 @@ export function apply(
     assertPeriodEditable(sh.date.slice(0, 7));
     validateTiers(s.tiers);
     const totals = shiftTotals(s, sh);
-    assert(totals.wage !== undefined, 'Laba tidak cocok dengan tier gaji.');
+    assert(totals.wage !== undefined, 'Omzet atau laba shift tidak cocok dengan tier gaji.');
     const attendance = s.attendance.filter((at) => at.shiftId === sh.id && at.status === 'hadir');
     sh.snapshot = {
       ...totals,
@@ -529,6 +529,21 @@ export function apply(
       s.payrolls = s.payrolls.filter((pr) => locked.has(pr.period));
     }
     return row;
+  }
+  if (action === 'wage.basis') {
+    admin(a);
+    const basis = z.enum(['profit', 'revenue']).parse(p.basis);
+    s.settings[0].wageBasis = basis;
+    // Every month not paid yet is worked out again, so the two ways can be compared at will.
+    for (const sh of s.shifts) {
+      const locked = s.payrolls.some(
+        (pr) => pr.period === sh.date.slice(0, 7) && pr.status === 'lunas',
+      );
+      if (sh.status !== 'closed' || locked || !sh.snapshot?.tiers?.length) continue;
+      sh.snapshot.wageBasis = basis;
+      refreshClosedShift(sh);
+    }
+    return;
   }
   if (action === 'tiers.replace') {
     admin(a);
@@ -1755,7 +1770,7 @@ export function apply(
     for (const at of attendance) if (!at.checkOut) at.checkOut = stamp;
     validateTiers(s.tiers);
     const totals = shiftTotals(s, sh);
-    assert(totals.wage !== undefined, 'Laba tidak cocok dengan tier gaji.');
+    assert(totals.wage !== undefined, 'Omzet atau laba shift tidak cocok dengan tier gaji.');
     sh.snapshot = {
       ...totals,
       employees: attendance.map((at) => ({ employeeId: at.employeeId, wage: totals.wage })),
