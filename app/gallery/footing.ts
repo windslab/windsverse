@@ -104,27 +104,13 @@ const bits = (text: string, n: number) => {
   const raw = atob(text);
   return Uint8Array.from({ length: n }, (_, i) => (raw.charCodeAt(i >> 3) >> (i & 7)) & 1);
 };
-/** People who sit there since the plans were measured: where, and how much room they take. */
-const SEATED: Record<string, [number, number, number][]> = {
-  radio: [
-    [-0.68, -4.78, 0.42],
-    [0.22, -4.78, 0.42],
-    [1.26, -3.75, 0.46],
-    [0.47, -4.36, 0.2],
-  ],
-};
 /** How far it is from any place in a room to what stands in the way; less than 0 inside of that. */
-export function footing(plan: Plan, room = '') {
+export function footing(plan: Plan) {
   const { w, h, x: x0, z: z0 } = plan,
     walk = bits(plan.walk, w * h),
     see = bits(plan.see, w * h),
     far = new Float32Array(w * h),
     REACH = 7;
-  for (const [x, z, r] of SEATED[room] ?? [])
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++)
-        if (Math.hypot(x0 + (i + 0.5) * CELL - x, z0 + (j + 0.5) * CELL - z) < r)
-          walk[j * w + i] = 0;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const own = walk[j * w + i];

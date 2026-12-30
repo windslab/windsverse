@@ -1691,3 +1691,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - Permintaan pemilik: di Pengaturan ada dua tombol, **Dari pemasukan bersih** (laba shift, bawaan) dan **Dari pemasukan kotor** (omzet setelah diskon, tanpa pajak). Hanya admin yang melihat dan mengubahnya (`wage.basis` di `lib/engine.ts`, `wageBasis` di `lib/model.ts`; dihapus dari data staf di `lib/visible.ts`).
 - Mengganti pilihan menghitung ulang semua shift tertutup di bulan yang gajinya belum dibayar, memakai tier historis shift itu, dan membatalkan payroll yang belum dibayar. Bulan yang sudah dibayar tidak berubah.
 - Bonus tidak berubah: persentase total dari laba bersih bulanan, dibagi sesuai jumlah shift.
+
+## 105. Pemusik di ruangan Noisegasm dihilangkan (30 Desember 2026)
+
+- Permintaan pemilik. Ruangannya kembali seperti sebelum bagian 103: cello bersandar di sudut, bangku di depan piano, dan Luna bisa duduk di sofa lagi. Pembacaan ketukan lagu ikut dihapus karena hanya dipakai para pemusik.
+- Kodenya masih ada di riwayat git (`bc8eb6b`).

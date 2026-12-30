@@ -1322,4 +1322,3 @@ test('payroll is worked out from finished shifts while another is still open; pa
     /belum selesai/,
   );
 });
-import './rhythm.test';

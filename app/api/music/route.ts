@@ -8,7 +8,6 @@ import {
   readMusicConfig,
   reorderTracks,
   saveMusicConfig,
-  saveRhythm,
   updateTrack,
 } from '@/lib/music';
 
@@ -27,7 +26,6 @@ export async function GET() {
           title: t.title,
           artist: t.artist,
           size: t.size,
-          rhythm: t.rhythm ?? 0,
           src: '/api/music/' + t.id,
         })),
       },
@@ -46,7 +44,6 @@ export async function POST(req: Request) {
     const p = await body(req);
     if (p.action === 'config') return Response.json({ config: await saveMusicConfig(p.config) });
     if (p.action === 'update') await updateTrack(String(p.id), p.track);
-    else if (p.action === 'rhythm') await saveRhythm(String(p.id), p.rhythm);
     else if (p.action === 'reorder') await reorderTracks(p.ids);
     else if (p.action === 'delete') await deleteTrack(String(p.id));
     else throw new Fault('Perintah tidak dikenal.');
