@@ -74,6 +74,7 @@ const REST: Record<string, Spot[]> = {
   camera: [
     { ...STOOL, way: 0, on: { y: 0.605, edge: BEFORE, deep: STOOL.r, half: STOOL.r }, round: true },
   ],
+  radio: [sits(0.72, -4.5, 0, 0.482, 0.3)],
   member: [
     ...[-5.05, -4.65, -3.75, -3.35].map((z) => sits(-2.44, z, Math.PI / 2, 0.51, 0.3)),
     sits(1.02, -5.45, -0.75, 0.5, 0.27),
@@ -105,7 +106,7 @@ type Way = { side: number; z: number };
 const turnBy = (by: number) => Math.atan2(Math.sin(by), Math.cos(by));
 
 /** Some of a material's own colour shows by itself, as much as `glow` says. */
-export function lit(m: THREE.Material, glow: { value: number }) {
+function lit(m: THREE.Material, glow: { value: number }) {
   const before = m.onBeforeCompile,
     key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
@@ -141,7 +142,7 @@ export function wander(world: {
   const grounds = new Map<number, ReturnType<typeof footing>>(),
     groundOf = (i: number) => {
       const plan = PLANS[ids[i]];
-      if (plan && !grounds.has(i)) grounds.set(i, footing(plan, ids[i]));
+      if (plan && !grounds.has(i)) grounds.set(i, footing(plan));
       return grounds.get(i);
     };
   let her: ReturnType<typeof awaken> | null = null,

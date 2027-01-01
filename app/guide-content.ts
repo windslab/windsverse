@@ -720,9 +720,6 @@ export const CHAPTERS: Chapter[] = [
       {
         p: 'Tersedia tombol putar, jeda, ganti lagu, putar acak, dan volume. Pemutarnya bisa disembunyikan dan musik tetap berjalan. Di iPhone, bila musik belum berbunyi, ketuk video kecilnya sekali.',
       },
-      {
-        p: 'Di ruangan Noisegasm, tiga pemusik ikut bermain mengikuti ketukan lagu yang diunggah, dan beristirahat saat musik dijeda. Setelah mengunggah lagu, biarkan halaman Noisegasm terbuka sampai tulisan "Membaca ketukan" hilang.',
-      },
     ],
   },
   {

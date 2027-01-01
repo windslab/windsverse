@@ -47,7 +47,6 @@ import { factoryDoor } from './member-door';
 import { memberRoom } from './member-room';
 import type { Line } from './projection';
 import { acousticStage, SCENE } from './acoustic-stage';
-import { musicians } from './musicians';
 import { DOME, onStairs, planetarium, VIEW } from './planetarium';
 import { ROOMS } from './rooms';
 import { wander, type LunaState } from './wander';
@@ -858,9 +857,6 @@ export async function createGallery(
   const gig = acousticStage(plasterOf, air, coarse),
     booth = rooms[NOISE].g;
   booth.add(gig.group);
-  // Those who play there are fetched when a guest comes near.
-  const band = musicians(gig, still, coarse);
-  booth.add(band.group);
   await breathe();
   // The meadow of Windstopia, with the island of the game floating above it.
   // It is a world of its own, fetched when a guest comes near its door.
@@ -2317,18 +2313,6 @@ export async function createGallery(
       candle.intensity = 13 * posing;
       bulbs.intensity = 4 * posing;
     }
-    // The musicians play for whoever is with them or looks in from the hall.
-    {
-      const near = Math.abs((inside ?? walk) - NOISE);
-      if (opened && near < 1.6)
-        band.wake(async (o) => {
-          await renderer.compileAsync(o, camera, scene);
-          // The mirrors have to see them as well.
-          wanted = 18;
-        });
-      band.group.visible = near < 1.1 && !within;
-      if (band.group.visible && band.here && near < 0.7) band.run(dt);
-    }
     // The acoustic stage: nothing but its lamp and the bulbs on the floor gives light.
     const playing =
       within || !opened
@@ -2740,9 +2724,6 @@ export async function createGallery(
     const resting =
       inside !== null && Math.abs(target - walk) < 0.001 && !swinging && !led && --settling < 0;
     for (const lamp of lamps) lamp.shadow.autoUpdate = !resting;
-    // Only the shadows of the musicians go on moving; every sixth picture is enough for them.
-    if (resting && inside === NOISE && !still && ++drawn % 6 === 0)
-      for (const lamp of lamps) lamp.shadow.needsUpdate = true;
     survey();
     // The meadow lies behind its door and nowhere else: seen from the hall through the doorway,
     // and once the guest has stepped through, all there is.
@@ -3107,10 +3088,6 @@ export async function createGallery(
     },
     /** What the tablet on the acoustic stage shows. */
     play: gig.play,
-    /** Whether a song is on, and the clock it runs by. */
-    along: band.along,
-    /** The beats of that song. */
-    hears: band.hears,
     tune(item: number) {
       const at = past.tune(item);
       if (at !== null) events.onTune(at);
@@ -3145,7 +3122,6 @@ export async function createGallery(
         past.dispose();
         atelier.dispose();
         gig.dispose();
-        band.dispose();
         club.dispose();
         isle?.dispose();
         cosmos.dispose();
