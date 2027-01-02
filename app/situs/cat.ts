@@ -767,9 +767,12 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       return false;
     }
     if (stage === 1) {
-      // It starts slowly out of the legs, and is free once they are straight.
-      const time = bow(a, b, 0, then) * (low ? 1.05 : 1.1);
-      done = Math.min(1, done + (dt / time) * lerp(0.1, 1, smoothstep(done, 0, 0.17)));
+      // The legs push it off within a hand's breadth, faster and faster; from there on it flies as
+      // thrown, and nothing slows it down. A small animal in a small world falls a little quicker.
+      const time = bow(a, b, 0, then) * (low ? 0.9 : 0.86);
+      bow(a, b, 0.02, then);
+      const push = clamp((0.02 * 0.11) / Math.max(0.001, then.distanceTo(a)), 0.03, 0.2);
+      done = Math.min(1, done + (dt / time) * clamp(Math.sqrt(done / push), 0.25, 1));
       facing += clamp(off, -dt * 3, dt * 3);
       bow(a, b, done, at);
       bow(a, b, Math.min(1, done + 0.05), then);
@@ -791,7 +794,7 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       stretchPace +=
         (0.07 * (1 - smoothstep(done, 0.1, 0.35)) - 0.025 * Math.sin(done * Math.PI)) * dt * 60;
       ground = lerp(a.y, b.y, smoothstep(done, 0.35, 0.65));
-      follow(dt, 1.9);
+      follow(dt, lerp(1.1, 2.2, smoothstep(done, 0.05, 0.4)));
       place();
       toLocal.copy(body.matrix).invert();
       feet.forEach((foot, i) => {
@@ -820,7 +823,7 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
         // All that fell is caught by the legs; the body runs on a little over the feet.
         const fall = Math.sqrt(Math.max(0.05, a.y - b.y + 0.15 + flat * 0.12));
         pace.y -= fall * (low ? 1.5 : 2.3);
-        pace.z += clamp(flat, 0.2, 0.9) * (low ? 0.5 : 0.95);
+        pace.z += Math.min(1.7, (flat / time / SIZE) * 0.75);
         pace.head += fall * 190;
         pace.neck += fall * 120;
         stretchPace += fall * (low ? 0.5 : 1.1);
