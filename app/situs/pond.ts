@@ -126,11 +126,7 @@ export function pondLife(scene: THREE.Scene, water: THREE.Mesh) {
   const fish = Array.from({ length: 11 }, (_, i) => {
     const own = { value: i * 1.7 },
       skin = plainSurface(
-        new THREE.MeshStandardMaterial({
-          roughness: 0.32,
-          vertexColors: true,
-          side: THREE.DoubleSide,
-        }),
+        new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       );
     skin.onBeforeCompile = (shader) => {
       shader.uniforms.wag = own;
