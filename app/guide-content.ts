@@ -567,16 +567,16 @@ export const CHAPTERS: Chapter[] = [
   {
     id: 'kafe-3d',
     group: 'pelanggan',
-    title: 'Kafe 3D',
-    lead: 'Kafe versi 3D di halaman depan, yang mengikuti kesibukan dan waktu kafe.',
+    title: 'Halaman depan',
+    lead: 'Halaman pertama windsverse.com: menu, buku, kartu member, lokasi, dan jam buka.',
     blocks: [
       {
         ul: [
-          'Halaman depan berupa galeri: tekan **Buka pintu**, lalu geser atau pakai panah untuk pindah ruangan. Setiap ruangan membuka satu fitur.',
-          'Kafe 3D terbuka dari ruangan **Memoirs**. Seret untuk memutar, dan cubit untuk memperbesar.',
-          '**Aktifkan suara** menyalakan suasana kafe.',
-          'Tombol **Live** mengganti tampilan siang dan malam.',
-          '**Semua ruangan** di bawah layar menampilkan daftar semua fitur.',
+          'Tampilannya ikut jam kafe: terang di siang hari, gelap mulai pukul 18.00. Tombol matahari atau bulan di kanan atas menggantinya.',
+          '**Pilihkan untukku** di bagian Menu menyarankan satu minuman menurut jawaban pelanggan: kopi atau tanpa kopi, dingin atau panas.',
+          '**Ambilkan satu** di bagian Buku memilihkan satu buku yang sedang tersedia, lengkap dengan letak raknya.',
+          'Menu, harga, stok, jam buka, dan alamat mengikuti data di Cafe Management.',
+          'Versi 3D yang lama (galeri, kafe 3D, Windstopia, Noisegasm, Windstronout) disimpan di **windsverse.com/3d**.',
         ],
       },
     ],
@@ -590,7 +590,7 @@ export const CHAPTERS: Chapter[] = [
       {
         ul: [
           '**Menu:** daftar menu dan harga per kategori. Hanya untuk dilihat; pemesanan tetap di kasir.',
-          '**Lacak pesanan** di bawah halaman depan: ketik nama pemesan atau nomor pada struk. Pencarian nama berlaku untuk pesanan lunas hari ini.',
+          '**Lacak pesanan** di bagian Lokasi pada halaman depan, di bawah peta: ketik nama pemesan atau nomor pada struk. Pencarian nama berlaku untuk pesanan lunas hari ini.',
           '**Ulasan:** tab Ulasan di halaman menu dan tombol di halaman depan membawa pelanggan ke Google Maps untuk menulis ulasan. Ajak pelanggan yang senang untuk memberi ulasan.',
         ],
       },

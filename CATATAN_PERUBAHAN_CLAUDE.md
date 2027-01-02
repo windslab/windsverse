@@ -1696,3 +1696,13 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 - Permintaan pemilik. Ruangannya kembali seperti sebelum bagian 103: cello bersandar di sudut, bangku di depan piano, dan Luna bisa duduk di sofa lagi. Pembacaan ketukan lagu ikut dihapus karena hanya dipakai para pemusik.
 - Kodenya masih ada di riwayat git (`bc8eb6b`).
+
+## 106. Halaman depan baru, dan versi 3D disimpan sebagai "winds verse 3D" (2 Januari 2027)
+
+- Permintaan pemilik: versi 3D disimpan supaya bisa dipasang lagi kapan saja, dan halaman depan menjadi web yang interaktif dan informatif untuk pengunjung.
+- **winds verse 3D** utuh di `app/gallery/` dan terbuka di `/3d` (tidak ditautkan, tidak diindeks mesin pencari). Keadaan persis saat masih menjadi halaman depan ada di tag git `windsverse-3d`. Memasangnya kembali: isi `app/page.tsx` dengan `export default () => <Gallery />` dari `./gallery/gallery`.
+- Halaman depan baru di `app/situs/`: jam yang bisa digeser (foto bar berubah siang ke malam dan seluruh halaman ikut terang atau gelap), menu lengkap dengan pemilih minuman, puisi dari sampul buku menu, foto suasana, rak buku, contoh kartu stamp, lokasi, jam buka, dan lacak pesanan.
+- Referensi yang dipakai pemilik: pevani-cafe.vercel.app. Yang diambil hanya susunan bagiannya; gambar, teks, warna, huruf, dan kodenya milik sendiri.
+- `public/situs/bar-malam.webp` adalah olahan dari foto jendela bar, bukan foto malam yang sebenarnya.
+- Sampul buku versi kecil dibuat dengan `node scripts/situs/sampul.mjs`; jalankan lagi setelah menambah buku. Buku tanpa versi kecil tetap tampil dengan gambar aslinya.
+- Berkas di `/situs/` memakai `?v=1`; naikkan angkanya bila isinya diganti.
