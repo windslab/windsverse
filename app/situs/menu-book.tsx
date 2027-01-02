@@ -15,14 +15,14 @@ export function MenuBook({ data }: { data: PublicData | null }) {
   const section = useRef<HTMLElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     arrived = useRef(0);
-  const [place, setPlace] = useState({ leaf: 0, side: 1 }),
+  const [leaf, setLeaf] = useState(0),
     [shown, setShown] = useState<'wait' | 'on' | 'none'>('wait');
   const pages = useMemo(
     () =>
       data ? bookPages(data.categories as Category[], data.products as unknown as Product[]) : [],
     [data],
   );
-  const note = (made: BookStage) => setPlace({ leaf: made.leaf, side: made.side });
+  const note = (made: BookStage) => setLeaf(made.leaf);
   const follow = (made: BookStage, p: number) => {
     made.arrive(smooth(0.02, 0.4, p));
     if (p > 0.5 && !made.leaf) made.turn(1);
@@ -60,8 +60,8 @@ export function MenuBook({ data }: { data: PublicData | null }) {
     note(made);
   };
   const held = useRef<{ id: number; x: number; y: number; by: number } | null>(null);
-  const first = place.leaf === 0,
-    last = place.leaf === SHEETS + 1;
+  const first = leaf === 0,
+    last = leaf === SHEETS + 1;
   if (shown === 'none') return null;
   return (
     <section className={styles.book} ref={section} aria-label="Buku menu">
@@ -92,8 +92,7 @@ export function MenuBook({ data }: { data: PublicData | null }) {
             );
             if (h?.id !== e.pointerId || !made) return;
             h.by = (e.clientX - h.x) / Math.min(box.width * 0.7, 620);
-            // On a phone a swipe may only go to the other page, without a leaf to turn.
-            if (!made.narrow && Math.abs(h.by) > 0.02) made.drag(Math.max(-1, Math.min(1, h.by)));
+            if (Math.abs(h.by) > 0.02) made.drag(Math.max(-1, Math.min(1, h.by)));
           }}
           onPointerUp={(e) => {
             const h = held.current,
@@ -108,7 +107,7 @@ export function MenuBook({ data }: { data: PublicData | null }) {
                 (e.clientX - box.left) / box.width,
                 (e.clientY - box.top) / box.height,
               );
-              if (hit) step(made.narrow && made.leaf ? 1 : hit);
+              if (hit) step(hit);
             }
           }}
           onPointerCancel={() => {

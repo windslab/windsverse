@@ -20,12 +20,12 @@ export const isNight = (at: number) => at >= DUSK || at < FIRST - 0.5;
 /** Hour, colour overhead, colour behind the roof. */
 const SKY: [number, Rgb, Rgb][] = [
   [5, hex('1b2440'), hex('5a4a63')],
-  [6, hex('8fb0cf'), hex('ffd9b0')],
-  [7.5, hex('9cc8e4'), hex('ffeccd')],
-  [10, hex('8ec5e8'), hex('e3f1ef')],
-  [14, hex('93c6e6'), hex('eef2e6')],
-  [16, hex('a8cbe0'), hex('fbe6bd')],
-  [17.2, hex('c9bcc4'), hex('ffc98a')],
+  [6, hex('7fa9ad'), hex('ffdcae')],
+  [7.5, hex('6fb0b4'), hex('fbe9c4')],
+  [10, hex('4fa0b0'), hex('cfe6d2')],
+  [14, hex('459bae'), hex('d6e8cf')],
+  [16, hex('74a9aa'), hex('f6e0b0')],
+  [17.2, hex('b9a099'), hex('ffc27c')],
   [17.9, hex('b58a9c'), hex('ffa867')],
   [18.15, hex('4c4268'), hex('c9705c')],
   [18.8, hex('252b4f'), hex('6b4a69')],

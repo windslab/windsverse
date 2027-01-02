@@ -52,10 +52,6 @@ export function bookStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   let width = 1,
     height = 1,
-    narrow = false,
-    /** On a phone one page fills the screen: -1 the left one, 1 the right one. */
-    side: -1 | 1 = 1,
-    eye = 0,
     rise = 0,
     leanX = 0,
     leanY = 0,
@@ -67,28 +63,15 @@ export function bookStage(canvas: HTMLCanvasElement, reduced: boolean) {
     get leaf() {
       return made.leaf;
     },
-    get side() {
-      return side;
-    },
-    get narrow() {
-      return narrow;
-    },
     fill: (pages: BookPage[]) => made.fill(pages),
-    /** One step forward or back: a leaf, or on a phone first the other page. */
+    /** One leaf forward or back. */
     step(by: 1 | -1) {
       const leaf = made.leaf;
-      if (narrow && leaf > 0) {
-        if (by > 0 && side < 0) return void (side = 1);
-        if (by < 0 && side > 0 && leaf > 1) return void (side = -1);
-      }
       if (leaf + by < 0 || leaf + by > LAST_LEAF) return;
       made.turn(leaf + by);
-      // Forward one goes on reading at the left; the first page is at the right of the cover.
-      side = by > 0 && leaf > 0 ? -1 : 1;
     },
     turn(to: number) {
       made.turn(to);
-      side = 1;
     },
     drag: (by: number) => made.drag(by),
     drop: () => made.drop(),
@@ -115,7 +98,6 @@ export function bookStage(canvas: HTMLCanvasElement, reduced: boolean) {
       made.move(dt, reduced);
       const open = made.open,
         half = GAP + W / 2;
-      eye += ((narrow && made.leaf ? side * half : 0) - eye) * ease;
       leanX += (wantX - leanX) * ease;
       leanY += (wantY - leanY) * ease;
       book.position.x = lerp(-half, 0, open);
@@ -135,15 +117,14 @@ export function bookStage(canvas: HTMLCanvasElement, reduced: boolean) {
         need = (w: number, h: number) =>
           Math.max(h, w / aspect) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
         shut = need(21, 27),
-        read = narrow ? need(17.4, 24.5) : need(35, 30.5);
-      camera.position.set(eye, 0, lerp(shut, read, open) + 2 + Math.sin(Math.PI * open) * 16);
-      camera.lookAt(eye, 0, 0);
+        read = need(36, 30.5);
+      camera.position.set(0, 0, lerp(shut, read, open) + 2 + Math.sin(Math.PI * open) * 16);
+      camera.lookAt(0, 0, 0);
       renderer.render(scene, camera);
     },
     resize() {
       width = canvas.clientWidth || 1;
       height = canvas.clientHeight || 1;
-      narrow = width / height < 0.95;
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;

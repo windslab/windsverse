@@ -1703,7 +1703,8 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - **winds verse 3D** utuh di `app/gallery/` dan terbuka di `/3d` (tidak ditautkan, tidak diindeks mesin pencari). Keadaan persis saat masih menjadi halaman depan ada di tag git `windsverse-3d`. Memasangnya kembali: isi `app/page.tsx` dengan `export default () => <Gallery />` dari `./gallery/gallery`.
 - Halaman depan baru di `app/situs/`, direvisi pada hari yang sama:
   - Layar pertama (`hero.tsx`, `cafe-stage.ts`): kafe 3D Windstopia saja, tanpa pulau, gunung, dan padang rumput. Kamera hanya memutar setengah lingkaran dari kiri ke kanan; belakang kafe tidak pernah terlihat. Jam digeser dari 06.00 sampai 24.00, atau diputar otomatis. Cahaya per jam ada di `day.ts`. Tanpa WebGL, foto bar yang tampil.
-  - Buku menu grimoire (`menu-book.tsx`, `book-stage.ts`) memakai buku dari galeri (`app/gallery/menu-book.ts`): terbuka saat digulir, lembarannya dibalik dengan geser, tekan, tombol, atau panah. Isinya dari data menu.
+  - Langit pagi dan siang bernada lukisan: hijau kebiruan dengan awan krem bertumpuk, dilukis lewat kode sendiri (`paintClouds`). Slider jam satu warna, tanpa gradasi langit.
+  - Buku menu grimoire (`menu-book.tsx`, `book-stage.ts`) memakai buku dari galeri (`app/gallery/menu-book.ts`): terbuka saat digulir, lembarannya dibalik dengan geser, tekan, tombol, atau panah. Isinya dari data menu. Di layar tegak pun kedua halaman tampil utuh.
   - Gerakan saat menggulir ada di `motion.ts`: elemen dengan `data-move` mendapat nilai `--p` dari 0 sampai 1. Bila pengunjung memilih gerakan dikurangi di perangkatnya, semuanya tampil diam.
   - Kartu WiFi, colokan, dan parkir sesuai keterangan pemilik. Reservasi belum ada.
   - Warna tombol mode gelap: kuning telur bebek `#f6a72c`, pengganti hijau.

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, Moon, Navigation, Pause, Play, RotateCcw, Sun } from 'lucide-react';
+import { ArrowDown, Navigation, Pause, Play, RotateCcw } from 'lucide-react';
 import type { Row } from '@/lib/model';
 import { hoursRange, openDays } from '@/lib/hours';
 import type { CafeStage } from './cafe-stage';
@@ -9,11 +9,6 @@ import { useScroll, useStage } from './motion';
 import styles from './site.module.css';
 
 const css = (c: number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`;
-/** The sky of the whole day, for the track of the slider. */
-const TRACK = Array.from({ length: 19 }, (_, i) => {
-  const d = dayAt(FIRST + i);
-  return css(d.top.map((v, k) => (v + d.low[k]) / 2));
-}).join(', ');
 const PAPER: Record<string, [number, number, number]> = {
   day: [250 / 255, 249 / 255, 245 / 255],
   night: [18 / 255, 20 / 255, 17 / 255],
@@ -182,11 +177,7 @@ export function Hero({
                 </button>
               )}
             </p>
-            <label
-              style={
-                { '--at': (slid - FIRST) / (LAST - FIRST), '--track': TRACK } as React.CSSProperties
-              }
-            >
+            <label style={{ '--at': (slid - FIRST) / (LAST - FIRST) } as React.CSSProperties}>
               <input
                 type="range"
                 min={FIRST}
@@ -200,7 +191,6 @@ export function Hero({
                   onSlide(Number(e.target.value));
                 }}
               />
-              <i aria-hidden>{night ? <Moon size={17} /> : <Sun size={17} />}</i>
             </label>
           </div>
         </div>

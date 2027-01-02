@@ -22,6 +22,7 @@ const skyVertex = /* glsl */ `
 const skyFragment = /* glsl */ `
   uniform vec3 top, low, ground, sunColor;
   uniform vec2 sun, size;
+  uniform sampler2D tClouds;
   uniform float night, sunOn, time, seam, turn;
   varying vec2 vUv;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -29,21 +30,25 @@ const skyFragment = /* glsl */ `
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
-  float clouds(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 3.7) * 0.28 + noise(p * 4.3 + 9.1) * 0.14 + noise(p * 8.9) * 0.08; }
   void main() {
     float y = smoothstep(seam, 1.0, vUv.y);
     vec3 c = mix(low, top, pow(y, 0.72));
     vec2 p = vec2((vUv.x - 0.5) * size.x / size.y, vUv.y);
     // The sun, or at night the moon: a soft disc in its own haze.
     float d = distance(p, sun);
-c = mix(c, sunColor, clamp(exp(-d * 4.6) * 0.62 + smoothstep(0.052, 0.044, d), 0.0, 1.0) * sunOn);
+    c = mix(c, sunColor, clamp(exp(-d * 4.6) * 0.4 + smoothstep(0.052, 0.044, d), 0.0, 1.0) * sunOn);
     float moon = distance(p, vec2(size.x / size.y * 0.5 - 0.2, 0.84));
     float crater = noise(p * 42.0) * 0.16;
     c = mix(c, vec3(0.96, 0.93, 0.84) - crater, smoothstep(0.036, 0.0335, moon) * night);
     c += vec3(0.5, 0.52, 0.62) * exp(-moon * 9.0) * 0.3 * night;
-    // Clouds drift, and slide a little as one walks round.
-    float cover = clouds(vec2(p.x * 1.5 + turn * 0.5 + time * 0.008, p.y * 4.2));
-    c = mix(c, mix(low * 1.06, vec3(1.0), 0.45), smoothstep(0.5, 0.78, cover) * 0.55 * (1.0 - night) * smoothstep(0.12, 0.5, y));
+    // Heaped clouds, lit from above and cool underneath. They drift, and slide as one walks round.
+    vec2 place = vec2(p.x * 0.5 + turn * 0.1, vUv.y);
+    // The edge wavers as if it were laid on with a dry brush.
+    place += (vec2(noise(place * vec2(90.0, 45.0)), noise(place * vec2(90.0, 45.0) + 31.0)) - 0.5) * vec2(0.007, 0.014);
+    place += (vec2(noise(place * vec2(300.0, 150.0)), noise(place * vec2(300.0, 150.0) + 9.0)) - 0.5) * vec2(0.0022, 0.0044);
+    vec4 cloud = texture2D(tClouds, place + vec2(time * 0.0014, 0.0));
+    vec3 lit = mix(vec3(1.0, 0.975, 0.9), low, 0.22), under = mix(top, low, 0.62);
+    c = mix(c, mix(under, lit, cloud.r), cloud.a * 0.96 * (1.0 - night * 0.93));
     vec2 cell = (p + vec2(turn * 0.12, 0.0)) * 62.0, id = floor(cell);
     float star = step(0.9, hash(id)), twinkle = 0.65 + 0.35 * sin(time * 1.6 + hash(id + 7.0) * 40.0);
     vec2 at = fract(cell) - 0.5 - (vec2(hash(id + 1.0), hash(id + 2.0)) - 0.5) * 0.6;
@@ -53,6 +58,73 @@ c = mix(c, sunColor, clamp(exp(-d * 4.6) * 0.62 + smoothstep(0.052, 0.044, d), 0
     c = clamp(c, 0.0, 1.2);
     gl_FragColor = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)), 1.0);
   }`;
+
+/** Cumulus clouds as gouache: heaps of round dabs with a bright top. Red is light, alpha is cloud. */
+function paintClouds() {
+  const wide = 2048,
+    high = 1024,
+    sheet = document.createElement('canvas'),
+    one = document.createElement('canvas');
+  sheet.width = one.width = wide;
+  sheet.height = one.height = high;
+  const all = sheet.getContext('2d')!,
+    g = one.getContext('2d')!;
+  let seed = 11;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  /** Middle, height of the flat base over the bottom, half width and height of the heap. */
+  const heap = (x: number, base: number, half: number, tall: number) => {
+    g.clearRect(0, 0, wide, high);
+    const y0 = high - base,
+      dabs = Math.round(260 + half * 1.4);
+    for (let i = 0; i < dabs; i++) {
+      // From the back and top to the front and bottom.
+      const along = random() + random() - 1,
+        up = (1 - i / dabs) * (0.55 + random() * 0.45),
+        room = Math.pow(1 - Math.abs(along), 0.7) * (0.72 + 0.28 * Math.sin(along * 9 + x)),
+        r = tall * (0.045 + 0.13 * random() * random()) * (0.7 + 0.7 * (1 - up)),
+        cx = wide / 2 + along * half,
+        cy = y0 - up * room * tall,
+        glow = Math.round(
+          Math.min(255, 95 + 150 * Math.pow(up, 0.7) + 45 * random() - 30 * Math.max(0, along)),
+        ),
+        dark = Math.round(glow * (0.74 + 0.16 * up)),
+        dab = g.createRadialGradient(cx - r * 0.35, cy - r * 0.5, r * 0.1, cx, cy, r);
+      dab.addColorStop(0, `rgb(${glow} 0 0)`);
+      dab.addColorStop(0.55, `rgb(${Math.round(glow * 0.92)} 0 0)`);
+      dab.addColorStop(0.9, `rgb(${dark} 0 0 / 0.85)`);
+      dab.addColorStop(1, `rgb(${dark} 0 0 / 0)`);
+      g.fillStyle = dab;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, 7);
+      g.fill();
+    }
+    // The underside thins out into the sky.
+    const thin = g.createLinearGradient(0, y0 - tall * 0.3, 0, y0 + tall * 0.12);
+    thin.addColorStop(0, 'rgb(0 0 0 / 0)');
+    thin.addColorStop(1, 'rgb(0 0 0 / 1)');
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = thin;
+    g.fillRect(0, y0 - tall * 0.3, wide, high);
+    g.globalCompositeOperation = 'source-over';
+    // Once more at either side, so that the sheet can be repeated.
+    for (const shift of [-wide, 0, wide]) all.drawImage(one, x - wide / 2 + shift, 0);
+  };
+  heap(300, 860, 150, 50);
+  heap(1180, 900, 210, 46);
+  heap(1730, 800, 130, 60);
+  heap(820, 560, 300, 250);
+  heap(1560, 500, 380, 300);
+  heap(160, 480, 330, 260);
+  heap(1130, 420, 260, 170);
+  heap(520, 400, 300, 150);
+  heap(1900, 400, 300, 160);
+  const made = new THREE.CanvasTexture(sheet);
+  made.wrapS = THREE.RepeatWrapping;
+  return made;
+}
 
 export type CafeStage = Awaited<ReturnType<typeof cafeStage>>;
 
@@ -83,6 +155,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     time: { value: 0 },
     seam: { value: 0.2 },
     turn: { value: 0 },
+    tClouds: { value: paintClouds() },
   };
   const sky = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -392,7 +465,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     uniforms.low.value.set(...d.low);
     uniforms.night.value = d.night;
     uniforms.sunOn.value = d.sun;
-    uniforms.sunColor.value.set(1, lerp(0.92, 0.62, d.warm), lerp(0.74, 0.3, d.warm));
+    uniforms.sunColor.value.set(1, lerp(0.975, 0.66, d.warm), lerp(0.88, 0.36, d.warm));
     const aspect = width / height;
     uniforms.sun.value.set(lerp(-0.4, 0.42, d.round) * aspect, 0.36 + d.height * 0.52);
     // It rises at the left of the street front and sets at the right, always a little before it.
@@ -514,6 +587,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
           m.dispose();
         }
       });
+      uniforms.tClouds.value.dispose();
       renderer.dispose();
     },
   };

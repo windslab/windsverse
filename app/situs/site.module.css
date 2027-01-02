@@ -380,50 +380,42 @@
   vertical-align: -2px;
 }
 .hours label {
-  position: relative;
   display: block;
-  height: 32px;
-}
-.hours label::before {
-  content: '';
-  position: absolute;
-  inset: 11px 0;
-  border-radius: 6px;
-  background: linear-gradient(to right, var(--track));
-  box-shadow: inset 0 0 0 1px #00000022;
 }
 .site .hours input {
   appearance: none;
   -webkit-appearance: none;
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
   height: 32px;
   min-height: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  background: none;
-  opacity: 0;
+  background: linear-gradient(
+      to right,
+      var(--leaf) calc(var(--at) * 100%),
+      var(--line) calc(var(--at) * 100%)
+    )
+    center / 100% 5px no-repeat;
   cursor: grab;
-  z-index: 1;
 }
-.hours label i {
-  position: absolute;
-  top: 0;
-  left: calc(var(--at) * (100% - 32px));
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
+.hours input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--leaf);
-  color: var(--on-leaf);
-  border: 3px solid var(--ground);
+  border: 5px solid var(--ground);
+  box-shadow: 0 0 0 2px var(--leaf);
 }
-.hours label:focus-within i {
-  outline: 3px solid var(--leaf);
-  outline-offset: 2px;
+.hours input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--leaf);
+  border: 5px solid var(--ground);
+  box-shadow: 0 0 0 2px var(--leaf);
 }
 
 /* ---- words that rise ---- */
@@ -1363,9 +1355,10 @@
   }
   .bookName {
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: center;
     align-items: start;
-    padding: 76px var(--gap) 150px !important;
+    gap: 84vw;
+    padding: 60px var(--gap) 140px !important;
     font-size: 30vw;
   }
   .bookName span:last-child {
