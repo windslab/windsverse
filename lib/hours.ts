@@ -33,6 +33,11 @@ function cafeClock(now: Date) {
   return { day, at: Number(get('hour')) * 60 + Number(get('minute')) };
 }
 
+/** The time at the cafe as a number of hours: 18.5 is half past six in the evening. */
+export const cafeHour = (now = new Date()) => cafeClock(now).at / 60;
+/** Today at the cafe, as one of WEEKDAYS. */
+export const cafeDay = (now = new Date()) => WEEKDAYS[cafeClock(now).day];
+
 /**
  * Whether the cafe is open at this moment, or null when no hours are set. Hours that end at or
  * before they start run past midnight, and then belong to the day they started on.
