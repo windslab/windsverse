@@ -17,7 +17,7 @@ scene = bpy.context.scene
 bpy.context.view_layer.update()
 roll = random.Random(20)
 LEAF = re.compile(r'^WS_(Leaf_|Croton)')
-GONE = re.compile(r'^jalan poros|^WS_Cup(\.|$)|^WS_Plywood_Panel_Seam|^WS_Seating_String_Cable|^WS_Courtyard_String_Socket|^[Ll]ampu gantung|^WS_Telescope|^Pasui')
+GONE = re.compile(r'^jalan poros|^WS_Cup(\.|$)|^WS_Plywood_Panel_Seam|^WS_Seating_String_Cable|^WS_Courtyard_String_Socket|^[Ll]ampu gantung|^WS_Telescope|^Pasui|^Cube\.041|^mesin kopi')
 # Flat prints, mirrors, glass, water, wires and round things keep their own shape.
 ASIS = re.compile(r'^(cermin|Untitled|kaca|Kolam|mesin kopi|Pasui|pohon|Lampu|lampu|Cylinder|WS_(Seating|Courtyard|Tree_F|Tele|Coffee|Deck|Garden|Tree_Ba|Raised|Book|Plywood))')
 # Flat faces with openings or books and glass that must keep fitting.
@@ -277,9 +277,30 @@ def trailing(p, out, long, tone=None):
     for k in range(int(long / .042)):
         q = p + Vector(out) * (.03 + .02 * math.sin(k * .8)) + Vector((-out[1], out[0], 0)) * (.03 * math.sin(k * .5 + p.y * 9)) - Vector((0, 0, k * .042))
         size = .5 + .5 * (1 - k * .042 / long)
-        blade(q, yaw + (1 if k % 2 else -1) * rr(.5, 1.2), rr(-.2, .3), rr(.07, .1) * size, rr(.024, .034) * size, rr(.7, 1.2), heart_, tone or mix(G['mid'], G['fresh'], rr(0, 1)), fold=.12, rows=5)
+        blade(q, yaw + (1 if k % 2 else -1) * rr(.5, 1.2), rr(-.2, .3), rr(.07, .1) * size, rr(.024, .034) * size, rr(.7, 1.2), heart_, tone or mix(G['mid'], G['fresh'], rr(0, 1)), fold=.12, rows=4)
 # Over the edge of the terrace and the walls, each bunch of its own length.
-for y in (-4.85, -4.72, -4.6, -3.55, -3.45, -2.3, -2.2, -2.08): trailing((-4.8, y, 2.98), (-1, 0, 0), rr(.25, .8))
+def climbing(p, up, out, long, lean=0):
+    """A vine that creeps up a wall or post: a wandering stem with leaves flat against it."""
+    p, up, out = Vector(p), Vector(up), Vector(out); side = up.cross(out); drift, off = lean, 0
+    for k in range(int(long / .038)):
+        drift += rr(-.35, .35) - drift * .12; off += drift * .03
+        q = p + up * (k * .038) + side * off + out * .02
+        yaw = math.atan2(out.y, out.x); size = 1 - .55 * k * .038 / long
+        for s_ in (1, -1)[: 2 if k % 3 else 1]: blade(q, yaw + (s_ if k % 2 else -s_) * rr(.5, 1.35), rr(-.3, .5), rr(.075, .11) * size, rr(.027, .037) * size, rr(.5, 1.2), heart_, mix(G['deep'], G['fresh'], rr(.2, 1)), fold=.12, rows=4)
+for y in (-4.85, -4.72, -4.6, -3.9, -3.55, -3.45, -2.9, -2.3, -2.2, -2.08): trailing((-4.8, y, 2.98), (-1, 0, 0), rr(.25, .6))
+# A hedge of them lies on the edge over the counter and spills down in bunches, long at the corners.
+for i in range(78):
+    y = -5.06 + i * .0357 + rr(-.02, .02); share = abs(y + 3.7) / 1.36
+    trailing((-4.94, y, 2.3 + rr(-.02, .03)), (-1, 0, 0), (.14 if i % 2 else .22) + .3 * (math.sin(y * 5.1) * .5 + .5) * rr(.5, 1.2) + .42 * share ** 5 * rr(.5, 1.2))
+    for k in range(2): blade((-4.9 + rr(-.03, .1), y, 2.27), rr(0, 6.28), rr(.4, 1.3), rr(.08, .13), rr(.028, .038), rr(.8, 1.5), heart_, mix(G['mid'], G['fresh'], rr(0, 1)), fold=.12, rows=4)
+# Round the corner: long ones left and right of the logo, short ones over it.
+for i in range(34):
+    x = -4.9 + i * .086 + rr(-.02, .02); over = -3.75 < x < -2.4
+    trailing((x, -5.12, 2.3 + rr(-.02, .03)), (0, -1, 0), rr(.1, .26) if over else rr(.2, 1.05))
+# Up from the ground: at the corners of the box, along the long wall and round the posts of the terrace.
+for p, up, out, long, lean in (((-4.55, -4.8, .6), (0, 0, 1), (-1, 0, 0), .62, .3), ((-4.55, -4.55, .6), (0, 0, 1), (-1, 0, 0), .5, -.3), ((-4.55, -2.85, .6), (0, 0, 1), (-1, 0, 0), .6, 0), ((-4.55, -3.1, .6), (0, 0, 1), (-1, 0, 0), .38, .2),
+        ((-4.4, -4.97, .3), (0, 0, 1), (0, -1, 0), 1.5, .1), ((-4.15, -4.97, .3), (0, 0, 1), (0, -1, 0), .95, -.3), ((-3.85, -4.97, .3), (0, 0, 1), (0, -1, 0), .7, .2), ((-2.25, -4.97, .1), (0, 0, 1), (0, -1, 0), 1.3, 0), ((-2.0, -5.0, .1), (0, 0, 1), (0, -1, 0), .9, .3), ((3.5, -5.0, .1), (0, 0, 1), (0, -1, 0), 1.1, -.2), ((-4.6, -2.07, .1), (0, 0, 1), (-1, 0, 0), 2.3, 0), ((-4.55, -2.0, .1), (0, 0, 1), (0, 1, 0), 1.7, 0), ((-2.81, -2.0, .1), (0, 0, 1), (0, 1, 0), 1.9, 0)):
+    climbing(p, up, out, long, lean)
 for x in (-2.85, -2.75, -2.62, -.05, .05, .18, .3, 1.1, 1.2): trailing((x, 5.76, 1.72), (0, 1, 0), rr(.2, .75))
 for x in (-.75, -.6, -.5, 3.6, 3.72, 3.85): trailing((x, -5.02, 2.02), (0, -1, 0), rr(.25, .8))
 for y in (.9, 1.02, 3.3, 3.4, 3.52, 5.3, 5.42): trailing((-3.0 if y > 1.5 else -.95, y, 2.5), (-1, 0, 0), rr(.15, .45))
@@ -391,11 +412,11 @@ print('PLANTS pasui leaves', count)
 # ---- things made of turned and bent pieces --------------------------------------------------------
 class Kit:
     """A mesh put together from turned parts, each with a material of the model."""
-    def __init__(self): self.v, self.f, self.m, self.mats, self.c = [], [], [], [], []
+    def __init__(self): self.v, self.f, self.m, self.mats, self.c, self.coat = [], [], [], [], [], 'Cat'
     def paint(self, mat):
         """The number of a material; '#rrggbb' is paint. Then `dry` after the corners are there."""
         self.wet = rgb(mat[1:]) if mat[0] == '#' else (1, 1, 1)
-        if mat[0] == '#': mat = 'Cat'
+        if mat[0] == '#': mat = self.coat
         if mat not in self.mats: self.mats.append(mat)
         return self.mats.index(mat)
     def dry(self): self.c += [(*self.wet, 1)] * (len(self.v) - len(self.c))
@@ -443,19 +464,10 @@ class Kit:
         self.dry()
         for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
             self.f.append(tuple(first + n for n in f)); self.m.append(which)
-    def sheet(self, rows, mat):
-        """Cloth: rows of points, seen from both sides."""
-        which, first, n = self.paint(mat), len(self.v), len(rows[0])
-        for back in (0, .006): self.v += [p + Vector((back, 0, 0)) for row in rows for p in row]
-        self.dry(); half = len(rows) * n
-        for i in range(len(rows) - 1):
-            for k in range(n - 1):
-                a = first + i * n + k; f = (a, a + 1, a + n + 1, a + n)
-                self.f += [f, tuple(x + half for x in reversed(f))]; self.m += [which, which]
     def done(self, name):
         me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in self.v], [], self.f)
         for m in self.mats: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
-        if 'Cat' in self.mats:
+        if self.coat in self.mats:
             ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', [x for c in self.c for x in c])
         me.polygons.foreach_set('material_index', self.m)
         bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -582,7 +594,7 @@ def surface(name):
 
 def shingled(name, tones, wide, long, seed):
     """Wooden shingles over a roof, one by one, wherever there is roof under all of a piece."""
-    tree, kit = surface(name), Kit()
+    tree, kit = surface(name), Kit(); kit.coat = 'Cat sirap'
     me = bpy.data.objects[name].data
     lo = [min(v.co[i] for v in me.vertices) for i in range(2)]; hi = [max(v.co[i] for v in me.vertices) for i in range(2)]
     def top(x, y):
@@ -657,6 +669,7 @@ def lampshade(kit, at, out):
     kit.turned(at, out, [(0, 0), (0, .045), (.015, .04), (.02, 0)], '#2f4a3c', 14)
     kit.tube(rounded([at, at + out * .08 + Z * .1, at + out * .24 + Z * .12, head]), .01, '#2f4a3c', 7)
     kit.turned(head + Z * .02, -Z, [(0, 0), (0, .03), (.03, .04), (.075, .12), (.082, .122), (.078, .112), (.035, .03), (.035, 0)], '#2f5a44', 20)
+    kit.turned(head - Z * .04, -Z, [(0, 0), (.01, .02), (.03, .028), (.05, .018), (.056, 0)], 'WS_Warm_Bulb', 10)
 
 kit, FRONT, RIGHT, LEFT = Kit(), -X, -Y, Y
 # The long wall at the right.
@@ -669,7 +682,7 @@ kit.tube(rounded([(-.3, -5.02, 1.76), (-.3, -5.02, 1.98), (-.75, -5.02, 2.02), (
 kit.tube(sagging((-.06, -5.03, 1.46), (2.68, -5.03, 1.2), .1), .006, '#3a3d3a', 5)
 for k, (x, z, w, h) in enumerate([(-1.75, 1.35, .26, .36), (-1.45, 1.26, .2, .28), (.2, .95, .24, .33)]):
     paper(kit, (x, -5.0 if x < -1.2 else -5.005, z), RIGHT, w, h, [['#e8dcba', '#c0573d', '#4a4a42'], ['#c9dccb', '#2f5a44', '#e9b44c'], ['#e9b44c', '#f3ead0', '#54483c']][k], k)
-lampshade(kit, (-2.05, -5.0, 1.8), RIGHT); lampshade(kit, (2.3, -5.0, 1.85), RIGHT)
+lampshade(kit, (-3.07, -4.965, 1.8), RIGHT); lampshade(kit, (2.3, -5.0, 1.85), RIGHT)
 # The wall at the left.
 kit.tube(rounded([(-1.1, 5.66, 2.44), (-1.1, 5.8, 2.3), (-1.1, 5.8, .9), (-1.0, 5.8, .75), (-1.0, 5.8, .05)]), .03, '#8b9a8c', 10)
 for z in (1.5, .5): kit.slab((-1.1 if z > 1 else -1.0, 5.775, z), (.045, .035, .011), '#5b6a61', (X, Y, Z), .002)
@@ -677,11 +690,12 @@ for k, (x, z, w, h) in enumerate([(-2.35, 1.08, .3, .42), (-1.98, 1.15, .22, .3)
     paper(kit, (x, 5.757, z), LEFT, w, h, [['#dfe3cc', '#3f7460', '#54483c'], ['#d98a4b', '#f3ead0', '#6b3b2a'], ['#f0e4c3', '#b5452f', '#3f7460'], ['#e9b44c', '#2f5a44', '#f3ead0']][k], k + 1)
 meter(kit, (.85, 5.79, 1.2), LEFT, .12)
 kit.tube(rounded([(.85, 5.77, 1.32), (.85, 5.77, 1.62), (-.6, 5.77, 1.58), (-1.06, 5.77, 1.62)]), .008, '#3a3d3a', 6)
-lampshade(kit, (-.35, 5.75, 1.4), LEFT)
+lampshade(kit, (-.35, 5.75, 1.4), LEFT); lampshade(kit, (-2.5, 5.62, 1.38), RIGHT)
 # The wall of the upper room over the courtyard.
 meter(kit, (-.82, -1.825, 2.72), LEFT, .11)
 kit.tube(rounded([(-.82, -1.85, 2.83), (-.82, -1.85, 3.85), (-1.0, -1.8, 4.0)]), .008, '#2e302e', 6)
 lampshade(kit, (-.74, -1.86, 3.35), LEFT)
+lampshade(kit, (-1.05, -4.82, 3.5), FRONT); lampshade(kit, (-1.05, -2.35, 3.5), FRONT)
 
 # On the roof: an aerial, a dish and a tank for water.
 def mast(x, y, h, lean=.03):
@@ -727,16 +741,11 @@ kit.tube(rounded([pole + Vector((-.1, .05, 4.9)), pole + Vector((-.14, .06, 4.4)
 arm_ = [pole + Vector((-.1, 0, 4.9)), pole + Vector((-.3, 0, 5.25)), pole + Vector((-.95, 0, 5.38)), pole + Vector((-1.15, 0, 5.34))]
 kit.tube(rounded(arm_, 8), .02, '#6c746d', 8)
 kit.turned(arm_[-1] + Z * .05, (-.25, 0, -1), [(0, 0), (.0, .05), (.05, .075), (.09, .15), (.1, .15), (.092, .13), (.05, .05), (.05, 0)], '#59625c', 20)
+kit.turned(arm_[-1] - Z * .04, -Z, [(0, 0), (.01, .03), (.03, .045), (.055, .03), (.065, 0)], 'WS_Warm_Bulb', 12)
 # Wires from the pole to the house, none as taut as the next.
 for p, q, s in (((-2.38, -.8, 6.3), (-1.02, -1.8, 4.02), .32), ((-2.4, -.8, 6.15), (-1.0, -1.8, 3.98), .5), ((-2.42, -.55, 5.9), (-1.49, 5.2, 2.5), .55)):
     kit.tube(sagging(p, q, s), .0085, '#2e302e', 5)
 
-# The edge of the terrace: a striped valance with a wavy hem, a little faded.
-n, y0, y1 = 20, -4.98, -1.92
-for k in range(n):
-    w = (y1 - y0) / n; y = y0 + (k + .5) * w; fall = .2 + rr(-.012, .012)
-    tone = tinted('#3d6a50' if k % 2 else '#efe6cf', .07); out_ = .06 + .012 * math.sin(k * 1.7)
-    kit.sheet([[Vector((-4.755 - out_ * t - .01 * math.sin(s * math.pi), y + (s - .5) * w, 2.45 - (fall + (.035 * math.sin(s * math.pi) if t == 1 else 0)) * t)) for s in (0, .25, .5, .75, 1)] for t in (0, .5, 1)], tone)
 # Crates, a can and a bucket where somebody put them down.
 dg = bpy.context.evaluated_depsgraph_get()
 def ground(x, y, under=1.0):
@@ -761,6 +770,232 @@ x, y = -2.95, .85; z = ground(x, y)
 kit.turned((x, y, z), Z, [(0, 0), (0, .09), (.2, .115), (.205, .122), (.215, .122), (.215, .11), (.03, .08), (.03, 0)], '#b5573c', 22)
 kit.tube([Vector((x + .03 + .05 * math.sin(t), y + math.cos(t) * .118, z + .205 + .03 * math.sin(t))) for t in [k * math.pi / 12 for k in range(13)]], .005, '#6f6a60', 5)
 kit.done('Benda kecil')
+# ---- light after dark --------------------------------------------------------------------------------
+def bulb(kit, at, r=.028):
+    at = Vector(at); kit.turned(at + Z * r, -Z, [(0, 0), (r * .3, r * .7), (r, r), (r * 1.7, r * .7), (r * 2, 0)], BULB, 10)
+# Over the terrace: three strings between the roof and two thin posts on the ledge.
+kit = Kit()
+ends = [Vector(p) for p in ((-1.95, -4.98, 4.18), (-4.66, -5.0, 4.0), (-4.66, -1.84, 4.05), (-1.95, -1.66, 4.14))]
+for p in ends[1:3]:
+    kit.rod((p.x, p.y, 3.0), p + Z * .04, .016, STEEL, 10); kit.slab((p.x, p.y, 3.03), (.045, .045, .01), STEEL, (X, Y, Z), .002)
+for (a, b), n, sag in zip(zip(ends, ends[1:]), (8, 9, 8), (.3, .36, .26)):
+    line = sagging(a, b, sag, 48); kit.tube(line, .009, STEEL)
+    for i in range(n):
+        t = (i + .5 + rr(-.08, .08)) / n * 48; q = line[int(t)].lerp(line[int(t) + 1], t % 1)
+        kit.turned(q + Z * .012, (rr(-.08, .08), rr(-.08, .08), -1), [(0, 0), (0, .014), (.05, .02), (.056, .018), (.056, 0)], STEEL, 10); bulb(kit, q - Z * .072, .026)
+kit.done('Lampu balkon')
+
+# Round the trunk and out along the branches of the tree, wound by hand, never at the same pitch.
+kit, bark = Kit(), surface('pohon pasui')
+WAYS = [
+    [(1.6, -1.83, .18), (1.65, -1.81, .5), (1.69, -1.62, .85), (1.72, -1.5, 1.2), (2.0, -1.66, 1.55), (2.05, -1.71, 1.9), (2.03, -1.58, 2.25), (2.12, -1.63, 2.6), (2.1, -1.58, 2.95), (2.16, -1.38, 3.3), (2.31, -1.4, 3.65), (2.27, -1.42, 4.1)],
+    [(1.86, -1.87, .8), (1.95, -1.94, 1.2), (2.0, -1.96, 1.55), (2.1, -1.97, 1.9), (2.0, -1.93, 2.25), (1.95, -1.81, 2.6), (1.81, -1.78, 2.95), (1.78, -1.76, 3.3), (1.83, -1.62, 3.65)],
+    [(1.6, -1.58, 1.5), (1.71, -1.45, 1.9), (1.55, -1.33, 2.25), (1.57, -1.18, 2.6), (1.38, -1.08, 2.95), (1.41, -.96, 3.3)],
+    [(1.5, -2.0, .75), (1.33, -2.13, 1.2), (1.3, -2.15, 1.35)]]
+for w, way in enumerate(WAYS):
+    way = [Vector(p) for p in way]; long = sum((b - a).length for a, b in zip(way, way[1:]))
+    turn, line, n = rr(0, 6), [], int(long / .016)
+    for i in range(n):
+        t = i / n * (len(way) - 1); k = int(t); c = way[k].lerp(way[k + 1], t - k)
+        # Now close together, now drawn on along the wood.
+        turn += .016 / (.024 + .02 * (1 + math.sin(i * .05 + w * 2)))
+        d = Vector((math.cos(turn), math.sin(turn), 0)); hit = bark.ray_cast(c, d)
+        far = min(hit[3] if hit[0] else .1, .36)
+        line.append((c + d * (far + .012), d))
+    # Pulled tight: the wire bridges the hollows.
+    pts = [p for p, _ in line]
+    for _ in range(3): pts = [pts[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(pts, pts[1:], pts[2:])] + [pts[-1]]
+    kit.tube(pts, .0055, '#2b302c', 4)
+    gone = 0
+    for (a, (_, d)), b in zip(zip(pts, line), pts[1:]):
+        gone += (b - a).length
+        if gone > .19: bulb(kit, b + d * .014 - Z * .012, .0165); gone = rr(-.04, .05)
+for line, a, b in limbs[3:60:4]:
+    low = [p - Z * (a + (b - a) * i / 5 + .008) for i, p in enumerate(line)]
+    fine = [low[i].lerp(low[i + 1], t / 4) for i in range(5) for t in range(4)] + [low[-1]]
+    kit.tube(fine, .005, '#2b302c', 4)
+    for p in fine[2::3]: bulb(kit, p - Z * .035, .0165)
+kit.done('Lampu pohon')
+
+# Along the pavement and round the pond.
+kit = Kit()
+x, y, z = -6.2, 2.95, .5
+kit.turned((x, y, z), Z, [(0, 0), (0, .1), (.04, .1), (.06, .07), (.3, .055), (.33, .065), (.36, .04), (.38, 0)], '#33463d', 16)
+neck = [Vector((x, y, z + .3)), Vector((x, y, 2.5))] + [Vector((x + .22 - math.cos(t) * .22, y, 2.5 + math.sin(t) * .26)) for t in [k * math.pi / 14 for k in range(1, 14)]]
+kit.tube(neck, .026, '#33463d', 10)
+head = neck[-1] - Z * .03
+for z_ in (1.2, 2.2): kit.turned((x, y, z_), Z, [(0, .02), (0, .038), (.03, .038), (.03, .02)], '#4b6156', 12)
+kit.turned(head + Z * .05, -Z, [(0, 0), (0, .03), (.05, .045), (.09, .12), (.13, .15), (.14, .15), (.13, .135), (.08, .04), (.08, 0)], '#33463d', 20); bulb(kit, head - Z * .07, .045)
+def low_lamp(x, y, h=.5):
+    z = ground(x, y, 1.0)
+    kit.turned((x, y, z), Z, [(0, 0), (0, .06), (.025, .06), (.03, .035), (h - .14, .032), (h - .13, .055), (h - .115, .055), (h - .115, 0)], '#33463d', 14)
+    for k in range(4):
+        a = k * math.pi / 2; kit.rod((x + math.cos(a) * .045, y + math.sin(a) * .045, z + h - .12), (x + math.cos(a) * .045, y + math.sin(a) * .045, z + h), .005, '#33463d', 5)
+    kit.turned((x, y, z + h - .005), Z, [(0, 0), (0, .07), (.012, .072), (.05, .02), (.055, 0)], '#33463d', 16); bulb(kit, (x, y, z + h - .06), .03)
+for x, y, h in ((-5.5, -2.5, .62), (-5.5, -4.4, .62), (-5.5, .95, .62), (-2.68, 3.45, .5), (-4.1, 3.42, .46)): low_lamp(x, y, h)
+kit.done('Lampu taman')
+
+# ---- the pavement -------------------------------------------------------------------------------------
+kit = Kit()
+walk = surface('trotoar')
+def paved(x, y):
+    hit = walk.ray_cast(Vector((x, y, 2)), -Z); return hit[0].z if hit[0] and hit[1].z > .7 else None
+def stone(x0, x1, y0, y1, tone, up=.012, gap=.008, tip=.004):
+    at = [paved(x, y) for x in (x0 + .03, x1 - .03) for y in (y0 + .03, y1 - .03)]
+    if None in at or max(at) - min(at) > .07: return
+    u = Vector((x1 - x0, 0, (at[2] + at[3] - at[0] - at[1]) / 2)).normalized(); v = Vector((0, y1 - y0, (at[1] + at[3] - at[0] - at[2]) / 2)).normalized()
+    u = (u + Z * rr(-tip, tip) * 3).normalized(); n = u.cross(v).normalized()
+    kit.slab(Vector(((x0 + x1) / 2, (y0 + y1) / 2, sum(at) / 4)) + n * (up - .02 + rr(-.003, .004)), ((x1 - x0) / 2 - gap, (y1 - y0) / 2 - gap, .025), tone, (u, v, n), .005)
+FROM, TO = -5.58, 5.68
+y = FROM; k = 0
+while y < TO:  # kerb stones, painted in turns long ago
+    w = min(rr(.44, .54), TO - y)
+    stone(-6.56, -6.37, y, y + w, tinted('#e9e4d5' if k % 2 else '#4a514d', .07), .05, .006); y += w; k += 1
+tones = ['#b9ae98', '#a89e8b', '#c4b79f', '#9d978a', '#b3a48c', '#aaa79b', '#b58e70', '#a57f66']
+for x0, x1 in ((-6.36, -6.15), (-6.15, -5.93), (-5.72, -5.5), (-5.5, -5.3)):
+    y = FROM + rr(0, .1)
+    while y < TO:
+        w = min(rr(.2, .46), TO - y)
+        if w > .09 and roll.random() > .015:
+            if w > .34 and roll.random() < .22:  # a stone that broke in two
+                m = y + w * rr(.35, .65); tone = tinted(roll.choice(tones), .08); stone(x0, x1, y, m, tone, gap=.005, tip=.01); stone(x0, x1, m, y + w, tone, gap=.005, tip=.012)
+            else: stone(x0, x1, y, y + w, tinted(roll.choice(tones), .08))
+        y += w
+y = FROM
+while y < TO - .2:  # the yellow guiding tiles, with their ridges
+    if roll.random() > .04:
+        tone = tinted('#d9a63f' if roll.random() < .85 else '#b98f4a', .08); stone(-5.93, -5.72, y, y + .21, tone, .014, .005)
+        z = paved(-5.82, y + .1)
+        if z and paved(-5.82, y + .02) and abs(paved(-5.82, y + .02) - z) < .02:
+            for s in (-1, 0, 1): kit.slab((-5.825 + s * .058, y + .105, z + .022), (.014, .082, .006), tone, (X, Y, Z), .002)
+    y += .21
+# A cover, a grating by the kerb, and a few pebbles.
+x, y = -6.14, -1.05; z = paved(x, y) + .016
+kit.turned((x, y, z), Z, [(0, .2), (.012, .2), (.014, .185), (.008, .18), (.01, .17), (.012, 0)], '#59605c', 30)
+for k in range(6):
+    a = k * math.pi / 6; d = Vector((math.cos(a), math.sin(a), 0)); kit.slab(Vector((x, y, z + .014)), (.15, .008, .004), '#6d7570', (d, Z.cross(d), Z), 0)
+for y in (1.35, -3.9):
+    z = paved(-6.25, y) + .016; kit.slab((-6.25, y, z), (.085, .2, .008), '#3b413e', (X, Y, Z), .002)
+    for k in range(9): kit.slab((-6.25, y - .17 + k * .0425, z + .012), (.075, .011, .006), '#727a74', (X, Y, Z), .001)
+for k in range(46):
+    x, y = rr(-6.35, -5.35), rr(-5.3, 5.5); z = paved(x, y)
+    if z: r = rr(.008, .02); kit.turned((x, y, z + .012), Z, [(0, r), (r * .7, r * .8), (r, 0)], tinted(roll.choice(tones), .15), 6)
+kit.done('Batu trotoar')
+
+# ---- the sign over the stone fence: frame, face and print are one thing ---------------------------------
+kit = Kit()
+face = bpy.data.materials.new('WS_Sign_Face'); face.use_nodes = True
+next(n for n in face.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = (.9, .87, .78, 1)
+x, y, z, w, h = -5.17, -1.58, 1.52, .5, .235
+kit.slab((x + .01, y, z), (.055, w - .02, h - .02), STEEL, (X, Y, Z), 0)
+kit.slab((x - .05, y, z), (.012, w - .025, h - .025), 'WS_Sign_Face', (X, Y, Z), 0)
+for s in (-1, 1):
+    kit.slab((x, y, z + s * h), (.075, w + .02, .02), STEEL, (X, Y, Z), .002); kit.slab((x, y + s * w, z), (.075, .02, h + .02), STEEL, (X, Y, Z), .002)
+    for t in (-1, 1): kit.turned((x - .074, y + s * (w - .0), z + t * h), -X, [(0, .009), (.004, .008), (.005, 0)], ALU, 8)
+    kit.slab((x, y + s * .16, z - h - .05), (.03, .03, .05), STEEL, (X, Y, Z), .002)
+kit.tube(rounded([(x + .06, y + .3, z - .1), (x + .12, y + .3, z - .2), (x + .1, y + .42, z - .55), (x + .05, y + .44, .62)]), .008, '#2e302e', 6)
+kit.done('Neon box')
+def printed(name, way, size=None, middle=None):
+    """A print lies on what is behind it like paint, over every bump."""
+    o = bpy.data.objects[name]; me = o.data; me.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+    bm = bmesh.new(); bm.from_mesh(me)
+    lo, hi = box(list(bm.verts)); c = (lo + hi) / 2
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=14, use_grid_fill=True)
+    for v in bm.verts:
+        p = (v.co - c) * (size or 1) + (Vector(middle) if middle else c)
+        hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), p - way * .12, way, distance=.3)
+        v.co = p if not hit[0] else hit[1] - way * .003
+    bm.to_mesh(me); bm.free()
+for o in ('Untitled_Artwork', 'Untitled_Artwork.001', 'Untitled_Artwork.002'): bpy.data.objects[o].hide_viewport = True
+bpy.context.view_layer.update()
+printed('Untitled_Artwork.001', X, 1.2, (x - .09, y, z)); printed('Untitled_Artwork.002', Y); printed('Untitled_Artwork', X)
+for o in ('Untitled_Artwork', 'Untitled_Artwork.001', 'Untitled_Artwork.002'): bpy.data.objects[o].hide_viewport = False
+
+# ---- behind the counter: a small kitchen's worth of coffee -----------------------------------------------
+kit, TOP = Kit(), 1.262
+def cup(at, r=.024, tone='#f1ebdc', handle=None):
+    at = Vector(at); kit.turned(at, Z, [(0, 0), (0, r * .62), (r * .5, r * .9), (r * 1.5, r), (r * 1.5, r * .86), (r * .5, r * .7), (r * .4, 0)], tone, 14)
+    if handle is not None:
+        d = Vector((math.cos(handle), math.sin(handle), 0)); kit.tube([at + d * (r * .95 + math.sin(t) * r * .55) + Z * (r * .8 - math.cos(t) * r * .45) for t in [k * math.pi / 8 for k in range(9)]], r * .13, tone, 5)
+def holder(at, o, s, long=.13):
+    """A portafilter: basket, two spouts, and the handle one locks it in with."""
+    kit.turned(at, -Z, [(0, 0), (0, .036), (.008, .038), (.014, .034), (.03, .03), (.036, 0)], ALU, 20)
+    kit.rod(at + o * .03 - Z * .014, at + o * .06 - Z * .016, .007, ALU, 8)
+    kit.turned(at + o * .055 - Z * .016, (o - Z * .1), [(0, 0), (0, .008), (.012, .012), (long * .5, .0105), (long - .012, .014), (long - .002, .011), (long, 0)], '#5a3a26', 12)
+    for k in (-1, 1): kit.rod(at - Z * .034 + s * k * .003, at - Z * .052 + s * k * .013, .0045, ALU, 7)
+def espresso(x, y, out):
+    o = Vector(out).normalized(); s = o.cross(Z).normalized(); at = Vector((x, y, TOP)); body, dark = '#c9ccc3', '#2f3330'
+    put = lambda a, b, c: at + s * a + o * b + Z * c
+    for a in (-1, 1):
+        for b in (-1, 1): kit.turned(put(a * .1, b * .1, 0), Z, [(0, 0), (0, .012), (.012, .01), (.012, 0)], dark, 8)
+    kit.slab(put(0, 0, .027), (.125, .13, .016), body, (s, o, Z), 0)
+    kit.slab(put(0, .052, .045), (.108, .068, .003), dark, (s, o, Z), 0)
+    for k in range(9): kit.slab(put(-.096 + k * .024, .052, .05), (.005, .064, .0025), ALU, (s, o, Z), 0)
+    kit.slab(put(0, -.07, .165), (.125, .06, .125), body, (s, o, Z), 0)
+    kit.slab(put(0, .03, .262), (.125, .06, .034), body, (s, o, Z), 0)
+    kit.slab(put(0, -.01, .3), (.128, .123, .005), dark, (s, o, Z), 0)
+    kit.slab(put(0, -.142, .17), (.095, .016, .11), '#a9c6c9', (s, o, Z), 0)
+    group = put(-.03, .05, .228); kit.turned(group, -Z, [(0, 0), (0, .034), (.03, .036), (.034, .042), (.046, .042), (.046, 0)], ALU, 22)
+    holder(group - Z * .046, (o + s * -.25).normalized(), s)
+    dial = put(.068, .09, .262); kit.turned(dial, o, [(0, .024), (.006, .024), (.007, .02), (.003, .019), (.003, 0)], dark, 18); kit.turned(dial + o * .003, o, [(0, .018), (.001, 0)], '#f1ebdc', 16)
+    kit.rod(dial + o * .005, dial + o * .005 + (s * .6 + Z * .8) * .014, .0012, '#b5452f', 4)
+    for k, c in enumerate(('#e9b44c', '#f1ebdc', '#f1ebdc')): kit.turned(put(-.095 + k * .035, .09, .262), o, [(0, .009), (.005, .008), (.006, 0)], c, 10)
+    kit.turned(put(.125, 0, .25), s, [(0, .008), (.014, .008), (.015, .018), (.032, .016), (.034, 0)], dark, 12)
+    kit.tube(rounded([put(.1, .085, .232), put(.112, .1, .2), put(.118, .115, .085)]), .0048, ALU, 7)
+    for k in range(5): cup(put(-.085 + (k % 3) * .058, -.05 + (k // 3) * .06, .306), .022, ['#f1ebdc', '#e6dcc6', '#3f6b56'][k % 3], k * 1.3)
+    for a in (-1, 1): kit.rod(put(a * .118, -.12, .322), put(a * .118, .1, .322), .003, ALU, 5)
+    cup(group - Z * .176 + o * 0, .02, '#f1ebdc', .8)
+def grinder(x, y, out):
+    o = Vector(out).normalized(); s = o.cross(Z).normalized(); at = Vector((x, y, TOP)); put = lambda a, b, c: at + s * a + o * b + Z * c
+    kit.slab(put(0, .02, .01), (.06, .085, .01), '#2f3330', (s, o, Z), 0)
+    kit.turned(put(0, -.02, .02), Z, [(0, 0), (0, .05), (.01, .054), (.12, .05), (.13, .056), (.165, .056), (.17, .05), (.172, 0)], '#3a3f3b', 22)
+    kit.turned(put(0, -.02, .15), Z, [(0, .057), (.004, .059), (.012, .059), (.016, .057)], '#d9a63f', 22)
+    kit.turned(put(0, -.02, .192), Z, [(0, 0), (0, .032), (.05, .062), (.1, .064), (.1, .06), (.06, .05), (.058, 0)], '#b9ccc6', 22)
+    kit.turned(put(0, -.02, .235), Z, [(0, .046), (.012, .057), (.025, .05), (.028, 0)], '#4a2c1c', 16)
+    kit.turned(put(0, -.02, .292), Z, [(0, 0), (0, .068), (.01, .068), (.016, .05), (.018, .012), (.03, .012), (.031, 0)], '#2f3330', 20)
+    kit.slab(put(0, .045, .135), (.02, .022, .018), '#2f3330', (s, o, Z), 0); kit.turned(put(0, .055, .12), -Z, [(0, .012), (.03, .009), (.03, 0)], '#2f3330', 10)
+    kit.turned(put(0, .055, .02), Z, [(0, 0), (0, .03), (.045, .034), (.045, .03), (.03, .026), (.03, 0)], ALU, 18); kit.turned(put(0, .055, .05), Z, [(0, .027), (.008, .012), (.012, 0)], '#4a2c1c', 12)
+    kit.turned(put(.056, -.02, .08), s, [(0, .01), (.006, .01), (.007, 0)], '#b5573c', 10)
+# In the open window, turned sideways to the one who works there, so that one sees the handle too.
+espresso(-4.37, -3.86, (-.42, 1, 0)); grinder(-4.38, -4.1, (.22, 1, 0))
+# (The aisle behind is cut out of a solid block: this closes its side again.)
+kit.slab((-3.1, -3.64, .91), (1.13, .008, .31), '#e9e4d6', (X, Y, Z), .002)
+# On the mat beside them: tamper, a second holder, jug, knock box, scales and a cloth.
+kit.slab((-4.2, -3.28, TOP + .004), (.1, .075, .004), '#2f3330', (X, Y, Z), .002)
+holder(Vector((-4.2, -3.26, TOP + .05)), Vector((-.3, -1, 0)).normalized(), Vector((1, -.3, 0)).normalized(), .11)
+kit.turned((-4.13, -3.33, TOP + .008), Z, [(0, 0), (0, .028), (.012, .028), (.016, .01), (.03, .009), (.045, .017), (.06, .014), (.063, 0)], '#6b4630', 16)
+q = Vector((-4.05, -3.18, TOP)); kit.turned(q, Z, [(0, 0), (0, .036), (.03, .038), (.065, .028), (.085, .033), (.085, .03), (.06, .025), (.05, 0)], ALU, 18)
+kit.tube([q + Vector((-.3, -.95, 0)).normalized() * (.03 + math.sin(t) * .03) + Z * (.045 + math.cos(t) * .026) for t in [k * math.pi / 9 for k in range(10)]], .0045, ALU, 6)
+kit.slab((-3.5, -3.45, TOP + .035), (.05, .06, .035), '#2f3330', (X, Y, Z), .003); kit.rod((-3.55, -3.45, TOP + .072), (-3.45, -3.45, TOP + .072), .01, '#6b4630', 10)
+kit.slab((-4.33, -3.5, TOP + .008), (.055, .05, .008), '#e6e1d3', (X, Y, Z), .001); kit.slab((-4.375, -3.5, TOP + .018), (.006, .03, .002), '#37423c', (X, Y, Z), 0); cup((-4.315, -3.5, TOP + .016), .024, '#3f6b56', 2)
+kit.slab((-3.6, -3.24, TOP + .006), (.06, .045, .006), '#d9d2bd', (X, Y, Z), .005); kit.slab((-3.6, -3.215, TOP + .013), (.06, .008, .002), '#b5573c', (X, Y, Z), .002)
+# Cups, sugar, beans, cakes under glass and a small plant where one orders.
+for i, (y, n) in enumerate(((-4.72, 4), (-4.63, 3), (-4.55, 2))):
+    for k in range(n): cup((-4.33 + (i % 2) * .05, y, TOP + k * .026), .029, ['#f1ebdc', '#d8c4a0', '#3f6b56'][i])
+q = Vector((-4.33, -4.33, TOP)); kit.turned(q, Z, [(0, 0), (0, .05), (.008, .05), (.01, .012), (.05, .012), (.055, .09), (.062, .092), (.062, 0)], '#8a5f3e', 22)
+for k in range(5):
+    a = k * 1.26; kit.turned(q + Vector((math.cos(a) * .05, math.sin(a) * .05, .062)), Z, [(0, 0), (0, .022), (.012, .026), (.022, .02), (.026, 0)], ['#b9773d', '#5a3423', '#d09a55'][k % 3], 10)
+for i, (y, t) in enumerate(((-3.13, '#c9955c'), (-3.22, '#a9744a'), (-3.31, '#5f7f63'))):
+    kit.slab((-3.9, y, TOP + .07), (.022, .036, .07), t, (X, Y, Z), .004); kit.slab((-3.9, y, TOP + .147), (.005, .036, .01), tinted(t), (X, Y, Z), .003); kit.slab((-3.925, y, TOP + .065), (.002, .022, .026), '#f1ebdc', (X, Y, Z), .001)
+for i, (y, t) in enumerate(((-3.58, '#8b4a1c'), (-3.51, '#e3c98a'), (-3.44, '#a8542a'))):
+    kit.turned((-3.9, y, TOP), Z, [(0, 0), (0, .026), (.1, .026), (.125, .011), (.15, .011), (.152, 0)], t, 14); kit.turned((-3.9, y, TOP + .04), Z, [(0, .0268), (.045, .0268)], '#f1ebdc', 14)
+    kit.rod((-3.9, y, TOP + .15), (-3.9, y, TOP + .185), .005, '#2f3330', 6); kit.rod((-3.892, y, TOP + .182), (-3.935, y, TOP + .178), .006, '#2f3330', 6)
+# A little board with drawings, notes on the fridge, and cups on hooks.
+u = Vector((.25, 0, 1)).normalized(); kit.slab((-4.42, -3.24, TOP + .075), (.006, .07, .075), '#6b4630', (u.cross(Y) * -1, Y, u), .002); kit.slab((-4.428, -3.24, TOP + .075), (.003, .06, .064), '#2f3a34', (u.cross(Y) * -1, Y, u), 0)
+for k in range(4): kit.slab((-4.45 + k * .0065, -3.24 + (k % 2) * .008, TOP + .035 + k * .026), (.002, .04 - k * .004, .003), '#e6dcc6', (X, Y, Z), 0)
+for k, (y, z, w, h) in enumerate(((-4.52, 1.6, .09, .12), (-4.68, 1.64, .08, .08), (-4.66, 1.47, .1, .13), (-4.5, 1.42, .07, .07))): paper(kit, (-3.675, y, z), FRONT, w, h, [['#f0e4c3', '#3f7460', '#54483c'], ['#e9b44c', '#b5452f', '#54483c']][k % 2], k)
+kit.rod((-3.62, -3.62, 1.82), (-3.62, -3.06, 1.82), .006, STEEL, 7)
+for y in (-3.58, -3.1): kit.rod((-3.62, y, 1.82), (-3.62, y, 1.97), .004, STEEL, 5)
+for k in range(5):
+    y = -3.55 + k * .1; kit.tube([Vector((-3.62, y, 1.826)) + Vector((0, math.sin(t) * .012, -.014 - math.cos(t) * -.012)) for t in [k_ * .5 for k_ in range(9)]], .0025, STEEL, 4); cup((-3.62, y, 1.755), .026, ['#f1ebdc', '#3f6b56', '#c9773f', '#e9b44c', '#f1ebdc'][k], rr(1, 2))
+# Small enamel lamps over the counter, each on its own length of cord.
+for x, y, z in ((-4.33, -4.5, 1.76), (-4.33, -4.0, 1.73), (-4.31, -3.5, 1.77), (-3.35, -3.3, 1.75)):
+    kit.rod((x, y, z + .05), (x, y, 1.97), .004, '#2e302e', 5); kit.turned((x, y, z + .065), -Z, [(0, 0), (0, .014), (.02, .02), (.05, .06), (.06, .062), (.056, .054), (.03, .016), (.03, 0)], ['#2f5a44', '#c9773f'][roll.random() < .3], 18); bulb(kit, (x, y, z + .005), .02)
+kit.done('Isi box lantai 1')
+
+# The pavement under the stones is plain concrete.
+me = bpy.data.objects['trotoar'].data; plain = bpy.data.materials.new('Trotoar concrete')
+for k in range(len(me.materials)): me.materials[k] = plain
 
 print('POTS', len(seen), 'BEDS', len(beds))
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_apply=True, export_image_format='WEBP', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_yup=True, export_animations=False)

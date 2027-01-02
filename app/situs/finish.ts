@@ -170,14 +170,14 @@ export function finish(model: THREE.Object3D) {
           worn: floor ? 0.1 : 0.5,
           floor,
           aged: true,
-          moss: floor ? 0.05 : 0.6,
+          moss: floor ? 0.05 : /^Trotoar/.test(m.name) ? 0.2 : 0.6,
         });
-      } else if (m.name === 'Cat') {
+      } else if (/^Cat\b/.test(m.name)) {
         byHand(m, {
           uneven: 1.2,
           worn: 0.3,
           small: true,
-          moss: /sirap/i.test(mesh.name) ? 0.7 : 0.01,
+          moss: /sirap/.test(m.name) ? 0.7 : 0,
         });
       } else {
         // No two tables are of the same wood.

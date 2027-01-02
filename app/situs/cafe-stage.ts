@@ -7,7 +7,6 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createSoftLook, plainSurface, toonify } from '@/lib/toon';
 import { retextureCafe } from '@/lib/cafe-retexture';
 import { prepareCafeBarWorkspace } from '@/lib/cafe-bar-workspace';
-import { createBarRig } from '@/lib/bar-rig';
 import { dayAt } from './day';
 import { finish, underRoof } from './finish';
 import { mirrors } from './mirror';
@@ -16,7 +15,6 @@ import { mirrors } from './mirror';
 const FRONT = (-82 * Math.PI) / 180,
   HALF = Math.PI / 2;
 const { lerp, clamp } = THREE.MathUtils;
-const quiet = () => {};
 /** How high one stands, in radians over the ground, and how close one may come. */
 const UP = 0.3,
   CLOSEST = 9;
@@ -62,7 +60,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   const gltf = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/situs/kafe.glb?v=4'),
+      .loadAsync('/situs/kafe.glb?v=5'),
     model = gltf.scene;
   // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
   model.traverse((node) => {
@@ -176,18 +174,13 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   cafe.add(model);
   scene.add(cafe);
   cafe.updateMatrixWorld(true);
+  // The staff aisle is cut out of the counter; what never reaches into it waits outside.
+  const aside = model.children.filter((o) =>
+    /^(tanaman|pasui|ranting|sirap|benda|lampu|teleskop|isi|batu|neon)/i.test(o.name),
+  );
+  model.remove(...aside);
   prepareCafeBarWorkspace(model);
-  const bar = createBarRig(model, {
-    sound: quiet,
-    add: quiet,
-    cup: quiet,
-    ice: quiet,
-    chooseShot: quiet,
-    hint: quiet,
-    swap: quiet,
-    pouring: quiet,
-  } as unknown as Parameters<typeof createBarRig>[1]);
-  toonify(bar.group, (_, m) => !!m.userData.live);
+  model.add(...aside);
 
   const glass = mirrors(
     scene,
@@ -204,6 +197,8 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       opacity: 0.6,
       depthWrite: false,
       clearcoat: 1,
+      emissive: '#3fb8a4',
+      emissiveIntensity: 0,
     });
 
   // ---- what gives light in the evening ----
@@ -214,23 +209,22 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       scene.add(light);
       lights.push({ light, by });
     },
-    over = (name: string, by: number, far: number, up: number) => {
-      const part = named(name);
-      if (!part) return;
-      const box = new THREE.Box3().setFromObject(part),
-        c = box.getCenter(new THREE.Vector3());
-      lamp(c.x, box.max.y + up, c.z, by, far);
-    };
-  over('Lampu gantung', 2.4, 4, -0.5);
-  over('lampu gantung 2', 2.4, 4, -0.5);
-  over('Area bar', 5, 4.5, -0.45);
-  over('meja 1', 3, 4.2, 1.25);
-  over('meja 2', 3, 4.2, 1.25);
-  over('meja atas 1', 3.4, 4.6, 1.1);
-  over('meja atas 2', 3.4, 4.6, 1.1);
-  over('meja 3', 2.4, 4.2, 1.3);
-  over('meja 6', 2.4, 4.2, 1.3);
-  over('WS_Courtyard_Tree_Root', 2, 5, 1.5);
+    /** In the numbers of the model itself (Blender: to the back, to the left, up). */
+    at = (x: number, y: number, z: number) => model.localToWorld(new THREE.Vector3(x, z, -y)),
+    glowAt = (x: number, y: number, z: number, by: number, far: number) =>
+      lamp(...at(x, y, z).toArray(), by, far);
+  glowAt(-2.9, 1.6, 1.9, 2.6, 4.6); // the strings over the courtyard
+  glowAt(-1.55, 2.0, 1.75, 2.4, 4);
+  glowAt(-0.8, 3.4, 1.95, 2.8, 4.8);
+  glowAt(-3.95, -3.6, 1.75, 4.6, 3.6); // in the box
+  glowAt(1.2, -3.8, 1.6, 3.6, 4.6); // the room below and the room above
+  glowAt(1.5, -3.8, 3.5, 3.8, 4.8);
+  glowAt(-3.0, -3.4, 3.9, 3.2, 4.4); // the terrace
+  glowAt(1.35, -1.35, 2.1, 3.4, 4.2); // the tree and the stairs
+  glowAt(-3.7, -0.7, 4.9, 6, 7); // the lamp on the pole, and the ones on the pavement
+  glowAt(-5.78, 2.95, 2.45, 3.6, 4.6);
+  glowAt(-5.9, -3.5, 1.35, 1.6, 3.2);
+  glowAt(-3.4, 4.2, 1.0, 1.8, 3.2); // the pond
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const g = dot.getContext('2d')!,
@@ -248,17 +242,53 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     transparent: true,
     opacity: 0,
   });
+  // Pools of light on walls and stones under the small lamps, laid on like paint.
+  const washes = new THREE.MeshBasicMaterial({
+    map: halo.map,
+    color: '#ffc37a',
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+    opacity: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const wash = (p: THREE.Vector3, out: THREE.Vector3, wide: number, high: number) => {
+    const one = new THREE.Mesh(new THREE.PlaneGeometry(wide * scale, high * scale), washes);
+    one.position.copy(p);
+    one.lookAt(p.clone().add(out));
+    one.renderOrder = 1;
+    scene.add(one);
+  };
+  const toRight = new THREE.Vector3(0, 0, 1),
+    toLeft = new THREE.Vector3(0, 0, -1),
+    toStreet = new THREE.Vector3(-1, 0, 0),
+    upwards = new THREE.Vector3(0, 1, 0);
+  wash(at(-3.07, -5.02, 1.42), toRight, 1.5, 1.1);
+  wash(at(2.3, -5.03, 1.4), toRight, 1.3, 1.3);
+  wash(at(-0.35, 5.78, 1.0), toLeft, 1.3, 1.2);
+  wash(at(-1.08, -4.7, 3.1), toStreet, 0.9, 1.2);
+  wash(at(-1.08, -2.35, 3.1), toStreet, 0.9, 1.2);
+  for (const [x, y, z, wide] of [
+    [-5.78, 2.95, 0.55, 2.2],
+    [-5.6, -2.5, 0.55, 1.3],
+    [-5.6, -4.4, 0.5, 1.2],
+    [-5.6, 0.95, 0.55, 1.3],
+    [-2.68, 3.45, 0.07, 1.2],
+  ])
+    wash(at(x, y, z), upwards, wide, wide);
   // One halo for every bulb: the bulbs are merged into a few meshes, so their corners are grouped.
-  const found: THREE.Vector3[] = [],
+  const found: { c: THREE.Vector3; wide: number }[] = [],
     v = new THREE.Vector3();
   for (const mesh of bulbs) {
+    const fine = /pohon/i.test(mesh.name + mesh.parent?.name);
     const p = mesh.geometry.getAttribute('position'),
       cells = new Map<string, { sum: THREE.Vector3; n: number }>();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
       const key = v
           .toArray()
-          .map((n) => Math.round(n / (0.09 * scale)))
+          .map((n) => Math.round(n / ((fine ? 0.05 : 0.09) * scale)))
           .join(),
         cell = cells.get(key) ?? { sum: new THREE.Vector3(), n: 0 };
       cell.sum.add(v);
@@ -267,48 +297,55 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     }
     for (const { sum, n } of cells.values()) {
       const c = sum.divideScalar(n);
-      if (!found.some((o) => o.distanceTo(c) < 0.12 * scale)) found.push(c);
+      if (!found.some((o) => o.c.distanceTo(c) < (fine ? 0.06 : 0.12) * scale))
+        found.push({ c, wide: fine ? 0.2 : 0.4 });
     }
   }
-  for (const at of found.slice(0, 90)) {
+  for (const { c, wide } of found) {
     const one = new THREE.Sprite(halo);
-    one.position.copy(at);
-    one.scale.setScalar(0.4 * scale);
+    one.position.copy(c);
+    one.scale.setScalar(wide * scale);
     scene.add(one);
   }
-  // The signs with the logo are lit from behind.
-  const signs: THREE.MeshBasicMaterial[] = [];
-  for (const name of ['Untitled_Artwork.001', 'Untitled_Artwork.002']) {
-    const sign = named(name) as THREE.Mesh | undefined;
-    if (!sign?.isMesh) continue;
-    sign.geometry.computeBoundingBox();
-    const box = sign.geometry.boundingBox!,
-      size = box.getSize(new THREE.Vector3()),
-      c = box.getCenter(new THREE.Vector3()),
-      panel = new THREE.MeshBasicMaterial({
-        color: '#ffe2ac',
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-      back = new THREE.Mesh(new THREE.PlaneGeometry(size.x + 0.065, size.z + 0.055), panel);
-    back.rotation.x = -Math.PI / 2;
-    back.position.set(c.x, -0.018, c.z);
-    sign.add(back);
-    signs.push(panel);
-  }
-  // So does the box round the logo over the fence.
+  // The logo is ink on the sign or the wall itself: only its dark parts are laid on.
+  const inked = new Set<THREE.Material>();
+  model.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !/^untitled/i.test(mesh.name)) return;
+    mesh.castShadow = false;
+    mesh.renderOrder = 2;
+    for (const m of [mesh.material].flat()) {
+      if (inked.has(m)) continue;
+      inked.add(m);
+      m.transparent = true;
+      m.depthWrite = false;
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -4;
+      const before = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, by) => {
+        before.call(m, shader, by);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          diffuseColor.a *= 1.0 - smoothstep(0.2, 0.7, dot(diffuseColor.rgb, vec3(0.333)));
+          diffuseColor.rgb = vec3(0.012);`,
+        );
+      };
+      m.customProgramCacheKey = () => 'situs-ink';
+      m.needsUpdate = true;
+    }
+  });
+  // The box round the logo over the fence is lit from within.
   const boxes: THREE.MeshToonMaterial[] = [],
     logo = named('Untitled_Artwork.001');
   if (logo) {
-    const at = logo.getWorldPosition(new THREE.Vector3()),
+    const spot = new THREE.Box3().setFromObject(logo).getCenter(new THREE.Vector3()),
       long = new THREE.Box3().setFromObject(logo).getSize(v).length();
     model.traverse((node) => {
       const mesh = node as THREE.Mesh;
       if (!mesh.isMesh || mesh === logo || mesh.parent === logo) return;
       const box = new THREE.Box3().setFromObject(mesh);
-      if (box.getSize(v).length() > long * 2.5 || !box.expandByScalar(0.08).containsPoint(at))
+      if (box.getSize(v).length() > long * 2.5 || !box.expandByScalar(0.08).containsPoint(spot))
         return;
       const light = (m: THREE.Material) => {
         const white = m as THREE.MeshToonMaterial;
@@ -427,7 +464,9 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     flank.intensity = 0.9 * day;
     for (const { light: one, by } of lights) one.intensity = by * 2.6 * d.lamps;
     halo.opacity = 0.9 * d.lamps;
-    for (const m of signs) m.opacity = d.lamps;
+    washes.opacity = 0.5 * d.lamps;
+    if (pond?.isMesh)
+      (pond.material as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.35 * d.lamps;
     for (const m of boxes) m.emissiveIntensity = 1.5 * d.lamps;
     shadeDark.value = 0.3 + 0.25 * d.night;
     renderer.toneMappingExposure = 1.0 + 0.14 * day;
