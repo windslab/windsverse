@@ -224,13 +224,12 @@
 /* ---- the café and its hours ---- */
 .hero {
   position: relative;
-  height: 280svh;
-}
-.scene {
-  position: sticky;
-  top: 0;
   height: 100svh;
   min-height: 560px;
+}
+.scene {
+  position: relative;
+  height: 100%;
   overflow: hidden;
 }
 .site .cafe,
@@ -249,6 +248,15 @@
 .site .cafe[data-on] {
   opacity: 1;
 }
+/* The ground runs out softly into the page below. */
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 90px;
+  background: linear-gradient(transparent, var(--ground));
+  pointer-events: none;
+}
 .cafe:active {
   cursor: grabbing;
 }
@@ -265,8 +273,47 @@
   display: grid;
   gap: 24px;
   pointer-events: none;
-  opacity: calc(1 - var(--p, 0) * 4);
-  transform: translateY(calc(-56% - var(--p, 0) * 60vh));
+  transform: translateY(-56%);
+  transition:
+    opacity 0.35s ease,
+    visibility 0.35s;
+}
+/* Close to the café nothing stands in front of it. */
+.hero[data-near] .heroCopy {
+  opacity: 0;
+  visibility: hidden;
+}
+.hero[data-near] .cafe {
+  touch-action: none;
+}
+.lens {
+  position: absolute;
+  z-index: 1;
+  right: var(--gap);
+  bottom: max(26px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 8px;
+}
+.site .lens button {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--line);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1),
+    opacity 0.25s ease;
+}
+.site .lens button:hover {
+  transform: scale(1.07);
+}
+.site .lens button[aria-pressed='true'] {
+  background: var(--leaf);
+  border-color: transparent;
+  color: var(--on-leaf);
 }
 .heroCopy a {
   pointer-events: auto;
@@ -283,44 +330,9 @@
   font-size: 1.15rem;
   font-weight: 550;
 }
-.sides {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  display: flex;
-  gap: 30px;
-  margin: 0;
-  padding: 9px 10px 14px;
-  list-style: none;
-  font-weight: 650;
-  background: var(--ground);
-  border-radius: 16px;
-  transform: translateX(-50%);
-  opacity: calc((var(--p, 0) - 0.12) * 6);
-  pointer-events: none;
-}
-.sides li {
-  width: 110px;
-  text-align: center;
-  opacity: 0.55;
-  transition: opacity 0.3s ease;
-}
-.sides li[data-here] {
-  opacity: 1;
-}
-.sides::after {
-  content: '';
-  position: absolute;
-  left: 52px;
-  bottom: 7px;
-  width: 26px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--leaf);
-  transform: translateX(calc(var(--turn, 0) * 280px));
-}
 .hours {
   position: absolute;
+  z-index: 1;
   left: 50%;
   bottom: max(26px, env(safe-area-inset-bottom));
   width: min(100% - 2 * var(--gap), 620px);
@@ -1308,16 +1320,13 @@
   .logo {
     width: 98px;
   }
-  .hero {
-    height: 250svh;
-  }
   .heroCopy {
     top: 84px;
     left: var(--gap);
     right: var(--gap);
     width: auto;
     gap: 14px;
-    transform: translateY(calc(var(--p, 0) * -40vh));
+    transform: none;
   }
   .site .hero h1 {
     font-size: clamp(2.3rem, 10.6vw, 3.4rem);
@@ -1334,14 +1343,11 @@
     gap: 12px;
     padding: 12px 16px 12px 12px;
   }
-  .sides {
-    gap: 4px;
+  .lens {
+    bottom: calc(176px + env(safe-area-inset-bottom));
   }
   .hours p:has(button) span {
     display: none;
-  }
-  .sides::after {
-    transform: translateX(calc(var(--turn, 0) * 228px));
   }
   .ticker p {
     transform: translateX(calc(var(--p, 0.4) * -90vw));
@@ -1474,15 +1480,11 @@
     animation: none !important;
     transition: none !important;
   }
-  .hero,
   .photos {
     height: auto;
   }
   .book {
     height: 120svh;
-  }
-  .heroCopy {
-    opacity: 1;
   }
   .photos > div {
     position: static;

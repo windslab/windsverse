@@ -78,7 +78,7 @@ export default function Site({
   useEffect(() => {
     const mark = () => {
       const middle = innerHeight * 0.45;
-      setAway(scrollY > innerHeight * 0.5);
+      setAway(scrollY > 24);
       setHere(
         LINKS.findLast(([href]) => {
           const part = document.querySelector(href);

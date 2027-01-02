@@ -16,7 +16,7 @@ scene = bpy.context.scene
 bpy.context.view_layer.update()
 roll = random.Random(20)
 LEAF = re.compile(r'^WS_(Leaf_|Croton)')
-GONE = re.compile(r'^jalan poros|^WS_Cup(\.|$)|^WS_Plywood_Panel_Seam|^WS_Seating_String_Cable\.00[2-6]')
+GONE = re.compile(r'^jalan poros|^WS_Cup(\.|$)|^WS_Plywood_Panel_Seam|^WS_Seating_String_Cable\.00[2-6]|^Pasui')
 # Flat prints, mirrors, glass, water, wires and round things keep their own shape.
 ASIS = re.compile(r'^(cermin|Untitled|kaca|Kolam|mesin kopi|Pasui|pohon|Lampu|lampu|Cylinder|WS_(Seating|Courtyard|Tree_F|Tele|Coffee|Deck|Garden|Tree_Ba|Raised|Book|Plywood))')
 WIDTH = [  # how round an edge is, in metres
@@ -135,7 +135,7 @@ def rgb(h): return [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in
 def blade(root, yaw, rise, long, wide, droop, shape, tone, edge=None, heart=None, fold=.25, rows=6, twist=0.0, cut=0, still=False):
     """A leaf that grows from `root`, climbs by `rise` and bends down by `droop` (radians)."""
     # Broad leaves are rounded, narrow ones only folded.
-    cols = (-1, -.45, 0, .45, 1) if wide > .028 and rows > 3 else (-1, 0, 1)
+    cols = (-1, -.45, 0, .45, 1) if wide > .028 and rows > 4 else (-1, 0, 1)
     first, phase, ang = len(verts), roll.random(), rise
     p = Vector(root)
     out = Vector((math.cos(yaw), math.sin(yaw), 0)); across0 = Vector((-out.y, out.x, 0))
@@ -240,13 +240,105 @@ for i in range(46):
     if not (-2.9 < x < 1.1 and -2.2 < y < 1.5): continue
     blade((x, y, .062 if y > -.5 else .03), a * 3, .12, rr(.05, .085), .017, .3, oval, [G['yellow'], G['rust'], G['fresh']][i % 3], rows=3, still=True)
 
-me = bpy.data.meshes.new('Tanaman'); me.from_pydata([tuple(v) for v in verts], [], faces)
-ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
-ca.data.foreach_set('color', [x for c in colours for x in c])
-uv = me.uv_layers.new(name='UVMap')
-for l in me.loops: uv.data[l.index].uv = sways[l.vertex_index]
-mat = bpy.data.materials.new('Daun'); mat.use_backface_culling = False; me.materials.append(mat)
-for p in me.polygons: p.use_smooth = True
-scene.collection.objects.link(bpy.data.objects.new('Tanaman', me))
-print('PLANTS', len(faces) * 2, 'POTS', len(seen), 'BEDS', len(beds))
+def mesh_of(name, material):
+    me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in verts], [], faces)
+    ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
+    ca.data.foreach_set('color', [x for c in colours for x in c])
+    uv = me.uv_layers.new(name='UVMap')
+    for l in me.loops: uv.data[l.index].uv = sways[l.vertex_index]
+    mat = bpy.data.materials.new(material); mat.use_backface_culling = False
+    me.materials.append(mat)
+    for p in me.polygons: p.use_smooth = True
+    scene.collection.objects.link(bpy.data.objects.new(name, me))
+    print('PLANTS', name, len(faces) * 2)
+    return me
+mesh_of('Tanaman', 'Daun')
+for l in (verts, faces, colours, sways): l.clear()
+
+# ---- the pasui by the stairs ----------------------------------------------------------------------
+# Its trunk is the one of the model. The crown is new: long pointed leaves that hang from drooping
+# twigs, tall, and reaching out to the left (+y) over the courtyard roof.
+roll.seed(54)
+LOBES = [  # middle, half size
+    ((1.75, -1.0, 4.7), (1.2, 1.0, 1.0)),
+    ((1.65, -.45, 5.75), (1.15, 1.15, .95)),
+    ((1.6, .35, 4.8), (1.25, 1.15, 1.05)),
+    ((1.5, 1.4, 4.35), (1.1, 1.1, .95)),
+    ((1.5, .6, 5.75), (1.0, 1.05, .8)),
+    ((1.95, -.85, 3.6), (.8, .6, .75)),
+    ((1.35, 2.35, 4.0), (.85, .85, .7)),
+    ((1.6, -.15, 4.1), (1.1, .9, .8)),
+]
+trunk = bpy.data.objects['pohon pasui']
+wood = [trunk.matrix_world @ v.co for v in trunk.data.vertices]
+wood = [v for v in wood if v.z > 2.6]
+def free(p):
+    """Not inside the upper floor, nor under or in the roof of the courtyard."""
+    if p.y < -1.62 and p.z < 4.55: return False
+    return p.z > 2.95 or p.y < -.75
+limbs = []  # (points, thickness at the start, at the end)
+nodes = [(v, .05) for v in wood[::6]]
+tips = []
+for i in range(215):
+    (c, h) = LOBES[i % 8] if i % 9 else LOBES[i % 5]
+    while True:
+        d = Vector((rr(-1, 1), rr(-1, 1), rr(-1, 1)))
+        if .2 < d.length < 1: break
+    d = d.normalized() * (d.length ** .45)
+    p = Vector([c[k] + d[k] * h[k] * .86 for k in range(3)])
+    if free(p): tips.append(p)
+tips.sort(key=lambda p: (p - Vector((1.9, -1.4, 3.6))).length)
+for p in tips:
+    start, w = min(nodes, key=lambda n: (n[0] - p).length + (1.2 if n[0].z > p.z else 0))
+    w = max(.011, min(.045, w * .82))
+    bend = (start + p) / 2 + Vector((rr(-.1, .1), rr(-.1, .1), (p - start).length * .2))
+    line = [start.lerp(bend, t).lerp(bend.lerp(p, t), t) for t in (0, .2, .4, .6, .8, 1)]
+    limbs.append((line, w, w * .45))
+    nodes += [(line[3], w * .75), (line[5], w * .5)]
+
+heart_of = Vector((1.65, -.1, 4.4))
+leafy = lambda t: max(.02, (math.sin(math.pi * min(1, t ** .8 * 1.02)) ** .9) * (1 - .25 * t)) if t < .97 else .01
+LIGHT, GREEN, DARK = rgb('8fb648'), rgb('4f8a35'), rgb('2c5a2c')
+bent = []
+count = 0
+for p in tips:
+    for k in range(6):
+        yaw, rise, long = k * 2.4 + rr(-.4, .4), rr(-.1, .9), rr(.3, .5)
+        q, ang, young = Vector(p), rise, roll.random() < .16
+        for n in range(8):
+            q = q + (Vector((math.cos(yaw), math.sin(yaw), 0)) * math.cos(ang) + Vector((0, 0, math.sin(ang)))) * (long / 8)
+            ang -= .24
+            if n == 0 or not free(q + Vector((0, 0, -.1))): continue
+            first = len(verts)
+            tone = mix(DARK, GREEN, min(1, max(0, .35 + (q.z - 3.9) * .22 + rr(-.3, .35))))
+            if young and n > 4: tone = mix(tone, LIGHT, .8)
+            elif roll.random() < .012: tone = G['yellow']
+            # Left and right along the twig by turns, each one hanging from its stalk.
+            blade(q, yaw + (1.0 if n % 2 else -1.0) * rr(.6, 1.2), ang + rr(-.5, .1), rr(.21, .3), rr(.042, .055),
+                  rr(.5, 1.1), leafy, tone, heart=mix(tone, LIGHT, .35), fold=.3, rows=3)
+            count += 1
+            # Lit as one soft round crown, with a little of each leaf's own slant.
+            round_ = (q - heart_of); round_.y *= .7; round_.normalize()
+            for _ in range(len(verts) - first): bent.append(round_)
+me = mesh_of('Pasui Daun', 'Daun Pasui')
+me.update()
+own = [Vector(v.normal) for v in me.vertices]
+me.normals_split_custom_set_from_vertices([tuple((b * .75 + (n if n.dot(b) > 0 else -n) * .55).normalized()) for b, n in zip(bent, own)])
+
+verts.clear(); faces.clear(); colours.clear(); sways.clear()
+for line, a, b in limbs:
+    for i, p in enumerate(line):
+        way = (line[min(i + 1, 5)] - line[max(i - 1, 0)]).normalized()
+        side = way.cross(Vector((.3, .2, 1))).normalized(); up = side.cross(way)
+        r = a + (b - a) * i / 5
+        for k in range(5):
+            t = k * math.tau / 5
+            verts.append(p + (side * math.cos(t) + up * math.sin(t)) * r)
+            colours.append((*[x * rr(.85, 1.1) for x in rgb('6f5440')], 1)); sways.append((0, 0))
+        if i:
+            m = len(verts) - 10
+            for k in range(5): faces.append((m + k, m + (k + 1) % 5, m + 5 + (k + 1) % 5, m + 5 + k))
+mesh_of('Ranting', 'Ranting')
+print('PLANTS pasui leaves', count)
+print('POTS', len(seen), 'BEDS', len(beds))
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_apply=True, export_image_format='WEBP', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_yup=True, export_animations=False)

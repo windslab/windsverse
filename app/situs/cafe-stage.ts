@@ -17,6 +17,11 @@ const FRONT = (-82 * Math.PI) / 180,
   HALF = Math.PI / 2;
 const { lerp, clamp } = THREE.MathUtils;
 const quiet = () => {};
+/** How high one stands, in radians over the ground, and how close one may come. */
+const UP = 0.3,
+  CLOSEST = 9;
+/** Seconds for the walk from one side to the other and back. */
+const ROUND = 64;
 
 export type CafeStage = Awaited<ReturnType<typeof cafeStage>>;
 
@@ -57,7 +62,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   const gltf = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/situs/kafe.glb?v=1'),
+      .loadAsync('/situs/kafe.glb?v=2'),
     model = gltf.scene;
   // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
   model.traverse((node) => {
@@ -79,23 +84,28 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     model.getObjectByName(name.replaceAll('.', '').replaceAll(' ', '_'));
   const wind = { value: 0 };
   /** Only leaves stir. Those in pots know how far they are from their root and bend from there. */
-  const sway = (material: THREE.Material, potted: boolean) => {
-    const one = plainSurface(material.clone()),
-      way = potted
-        ? `float far = 1.0 - uv.y, own = uv.x * 40.0;
-          transformed.x += far * 0.022 * (sin(windTime * 1.5 + own) + 0.4 * sin(windTime * 3.1 + own * 2.0));
-          transformed.z += far * 0.018 * cos(windTime * 1.2 + own * 1.7);
-          transformed.y += far * 0.012 * sin(windTime * 1.9 + own);`
-        : `float s = sin(windTime * 1.7 + position.x * 5.0 + position.z * 7.0) + 0.45 * sin(windTime * 3.3 + position.y * 9.0);
-          transformed.x += s * 0.01;
-          transformed.z += 0.008 * cos(windTime * 1.4 + position.z * 6.0);`;
+  const sway = (material: THREE.Material, crown: boolean) => {
+    const one = plainSurface(material.clone());
     one.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = wind;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float windTime;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + way);
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float far = 1.0 - uv.y, own = uv.x * 40.0;
+          transformed.x += far * 0.022 * (sin(windTime * 1.5 + own) + 0.4 * sin(windTime * 3.1 + own * 2.0));
+          transformed.z += far * 0.018 * cos(windTime * 1.2 + own * 1.7);
+          transformed.y += far * 0.012 * sin(windTime * 1.9 + own);`,
+        );
+      // The crown of the tree is lit as one round shape, whichever side of a leaf one sees.
+      if (crown)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_begin>',
+          'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+        );
     };
-    one.customProgramCacheKey = () => 'situs-wind-' + potted;
+    one.customProgramCacheKey = () => 'situs-wind-' + crown;
     return one;
   };
   model.updateMatrixWorld(true);
@@ -122,12 +132,8 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       [mesh.material].flat().forEach(clear);
       mesh.castShadow = false;
     }
-    if (/^(tanaman|pasui)/.test(label) || /^pasui/.test(mesh.parent?.name.toLowerCase() ?? '')) {
-      const potted = label.startsWith('tanaman');
-      mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map((m) => sway(m, potted))
-        : sway(mesh.material, potted);
-    }
+    if (/^(tanaman|pasui)/.test(label))
+      mesh.material = sway(mesh.material as THREE.Material, /^pasui/.test(label));
   });
   // The same size and place as in the game: ten across, the middle of its floors at the origin.
   const bounds = new THREE.Box3();
@@ -317,15 +323,62 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   shade.position.set(middle.x, site.min.y - 0.02, middle.z);
   scene.add(shade);
 
+  // The three wires on the concrete pole run along the street and fade out on both sides.
+  const arm = named('Cube.012');
+  if (arm) {
+    const box = new THREE.Box3().setFromObject(arm),
+      wire = new THREE.MeshBasicMaterial({
+        color: '#2b2f2e',
+        transparent: true,
+        depthWrite: false,
+      });
+    wire.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vAlong;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlong = position.z;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vAlong;')
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(2.0, 5.8, abs(vAlong));',
+        );
+    };
+    for (const [i, share] of [0.07, 0.5, 0.93].entries()) {
+      const at: THREE.Vector3[] = [];
+      for (let k = -24; k <= 24; k++) {
+        const d = Math.abs(k) / 48,
+          sag = (4.6 + i * 0.5 + (k < 0 ? 0.3 : 0)) * d * (1 - d);
+        at.push(new THREE.Vector3(0, -sag, k / 2));
+      }
+      const mesh = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), 120, 0.014, 5),
+        wire,
+      );
+      mesh.position.set(
+        lerp(box.min.x, box.max.x, share),
+        box.max.y + 0.02,
+        (box.min.z + box.max.z) / 2,
+      );
+      scene.add(mesh);
+    }
+  }
+
   let hour = 10,
     wantHour = 10,
-    turn = -0.6,
-    wantTurn = -0.6,
+    turn = -0.62,
+    wantTurn = -0.62,
+    // It walks by itself from one side to the other and back; `walk` is where it is on that round.
+    walk = Math.asin(-0.62),
+    walking = !reduced,
+    held = false,
+    restUntil = 0,
+    tilt = UP,
+    wantTilt = UP,
+    zoom = 1,
+    wantZoom = 1,
     width = 1,
     height = 1,
     shadowHour = -1,
-    aside = 1,
-    wantAside = 1,
     dead = false;
   const ground = new THREE.Color(0xfaf9f5),
     tint = new THREE.Vector3(),
@@ -373,30 +426,51 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       renderer.shadowMap.needsUpdate = true;
     }
   };
+  const base = new THREE.Vector3(),
+    focus = new THREE.Vector3(),
+    wantFocus = new THREE.Vector3(),
+    room = new THREE.Box3(
+      new THREE.Vector3(site.min.x, site.min.y, site.min.z),
+      new THREE.Vector3(site.max.x, 7, site.max.z),
+    ),
+    ray = new THREE.Raycaster(),
+    across = new THREE.Vector3(),
+    upward = new THREE.Vector3();
   const frame = () => {
     const narrow = width / height < 0.9,
       away = FRONT + turn * HALF,
       // Far enough for the whole site, wherever one stands.
       side = Math.abs(turn),
-      far = narrow
-        ? lerp(lerp(35, 38, side), lerp(28, 31, side), aside)
+      whole = narrow
+        ? lerp(34, 37, side)
         : lerp(20, 23, side) * Math.max(1, 1.5 / (width / height)),
-      up = 0.3;
-    target.set(middle.x, narrow ? 2.1 : 2.3, middle.z);
+      near = THREE.MathUtils.smoothstep(zoom, 1, 1.9);
+    base.set(middle.x, narrow ? 2.1 : 2.3, middle.z);
+    target.lerpVectors(base, focus, near);
     camera.position
-      .set(Math.sin(away) * Math.cos(up), Math.sin(up), Math.cos(away) * Math.cos(up))
-      .multiplyScalar(far)
+      .set(Math.sin(away) * Math.cos(tilt), Math.sin(tilt), Math.cos(away) * Math.cos(tilt))
+      .multiplyScalar(whole / zoom)
       .add(target);
+    camera.position.y = Math.max(camera.position.y, 0.25);
     camera.lookAt(target);
-    // The words stand at the left, or above on a phone: the café makes room for them.
+    // The words stand at the left, or above on a phone: the café makes room for them, until one
+    // comes closer.
     camera.setViewOffset(
       width,
       height,
-      narrow ? 0 : -width * 0.17 * aside,
-      -height * (narrow ? lerp(0.02, 0.13, aside) : 0.06),
+      narrow ? 0 : -width * 0.17 * (1 - near),
+      -height * (narrow ? 0.13 : 0.06) * (1 - near),
       width,
       height,
     );
+  };
+  /** The spot of the café under a point of the canvas (-1 to 1 both ways). */
+  const spotAt = (x: number, y: number) => {
+    ray.setFromCamera(new THREE.Vector2(x, y), camera);
+    const hit = ray
+      .intersectObject(model, true)
+      .find(({ object }) => object.visible && !/^kaca/i.test(object.name));
+    return hit?.point;
   };
   let before = 0;
   const api = {
@@ -408,8 +482,19 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       before = t;
       hour += (wantHour - hour) * ease(5);
       if (Math.abs(wantHour - hour) < 0.004) hour = wantHour;
-      turn += (wantTurn - turn) * ease(6);
-      aside += (wantAside - aside) * ease(6);
+      if (walking && !held && wantZoom < 1.05 && t > restUntil) {
+        walk += (dt * Math.PI * 2) / ROUND;
+        wantTurn = Math.sin(walk);
+      } else {
+        // From here it goes on later, in the direction it was going.
+        const there = Math.asin(clamp(wantTurn, -1, 1));
+        walk = Math.cos(walk) >= 0 ? there : Math.PI - there;
+        if (held || wantZoom >= 1.05) restUntil = t + 3;
+      }
+      turn += (wantTurn - turn) * ease(7);
+      tilt += (wantTilt - tilt) * ease(7);
+      zoom *= Math.pow(wantZoom / zoom, ease(7));
+      focus.lerp(wantFocus, ease(7));
       wind.value = reduced ? 0 : t;
       paper.lerp(ground, ease(5));
       glass.next();
@@ -417,13 +502,49 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       frame();
       look.render(scene, camera);
     },
-    /** -1 is the left side, 0 the street front, 1 the right side. */
-    turnTo(to: number) {
-      wantTurn = clamp(to, -1, 1);
+    /** Whether it walks round by itself. */
+    setWalking(on: boolean) {
+      walking = on;
+      restUntil = 0;
     },
-    /** 1 leaves room for the words beside it, 0 puts the café in the middle. */
-    setAside(to: number) {
-      wantAside = clamp(to, 0, 1);
+    hold(on: boolean) {
+      held = on;
+    },
+    /** Walk round, and when close also look from higher or lower. In shares of the screen. */
+    drag(dx: number, dy: number) {
+      const slow = 1 / Math.sqrt(wantZoom);
+      wantTurn = clamp(wantTurn - dx * 2.2 * slow, -1, 1);
+      if (wantZoom > 1.05) wantTilt = clamp(wantTilt + dy * 1.6 * slow, 0.04, 1.25);
+    },
+    /** Shift what one looks at, in shares of the screen. */
+    shift(dx: number, dy: number) {
+      if (wantZoom <= 1.05) return;
+      const high = 2 * camera.position.distanceTo(target) * Math.tan((camera.fov * Math.PI) / 360);
+      camera.matrixWorld.extractBasis(across, upward, new THREE.Vector3());
+      wantFocus
+        .addScaledVector(across, -dx * high * (width / height))
+        .addScaledVector(upward, dy * high);
+      room.clampPoint(wantFocus, wantFocus);
+    },
+    /** Comes closer or steps back; with a point of the canvas, towards what is there. */
+    zoomBy(by: number, x?: number, y?: number) {
+      const first = wantZoom < 1.05;
+      if (by > 1 && (first || x !== undefined)) {
+        // Without a point: the middle of the café.
+        const mid = base.clone().project(camera),
+          spot = spotAt(x ?? mid.x, y ?? mid.y);
+        if (spot) wantFocus.copy(spot);
+        else if (first) wantFocus.copy(base);
+        if (first) focus.copy(wantFocus);
+      }
+      wantZoom = clamp(wantZoom * by, 1, CLOSEST);
+      if (wantZoom < 1.05) wantTilt = UP;
+      return wantZoom;
+    },
+    /** Back to the whole café. */
+    home() {
+      wantZoom = 1;
+      wantTilt = UP;
     },
     setHour(to: number) {
       wantHour = to < 5 ? 24 : to;

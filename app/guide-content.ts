@@ -573,7 +573,7 @@ export const CHAPTERS: Chapter[] = [
       {
         ul: [
           'Tampilannya ikut jam kafe: terang di siang hari, gelap mulai pukul 18.00. Tombol matahari atau bulan di kanan atas menggantinya.',
-          'Kafe 3D di layar pertama bisa diputar dengan menggeser ke samping atau menggulir halaman. Jamnya bisa digeser dari pagi sampai malam.',
+          'Kafe 3D di layar pertama memutar sendiri dari kiri ke kanan dan kembali. Geser untuk memutarnya sendiri; cubit, ketuk dua kali, atau tekan tombol + untuk mendekat. Jamnya bisa digeser dari pagi sampai malam.',
           'Buku menu 3D terbuka saat halaman digulir. Geser atau tekan halamannya untuk membalik lembaran.',
           '**Pilihkan untukku** di bagian Menu menyarankan satu minuman menurut jawaban pelanggan: kopi atau tanpa kopi, dingin atau panas.',
           '**Ambilkan satu** di bagian Buku memilihkan satu buku yang sedang tersedia, lengkap dengan letak raknya.',

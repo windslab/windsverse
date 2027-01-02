@@ -1,19 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, Navigation, Pause, Play, RotateCcw } from 'lucide-react';
+import { ArrowDown, Minus, Navigation, Orbit, Pause, Play, Plus, RotateCcw, X } from 'lucide-react';
 import type { Row } from '@/lib/model';
 import { hoursRange, openDays } from '@/lib/hours';
 import type { CafeStage } from './cafe-stage';
 import { clockText, FIRST, isNight, LAST, mood } from './day';
-import { useScroll, useStage } from './motion';
+import { calm, useStage } from './motion';
 import styles from './site.module.css';
 
 const PAPER: Record<string, [number, number, number]> = {
   day: [250 / 255, 249 / 255, 245 / 255],
   night: [18 / 255, 20 / 255, 17 / 255],
 };
-/** What one is looking at, from the left side to the right. */
-const SIDES = ['Halaman', 'Depan', 'Lantai atas'];
 
 export function Hero({
   profile,
@@ -29,33 +27,21 @@ export function Hero({
   onSlide: (at: number | null) => void;
 }) {
   const hours = hoursRange(profile),
-    section = useRef<HTMLElement>(null),
-    canvas = useRef<HTMLCanvasElement>(null),
-    sides = useRef<HTMLOListElement>(null),
-    view = useRef({ scrolled: 0, dragged: 0 });
+    canvas = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState<'wait' | 'on' | 'photo'>('wait'),
-    [playing, setPlaying] = useState(false);
+    [playing, setPlaying] = useState(false),
+    [walking, setWalking] = useState(true),
+    [near, setNear] = useState(false);
   const night = isNight(at),
     slid = at < 5.5 ? LAST : Math.max(FIRST, at);
 
-  const aim = (stage: CafeStage | null) => {
-    const { scrolled, dragged } = view.current,
-      turn = Math.max(-1, Math.min(1, -0.62 + scrolled * 1.62 + dragged));
-    stage?.turnTo(turn);
-    stage?.setAside(1 - scrolled * 3.2);
-    const list = sides.current;
-    if (!list) return;
-    list.style.setProperty('--turn', ((turn + 1) / 2).toFixed(3));
-    const here = turn < -0.34 ? 0 : turn < 0.34 ? 1 : 2;
-    [...list.children].forEach((one, i) => one.toggleAttribute('data-here', i === here));
-  };
   const stage = useStage<CafeStage>(
     canvas,
     async (el, reduced) => (await import('./cafe-stage')).cafeStage(el, reduced),
     (made) => {
       made.setHour(at);
       made.setGround(PAPER[night ? 'night' : 'day']);
-      aim(made);
+      if (calm()) setWalking(false);
       setShown('on');
     },
     () => setShown('photo'),
@@ -64,12 +50,6 @@ export function Hero({
     stage.current?.setHour(at);
     stage.current?.setGround(PAPER[night ? 'night' : 'day']);
   }, [at, night, stage]);
-  useScroll(section, 'pin', (p) => {
-    view.current.scrolled = p;
-    section.current?.style.setProperty('--p', p.toFixed(4));
-    aim(stage.current);
-  });
-
   // A whole day in twelve seconds.
   const slide = useRef(onSlide);
   useEffect(() => {
@@ -91,32 +71,104 @@ export function Hero({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing]);
 
-  // Sideways one walks round the café; up and down still scrolls the page.
-  const held = useRef<{ id: number; x: number; from: number } | null>(null);
+  const zoom = (by: number, x?: number, y?: number) => {
+    const to = stage.current?.zoomBy(by, x, y) ?? 1;
+    setNear(to > 1.05);
+  };
+  const home = () => {
+    stage.current?.home();
+    setNear(false);
+  };
+  const walk = (on: boolean) => {
+    setWalking(on);
+    stage.current?.setWalking(on);
+  };
+  /** A spot on the screen as the camera counts it: -1 to 1 both ways. */
+  const spot = (x: number, y: number): [number, number] => {
+    const box = canvas.current!.getBoundingClientRect();
+    return [((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2];
+  };
+
+  // The wheel scrolls the page as always. A pinch (or ctrl with the wheel) comes closer, and once
+  // close the wheel does too. React's own wheel listener could not hold the page still.
+  const act = useRef({ zoom, spot, near });
+  useEffect(() => {
+    act.current = { zoom, spot, near };
+  });
+  useEffect(() => {
+    const el = canvas.current!;
+    let last = 0;
+    const wheel = (e: WheelEvent) => {
+      const { zoom, spot, near } = act.current;
+      if (!e.ctrlKey && !near) return;
+      e.preventDefault();
+      // The spot is chosen when the movement begins, not with every step of it.
+      const fresh = e.timeStamp - last > 250;
+      last = e.timeStamp;
+      const by = Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.003));
+      if (fresh && by > 1) zoom(by, ...spot(e.clientX, e.clientY));
+      else zoom(by);
+    };
+    const two = (e: TouchEvent) => {
+      if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('touchmove', two, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('touchmove', two);
+    };
+  }, []);
+
+  // One finger walks round, two fingers come closer and shift what one looks at.
+  const fingers = useRef(new Map<number, { x: number; y: number }>()),
+    moved = useRef(0);
+  const lift = (e: React.PointerEvent) => {
+    fingers.current.delete(e.pointerId);
+    if (!fingers.current.size) stage.current?.hold(false);
+  };
   return (
-    <section className={styles.hero} ref={section} aria-labelledby="judul">
+    <section className={styles.hero} aria-labelledby="judul" data-near={near || undefined}>
       <div className={styles.scene}>
         <canvas
           ref={canvas}
           className={styles.cafe}
           data-on={shown === 'on' || undefined}
           role="img"
-          aria-label="Kafe Winds Space dalam 3D. Geser ke samping untuk melihat sisi lainnya."
+          aria-label="Kafe Winds Space dalam 3D. Geser untuk memutar, cubit atau ketuk dua kali untuk mendekat."
           onPointerDown={(e) => {
-            held.current = { id: e.pointerId, x: e.clientX, from: view.current.dragged };
+            if (!fingers.current.size) moved.current = 0;
+            fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             e.currentTarget.setPointerCapture(e.pointerId);
+            stage.current?.hold(true);
           }}
           onPointerMove={(e) => {
-            const h = held.current;
-            if (h?.id !== e.pointerId) return;
-            view.current.dragged = Math.max(
-              -1.8,
-              Math.min(1.8, h.from - ((e.clientX - h.x) / innerWidth) * 2.2),
-            );
-            aim(stage.current);
+            const all = fingers.current,
+              was = all.get(e.pointerId);
+            if (!was) return;
+            const dx = e.clientX - was.x,
+              dy = e.clientY - was.y,
+              { clientWidth: w, clientHeight: h } = e.currentTarget;
+            all.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            moved.current += Math.abs(dx) + Math.abs(dy);
+            const other = [...all].find(([id]) => id !== e.pointerId)?.[1];
+            if (other) {
+              const before = Math.hypot(was.x - other.x, was.y - other.y),
+                after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+              if (before > 8)
+                zoom(
+                  after / before,
+                  ...(near ? [] : spot((e.clientX + other.x) / 2, (e.clientY + other.y) / 2)),
+                );
+              stage.current?.shift(dx / 2 / w, dy / 2 / h);
+            } else if (e.shiftKey) stage.current?.shift(dx / w, dy / h);
+            else stage.current?.drag(dx / w, dy / h);
           }}
-          onPointerUp={() => (held.current = null)}
-          onPointerCancel={() => (held.current = null)}
+          onPointerUp={lift}
+          onPointerCancel={lift}
+          onDoubleClick={(e) => {
+            if (moved.current < 12) zoom(2.4, ...spot(e.clientX, e.clientY));
+          }}
         />
         {shown === 'photo' && (
           <img
@@ -148,12 +200,32 @@ export function Hero({
             )}
           </div>
         </div>
+        {shown === 'on' && (
+          <div className={styles.lens} role="group" aria-label="Tampilan kafe 3D">
+            {near && (
+              <button type="button" aria-label="Kembali ke seluruh kafe" onClick={home}>
+                <X size={19} aria-hidden />
+              </button>
+            )}
+            <button type="button" aria-label="Perbesar" onClick={() => zoom(1.6)}>
+              <Plus size={19} aria-hidden />
+            </button>
+            {near && (
+              <button type="button" aria-label="Perkecil" onClick={() => zoom(1 / 1.6)}>
+                <Minus size={19} aria-hidden />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Putar kafe otomatis"
+              aria-pressed={walking}
+              onClick={() => walk(!walking)}
+            >
+              <Orbit size={19} aria-hidden />
+            </button>
+          </div>
+        )}
         <div className={styles.hours}>
-          <ol className={styles.sides} ref={sides} aria-hidden>
-            {SIDES.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ol>
           <button
             type="button"
             className={styles.play}
