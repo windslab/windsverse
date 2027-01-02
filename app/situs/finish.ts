@@ -154,7 +154,8 @@ export function finish(model: THREE.Object3D) {
           uneven: 0.45,
           worn: 0.8,
           aged: true,
-          moss: 0.3,
+          // Nobody sits on moss: the benches are kept clean.
+          moss: /kursi|Cube\.?0(04|06|14)\b/.test(m.name) ? 0 : 0.3,
           boards: /Area bar/.test(m.name),
         });
       } else if (/Bark_baked_Cube\.?013/.test(m.name)) {
@@ -164,13 +165,13 @@ export function finish(model: THREE.Object3D) {
       } else if (/concrete/i.test(m.name)) {
         m.map = null;
         const floor = /floor/.test(m.name);
-        m.color.set(floor ? '#8f8b81' : '#cfcbc1');
+        m.color.set(floor ? '#8f8b81' : /^Trotoar/.test(m.name) ? '#a39e92' : '#cfcbc1');
         byHand(m, {
           uneven: 1.3,
           worn: floor ? 0.1 : 0.5,
           floor,
           aged: true,
-          moss: floor ? 0.05 : /^Trotoar/.test(m.name) ? 0.2 : 0.6,
+          moss: floor ? 0.05 : /^Trotoar|kursi/.test(m.name) ? 0 : 0.6,
         });
       } else if (/^Cat\b/.test(m.name)) {
         byHand(m, {

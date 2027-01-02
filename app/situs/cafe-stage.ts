@@ -10,6 +10,7 @@ import { prepareCafeBarWorkspace } from '@/lib/cafe-bar-workspace';
 import { dayAt } from './day';
 import { finish, underRoof } from './finish';
 import { mirrors } from './mirror';
+import { pondLife } from './pond';
 
 /** The street side, where one starts, and how far one may go to either side of it. */
 const FRONT = (-82 * Math.PI) / 180,
@@ -60,7 +61,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   const gltf = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/situs/kafe.glb?v=5'),
+      .loadAsync('/situs/kafe.glb?v=6'),
     model = gltf.scene;
   // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
   model.traverse((node) => {
@@ -176,7 +177,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   cafe.updateMatrixWorld(true);
   // The staff aisle is cut out of the counter; what never reaches into it waits outside.
   const aside = model.children.filter((o) =>
-    /^(tanaman|pasui|ranting|sirap|benda|lampu|teleskop|isi|batu|neon)/i.test(o.name),
+    /^(tanaman|pasui|ranting|sirap|benda|lampu|teleskop|isi|batu|neon|pahat)/i.test(o.name),
   );
   model.remove(...aside);
   prepareCafeBarWorkspace(model);
@@ -189,17 +190,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     coarse,
   );
   const pond = named('Kolam ikan') as THREE.Mesh | undefined;
-  if (pond?.isMesh)
-    pond.material = new THREE.MeshPhysicalMaterial({
-      color: 0x72b4b4,
-      roughness: 0.13,
-      transparent: true,
-      opacity: 0.6,
-      depthWrite: false,
-      clearcoat: 1,
-      emissive: '#3fb8a4',
-      emissiveIntensity: 0,
-    });
+  const water = pond?.isMesh ? pondLife(scene, pond) : undefined;
 
   // ---- what gives light in the evening ----
   const lights: { light: THREE.PointLight; by: number }[] = [],
@@ -222,9 +213,9 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   glowAt(-3.0, -3.4, 3.9, 3.2, 4.4); // the terrace
   glowAt(1.35, -1.35, 2.1, 3.4, 4.2); // the tree and the stairs
   glowAt(-3.7, -0.7, 4.9, 6, 7); // the lamp on the pole, and the ones on the pavement
-  glowAt(-5.78, 2.95, 2.45, 3.6, 4.6);
-  glowAt(-5.9, -3.5, 1.35, 1.6, 3.2);
-  glowAt(-3.4, 4.2, 1.0, 1.8, 3.2); // the pond
+  glowAt(-6.0, -3.3, 1.15, 1.9, 3.6);
+  glowAt(-6.0, -0.3, 1.15, 1.7, 3.6);
+  glowAt(-2.9, 4.9, 1.2, 2.2, 3.8); // the pond, from the lamp on the wall beside it
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const g = dot.getContext('2d')!,
@@ -267,28 +258,25 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   wash(at(-3.07, -5.02, 1.42), toRight, 1.5, 1.1);
   wash(at(2.3, -5.03, 1.4), toRight, 1.3, 1.3);
   wash(at(-0.35, 5.78, 1.0), toLeft, 1.3, 1.2);
-  wash(at(-1.08, -4.7, 3.1), toStreet, 0.9, 1.2);
-  wash(at(-1.08, -2.35, 3.1), toStreet, 0.9, 1.2);
+  wash(at(-1.08, -4.82, 3.62), toStreet, 0.5, 0.9);
+  wash(at(-1.08, -3.0, 3.62), toStreet, 0.4, 0.9);
   for (const [x, y, z, wide] of [
-    [-5.78, 2.95, 0.55, 2.2],
-    [-5.6, -2.5, 0.55, 1.3],
-    [-5.6, -4.4, 0.5, 1.2],
-    [-5.6, 0.95, 0.55, 1.3],
-    [-2.68, 3.45, 0.07, 1.2],
+    [-5.62, -4.77, 0.54, 1.5],
+    [-5.62, -1.58, 0.54, 1.5],
+    [-5.62, 0.8, 0.54, 1.5],
   ])
     wash(at(x, y, z), upwards, wide, wide);
   // One halo for every bulb: the bulbs are merged into a few meshes, so their corners are grouped.
-  const found: { c: THREE.Vector3; wide: number }[] = [],
+  const found: THREE.Vector3[] = [],
     v = new THREE.Vector3();
   for (const mesh of bulbs) {
-    const fine = /pohon/i.test(mesh.name + mesh.parent?.name);
     const p = mesh.geometry.getAttribute('position'),
       cells = new Map<string, { sum: THREE.Vector3; n: number }>();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
       const key = v
           .toArray()
-          .map((n) => Math.round(n / ((fine ? 0.05 : 0.09) * scale)))
+          .map((n) => Math.round(n / (0.09 * scale)))
           .join(),
         cell = cells.get(key) ?? { sum: new THREE.Vector3(), n: 0 };
       cell.sum.add(v);
@@ -297,21 +285,20 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     }
     for (const { sum, n } of cells.values()) {
       const c = sum.divideScalar(n);
-      if (!found.some((o) => o.c.distanceTo(c) < (fine ? 0.06 : 0.12) * scale))
-        found.push({ c, wide: fine ? 0.2 : 0.4 });
+      if (!found.some((o) => o.distanceTo(c) < 0.12 * scale)) found.push(c);
     }
   }
-  for (const { c, wide } of found) {
+  for (const c of found) {
     const one = new THREE.Sprite(halo);
     one.position.copy(c);
-    one.scale.setScalar(wide * scale);
+    one.scale.setScalar(0.4 * scale);
     scene.add(one);
   }
   // The logo is ink on the sign or the wall itself: only its dark parts are laid on.
   const inked = new Set<THREE.Material>();
   model.traverse((node) => {
     const mesh = node as THREE.Mesh;
-    if (!mesh.isMesh || !/^untitled/i.test(mesh.name)) return;
+    if (!mesh.isMesh || !/^(untitled|pahat)/i.test(mesh.name)) return;
     mesh.castShadow = false;
     mesh.renderOrder = 2;
     for (const m of [mesh.material].flat()) {
@@ -321,17 +308,26 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       m.depthWrite = false;
       m.polygonOffset = true;
       m.polygonOffsetFactor = -4;
-      const before = m.onBeforeCompile;
+      const carved = /^pahat/i.test(mesh.name),
+        before = m.onBeforeCompile;
       m.onBeforeCompile = (shader, by) => {
         before.call(m, shader, by);
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <map_fragment>',
-          `#include <map_fragment>
+          carved
+            ? // Cut into the concrete: in shade under the upper edge, light on the lower one.
+              `float deep = 0.0, over = 0.0, under = 0.0;
+          #define CUT(at) (1.0 - smoothstep(0.2, 0.7, dot(texture2D(map, at).rgb, vec3(0.333)))) * texture2D(map, at).a
+          deep = CUT(vMapUv); over = CUT(vMapUv + vec2(0.0, 0.0035)); under = CUT(vMapUv - vec2(0.0, 0.0035));
+          float lip = under * (1.0 - deep);
+          diffuseColor.rgb = mix(mix(vec3(0.34, 0.325, 0.29), vec3(0.12, 0.115, 0.1), 1.0 - over), vec3(1.0), lip);
+          diffuseColor.a = max(deep * 0.92, lip * 0.8);`
+            : `#include <map_fragment>
           diffuseColor.a *= 1.0 - smoothstep(0.2, 0.7, dot(diffuseColor.rgb, vec3(0.333)));
           diffuseColor.rgb = vec3(0.012);`,
         );
       };
-      m.customProgramCacheKey = () => 'situs-ink';
+      m.customProgramCacheKey = () => (carved ? 'situs-carved' : 'situs-ink');
       m.needsUpdate = true;
     }
   });
@@ -465,8 +461,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     for (const { light: one, by } of lights) one.intensity = by * 2.6 * d.lamps;
     halo.opacity = 0.9 * d.lamps;
     washes.opacity = 0.5 * d.lamps;
-    if (pond?.isMesh)
-      (pond.material as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.35 * d.lamps;
+    if (water) water.surface.emissiveIntensity = 0.3 * d.lamps;
     for (const m of boxes) m.emissiveIntensity = 1.5 * d.lamps;
     shadeDark.value = 0.3 + 0.25 * d.night;
     renderer.toneMappingExposure = 1.0 + 0.14 * day;
@@ -554,6 +549,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       zoom *= Math.pow(wantZoom / zoom, ease(7));
       focus.lerp(wantFocus, ease(7));
       wind.value = reduced ? 0 : t;
+      water?.move(wind.value);
       paper.lerp(ground, ease(5));
       glass.next();
       light();
