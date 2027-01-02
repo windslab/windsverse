@@ -16,9 +16,11 @@ scene = bpy.context.scene
 bpy.context.view_layer.update()
 roll = random.Random(20)
 LEAF = re.compile(r'^WS_(Leaf_|Croton)')
-GONE = re.compile(r'^jalan poros|^WS_Cup(\.|$)|^WS_Plywood_Panel_Seam|^WS_Seating_String_Cable\.00[2-6]|^Pasui')
+GONE = re.compile(r'^jalan poros|^WS_Cup(\.|$)|^WS_Plywood_Panel_Seam|^WS_Seating_String_Cable|^WS_Courtyard_String_Socket|^[Ll]ampu gantung|^WS_Telescope|^Pasui')
 # Flat prints, mirrors, glass, water, wires and round things keep their own shape.
 ASIS = re.compile(r'^(cermin|Untitled|kaca|Kolam|mesin kopi|Pasui|pohon|Lampu|lampu|Cylinder|WS_(Seating|Courtyard|Tree_F|Tele|Coffee|Deck|Garden|Tree_Ba|Raised|Book|Plywood))')
+# Flat faces with openings or books and glass that must keep fitting.
+WHOLE = re.compile(r'^(Cube\.013|Rak|Plane\.012|WS_Mirror|freezer|kulkas|TV|floor lantai 2$)')
 WIDTH = [  # how round an edge is, in metres
     (r'^kursi( |$|\.)(?!indoor|outdoor|take)|^Cube\.022', 0.007),
     (r'^meja (atas )?\d|^meja4', 0.014),
@@ -32,6 +34,11 @@ def crooked(p):
     """Where a spot really lies: nothing built by hand is quite straight."""
     n = noise.noise_vector(p * 0.8 + Vector((3.1, 7.7, 1.3)))
     return p + Vector((n.x * 0.022, n.y * 0.022, n.z * 0.013))
+
+def worn(p, by):
+    """On top of that, edges that are knocked and painted over many times."""
+    a, b = noise.noise_vector(p * 3.3), noise.noise_vector(p * 9 + Vector((5, 1, 8)))
+    return p + a * by + b * (by * .55)
 
 def parts(bm, faces=None):
     """Loose pieces, as lists of vertices."""
@@ -111,12 +118,23 @@ for o in list(bpy.data.objects):
                 c = (lo + hi) / 2
                 turn = Matrix.Translation(c + Vector((roll.uniform(-.03, .03), roll.uniform(-.03, .03), 0))) @ Matrix.Rotation(math.radians(roll.uniform(-16, 16)), 4, 'Z') @ Matrix.Translation(-c)
                 for v in vs: v.co = turn @ v.co
+        elif re.match(r'^meja (atas )?\d|^meja4', o.name):
+            # Tables too are never quite square to the wall.
+            lo, hi = box(list(bm.verts)); c = (lo + hi) / 2
+            turn = Matrix.Translation(c) @ Matrix.Rotation(math.radians(roll.choice((-1, 1)) * roll.uniform(1, 2.6)), 4, 'Z') @ Matrix.Translation(-c)
+            for v in bm.verts: v.co = turn @ v.co
+        if not WHOLE.match(o.name):
+            # Long edges get points of their own, so that they can waver.
+            for cuts, least in ((3, 2.4), (2, 1.1), (1, .5)):
+                long = [e for e in bm.edges if e.calc_length() > least and len(e.link_faces) == 2 and e.calc_face_angle(0) > .5]
+                if long: bmesh.ops.subdivide_edges(bm, edges=long, cuts=cuts)
         w = next((w for k, w in WIDTH if re.match(k, o.name)), 0.026)
         sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(32)]
         bmesh.ops.bevel(bm, geom=sharp, offset=w, offset_type='OFFSET', segments=2 if w < 0.01 else 3, profile=0.5, affect='EDGES', clamp_overlap=True, loop_slide=True, material=-1)
     # (The big wall upstairs has windows cut out of one face, which must stay flat.)
     if not o.name.startswith(('Pasui', 'WS_Tele', 'Cube.013')):
-        for v in bm.verts: v.co = crooked(v.co)
+        by = 0 if ASIS.match(o.name) or WHOLE.match(o.name) else .004 if re.match(r'^(kursi|Cube\.022|meja)', o.name) else .009
+        for v in bm.verts: v.co = crooked(worn(v.co, by) if by else v.co)
     bm.to_mesh(me); bm.free()
     if not len(me.polygons):
         bpy.data.objects.remove(o); continue
@@ -260,35 +278,41 @@ for l in (verts, faces, colours, sways): l.clear()
 # twigs, tall, and reaching out to the left (+y) over the courtyard roof.
 roll.seed(54)
 LOBES = [  # middle, half size
-    ((1.75, -1.0, 4.7), (1.2, 1.0, 1.0)),
-    ((1.65, -.45, 5.75), (1.15, 1.15, .95)),
-    ((1.6, .35, 4.8), (1.25, 1.15, 1.05)),
-    ((1.5, 1.4, 4.35), (1.1, 1.1, .95)),
-    ((1.5, .6, 5.75), (1.0, 1.05, .8)),
-    ((1.95, -.85, 3.6), (.8, .6, .75)),
-    ((1.35, 2.35, 4.0), (.85, .85, .7)),
-    ((1.6, -.15, 4.1), (1.1, .9, .8)),
+    # The heart of it, and the top.
+    ((1.5, 0, 4.1), (1.3, 1.1, .9)), ((1.6, -.5, 5.2), (1.3, 1.2, .9)),
+    ((1.7, .5, 4.95), (1.2, 1.05, .85)), ((1.6, -.25, 5.85), (.85, .9, .5)),
+    # To the left, low over the roof of the courtyard.
+    ((.85, .45, 3.2), (1.05, 1.0, .7)), ((1.0, 1.5, 3.3), (1.0, .95, .75)), ((1.15, 2.45, 3.1), (.85, .75, .55)),
+    # To the street and to the back.
+    ((.6, -.65, 3.75), (.85, .75, .85)), ((2.75, -.3, 3.9), (.95, 1.0, 1.0)), ((2.6, .7, 3.25), (.85, .85, .75)),
+    # To the right, over the roof of the upper floor.
+    ((1.8, -1.7, 4.95), (1.3, .95, .75)), ((1.6, -2.55, 4.75), (1.05, .85, .5)),
+    # Low round the trunk.
+    ((1.75, -.5, 2.85), (.8, .45, .6)), ((2.95, -1.1, 3.1), (.5, .6, .6)),
 ]
 trunk = bpy.data.objects['pohon pasui']
 wood = [trunk.matrix_world @ v.co for v in trunk.data.vertices]
-wood = [v for v in wood if v.z > 2.6]
+wood = [v for v in wood if v.z > 2.1]
 def free(p):
-    """Not inside the upper floor, nor under or in the roof of the courtyard."""
-    if p.y < -1.62 and p.z < 4.55: return False
-    return p.z > 2.95 or p.y < -.75
+    """Clear of the rooms and roofs, and of the stairs up to a head above the steps."""
+    if p.y < -1.45 and -2.2 < p.x < 4.8: return p.z > 4.3 - .115 * p.x
+    if .85 < p.x < 2.65 and p.y < -.95: return p.z > 3.05
+    if p.x < 1.42 and p.y > -.75: return p.z > 2.58 - .04 * p.x
+    if p.x < .85: return p.z > 2.9
+    return p.z > 2.15
 limbs = []  # (points, thickness at the start, at the end)
 nodes = [(v, .05) for v in wood[::6]]
 tips = []
-for i in range(215):
-    (c, h) = LOBES[i % 8] if i % 9 else LOBES[i % 5]
+for i in range(308):
+    (c, h) = LOBES[i % 14]
     while True:
         d = Vector((rr(-1, 1), rr(-1, 1), rr(-1, 1)))
         if .2 < d.length < 1: break
     d = d.normalized() * (d.length ** .45)
     p = Vector([c[k] + d[k] * h[k] * .86 for k in range(3)])
-    if free(p): tips.append(p)
-tips.sort(key=lambda p: (p - Vector((1.9, -1.4, 3.6))).length)
-for p in tips:
+    if free(p): tips.append((p, c, h))
+tips.sort(key=lambda t: (t[0] - Vector((1.9, -1.4, 3.6))).length)
+for p, c, h in tips:
     start, w = min(nodes, key=lambda n: (n[0] - p).length + (1.2 if n[0].z > p.z else 0))
     w = max(.011, min(.045, w * .82))
     bend = (start + p) / 2 + Vector((rr(-.1, .1), rr(-.1, .1), (p - start).length * .2))
@@ -301,16 +325,16 @@ leafy = lambda t: max(.02, (math.sin(math.pi * min(1, t ** .8 * 1.02)) ** .9) * 
 LIGHT, GREEN, DARK = rgb('8fb648'), rgb('4f8a35'), rgb('2c5a2c')
 bent = []
 count = 0
-for p in tips:
-    for k in range(6):
+for p, c, h in tips:
+    for k in range(5):
         yaw, rise, long = k * 2.4 + rr(-.4, .4), rr(-.1, .9), rr(.3, .5)
         q, ang, young = Vector(p), rise, roll.random() < .16
         for n in range(8):
             q = q + (Vector((math.cos(yaw), math.sin(yaw), 0)) * math.cos(ang) + Vector((0, 0, math.sin(ang)))) * (long / 8)
             ang -= .24
-            if n == 0 or not free(q + Vector((0, 0, -.1))): continue
+            if n == 0 or not free(q + Vector((0, 0, -.2))): continue
             first = len(verts)
-            tone = mix(DARK, GREEN, min(1, max(0, .35 + (q.z - 3.9) * .22 + rr(-.3, .35))))
+            tone = mix(DARK, GREEN, min(1, max(0, .42 + (q.z - c[2]) / h[2] * .34 + (q.z - 4) * .1 + rr(-.25, .3))))
             if young and n > 4: tone = mix(tone, LIGHT, .8)
             elif roll.random() < .012: tone = G['yellow']
             # Left and right along the twig by turns, each one hanging from its stalk.
@@ -319,6 +343,8 @@ for p in tips:
             count += 1
             # Lit as one soft round crown, with a little of each leaf's own slant.
             round_ = (q - heart_of); round_.y *= .7; round_.normalize()
+            own_ = Vector([(q[i] - c[i]) / h[i] for i in range(3)]); own_.normalize()
+            round_ = (round_ * .5 + own_ * .7).normalized()
             for _ in range(len(verts) - first): bent.append(round_)
 me = mesh_of('Pasui Daun', 'Daun Pasui')
 me.update()
@@ -340,5 +366,145 @@ for line, a, b in limbs:
             for k in range(5): faces.append((m + k, m + (k + 1) % 5, m + 5 + (k + 1) % 5, m + 5 + k))
 mesh_of('Ranting', 'Ranting')
 print('PLANTS pasui leaves', count)
+# ---- things made of turned and bent pieces --------------------------------------------------------
+class Kit:
+    """A mesh put together from turned parts, each with a material of the model."""
+    def __init__(self): self.v, self.f, self.m, self.mats = [], [], [], []
+    def turned(self, a, way, profile, mat, seg=20, flat=None):
+        """`profile`: (along, radius) from `a` in the direction `way`."""
+        a, way = Vector(a), Vector(way).normalized()
+        side = way.cross(Vector((.21, .33, .92))).normalized(); up = way.cross(side)
+        if mat not in self.mats: self.mats.append(mat)
+        first = len(self.v)
+        for t, rad in profile:
+            for k in range(seg):
+                x = (k + .5) * math.tau / seg
+                self.v.append(a + way * t + (side * math.cos(x) + up * math.sin(x)) * max(rad, .0002))
+        for i in range(len(profile) - 1):
+            for k in range(seg):
+                b, n = first + i * seg, (k + 1) % seg
+                self.f.append((b + k, b + n, b + seg + n, b + seg + k)); self.m.append(self.mats.index(mat))
+    def rod(self, a, b, rad, mat, seg=14, end=None):
+        a, b = Vector(a), Vector(b); n = (b - a).length; e = min(rad * .35, n * .2); z = end or rad
+        self.turned(a, b - a, [(0, 0), (0, rad - e), (e, rad), (n - e, z), (n, z - min(e, z * .4)), (n, 0)], mat, seg)
+    def tube(self, points, rad, mat, seg=7):
+        """A wire along many points, without a kink."""
+        if mat not in self.mats: self.mats.append(mat)
+        first = len(self.v)
+        for i, p in enumerate(points):
+            way = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+            side = way.cross(Vector((0, 0, 1))).normalized(); up = side.cross(way)
+            for k in range(seg):
+                x = k * math.tau / seg
+                self.v.append(p + (side * math.cos(x) + up * math.sin(x)) * rad)
+        for i in range(len(points) - 1):
+            for k in range(seg):
+                b, n = first + i * seg, (k + 1) % seg
+                self.f.append((b + k, b + seg + k, b + seg + n, b + n)); self.m.append(self.mats.index(mat))
+    def done(self, name):
+        me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in self.v], [], self.f)
+        for m in self.mats: me.materials.append(bpy.data.materials[m])
+        me.polygons.foreach_set('material_index', self.m)
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        for f in bm.faces: f.smooth = True
+        for e in bm.edges: e.smooth = not (len(e.link_faces) == 2 and e.calc_face_angle(0) > .9)
+        bm.to_mesh(me); bm.free()
+        scene.collection.objects.link(bpy.data.objects.new(name, me))
+
+STEEL, ALU, CREAM, BULB, SILVER = 'WS_Charcoal_Steel', 'WS_Brushed_Aluminium', 'WS_Painted_Cream_Metal', 'WS_Warm_Bulb', 'WS_Mirror_Silver'
+
+# Two strings of bulbs, each hanging in one clean curve between two hooks.
+for name, a, b, sag in (('Lampu gantung', (-4.36, -1.9, 2.42), (-1.5, 5.2, 2.4), .7), ('lampu gantung 2', (-1.66, -1.9, 2.42), (-1.47, 5.2, 2.41), .56)):
+    kit, a, b = Kit(), Vector(a), Vector(b)
+    hang = lambda t: a.lerp(b, t) - Vector((0, 0, sag * 4 * t * (1 - t) * (1 + .1 * (t - .5))))
+    kit.tube([hang(i / 96) for i in range(97)], .0125, STEEL)
+    for q in (a, b): kit.rod(q + Vector((0, 0, -.015)), q + Vector((0, 0, .05)), .016, STEEL, 10)
+    n = 15
+    for i in range(n):
+        q = hang((i + .6 + rr(-.06, .06)) / n)
+        down = Vector((rr(-.1, .1), rr(-.1, .1), -1)).normalized()
+        kit.turned(q + Vector((0, 0, .016)), down, [(0, 0), (0, .016), (.02, .021), (.07, .024), (.078, .021), (.078, 0)], STEEL, 12)
+        kit.turned(q + down * .058, down, [(0, .014), (.012, .018), (.03, .029), (.05, .034), (.068, .031), (.082, .02), (.088, .008), (.089, 0)], BULB, 14)
+    kit.done(name)
+
+# A Newtonian reflector on an equatorial mount: open at the top, mirror at the bottom, and the
+# eyepiece at the side near the open end.
+kit = Kit()
+aim = Vector((-.6, -.5, .62)).normalized()
+hub = Vector((.47, -.13, 1.2))
+over = (aim.cross(Vector((0, 0, 1)))).normalized()  # level, at right angles to the tube
+top_ = over.cross(aim).normalized()
+seat = hub + Vector((0, 0, .13))
+mid = seat + top_ * .1
+foot, L, R = mid - aim * .34, .7, .083
+kit.turned(foot, aim, [(.02, R), (L - .01, R), (L, R - .003), (L, R - .007), (L - .04, R - .007), (.03, R - .007), (.03, 0)], STEEL, 36)
+for t, wide in ((.0, .045), (L - .03, .034)):  # the two end rings
+    kit.turned(foot + aim * t, aim, [(0, R - .006), (0, R + .004), (.005, R + .007), (wide - .005, R + .007), (wide, R + .004), (wide, R - .006)], ALU, 36)
+kit.turned(foot, aim, [(-.006, 0), (-.006, R - .01), (.0, R - .003), (.006, R - .003)], STEEL, 36)
+for k in range(3):  # screws that set the mirror
+    x = k * math.tau / 3
+    at = foot + (over * math.cos(x) + top_ * math.sin(x)) * R * .62
+    kit.rod(at, at - aim * .028, .011, ALU, 10)
+kit.turned(foot + aim * .05, aim, [(0, 0), (.004, R * .5), (.01, R * .86)], SILVER, 30)
+cross = foot + aim * (L - .085)
+for k in range(4):  # the thin arms and the small slanted mirror in the mouth
+    x = k * math.tau / 4 + .78
+    kit.rod(cross, cross + (over * math.cos(x) + top_ * math.sin(x)) * (R - .006), .0022, STEEL, 5)
+kit.rod(cross + aim * .018, cross - aim * .012, .019, STEEL, 16)
+kit.turned(cross - aim * .03, (aim + over).normalized(), [(0, 0), (.001, .018), (.004, .018)], SILVER, 16)
+# Focuser with its two wheels and the eyepiece.
+side = (over * .86 + top_ * .5).normalized()
+base = foot + aim * (L - .1) + side * (R - .004)
+kit.turned(base, side, [(0, .036), (.008, .036), (.012, .027), (.045, .026), (.047, .021), (.082, .02), (.084, .024), (.096, .024), (.098, .017), (.122, .018), (.127, .014), (.127, 0)], STEEL, 20)
+wheel = aim
+for z in (-1, 1):
+    kit.rod(base + side * .03 + wheel * z * .02, base + side * .03 + wheel * z * .046, .004, ALU, 8)
+    kit.rod(base + side * .03 + wheel * z * .044, base + side * .03 + wheel * z * .06, .014, ALU, 14)
+# The little finder beside it, on two feet.
+fs = (side * .35 + top_ * .94).normalized(); fb = foot + aim * (L - .28) + fs * (R + .045)
+kit.turned(fb, aim, [(0, 0), (0, .009), (.02, .01), (.022, .013), (.05, .013), (.06, .012), (.15, .012), (.165, .019), (.2, .019), (.2, .015), (.19, .0)], STEEL, 16)
+for t in (.07, .13):
+    kit.rod(fb + aim * t - fs * .046, fb + aim * t, .005, ALU, 8)
+    kit.turned(fb + aim * (t - .006), aim, [(0, .012), (0, .018), (.012, .018), (.012, .012)], ALU, 16)
+# Two rings round the tube with their bolts, on a rail.
+for t in (.23, .43):
+    at = foot + aim * t
+    kit.turned(at, aim, [(0, R - .001), (0, R + .01), (.022, R + .01), (.022, R - .001)], CREAM, 36)
+    kit.rod(at + aim * .011 + top_ * (R + .004), at + aim * .011 + top_ * (R + .026), .007, ALU, 8)
+    kit.rod(at + aim * .011 - top_ * (R + .018), at + aim * .011 - top_ * R, .014, STEEL, 10)
+kit.rod(foot + aim * .19 - top_ * (R + .02), foot + aim * .49 - top_ * (R + .02), .011, ALU, 8)
+# The mount: a tilted axis, across it the other axis with its weights, and two slow-motion stems.
+kit.turned(hub - Vector((0, 0, .06)), (0, 0, 1), [(0, 0), (0, .05), (.006, .055), (.028, .055), (.034, .04), (.07, .034), (.08, .0)], STEEL, 20)
+pole_ = (aim * .5 + Vector((0, 0, 1)) - over * .15).normalized()
+kit.rod(hub - pole_ * .035, hub + pole_ * .1, .03, STEEL, 18)
+kit.turned(hub + pole_ * .012, pole_, [(0, .03), (0, .039), (.014, .039), (.014, .03)], ALU, 24)
+decl = (-over * .9 - Vector((0, 0, 1)) * .5).normalized()
+joint = hub + pole_ * .088
+kit.rod(joint - decl * .05, joint + decl * .06, .024, STEEL, 16)
+kit.rod(joint + decl * .05, joint + decl * .3, .007, ALU, 10)
+kit.turned(joint + decl * .17, decl, [(0, .007), (0, .034), (.005, .04), (.04, .04), (.045, .034), (.045, .007)], STEEL, 22)
+kit.turned(joint + decl * .228, decl, [(0, .007), (0, .03), (.005, .035), (.03, .035), (.035, .03), (.035, .007)], STEEL, 22)
+kit.rod(joint + decl * .3, joint + decl * .312, .012, STEEL, 10)
+for d, w in ((aim - Vector((0, 0, .9)), .17), (-aim + over * .6, .13)):
+    d = d.normalized(); kit.rod(hub + d * .03, hub + d * w, .004, ALU, 6); kit.rod(hub + d * w, hub + d * (w + .035), .009, STEEL, 10)
+# Three legs of two lengths, with clamps, feet, and a tray between them.
+feet = [Vector((.16, -.42, .222)), Vector((.37, .27, .222)), Vector((.87, -.2, .222))]
+knees = []
+for q in feet:
+    d = (q - hub); d.z = 0; d.normalize()
+    head = hub + d * .045 - Vector((0, 0, .045)); knee = head.lerp(q, .56 + rr(-.03, .03)); way = (q - head).normalized(); sid = way.cross(Vector((0, 0, 1))).normalized()
+    for z in (-1, 1): kit.rod(head + sid * .018 * z, knee + sid * .016 * z, .0095, ALU, 10)
+    kit.rod(head - sid * .032, head + sid * .032, .013, STEEL, 10)
+    kit.rod(head.lerp(q, .3), q, .0085, ALU, 10)
+    kit.rod(knee - way * .03, knee + way * .03, .02, STEEL, 12)
+    kit.rod(knee + d * .015, knee + d * .045, .009, STEEL, 8)
+    kit.rod(q - way * .05, q, .015, STEEL, 10, .019)
+    knees.append(head.lerp(q, .5))
+tray = sum(knees, Vector()) / 3
+for q in knees: kit.rod(tray, q, .006, ALU, 8)
+kit.turned(tray - Vector((0, 0, .008)), (0, 0, 1), [(0, 0), (0, .088), (.004, .092), (.018, .092), (.018, .086), (.008, .084), (.008, 0)], STEEL, 24)
+for k in range(2): kit.rod(tray + Vector((.03 - k * .06, .03, 0)), tray + Vector((.03 - k * .06, .03, .035 + k * .01)), .012, [STEEL, ALU][k], 12)
+kit.done('Teleskop')
+
 print('POTS', len(seen), 'BEDS', len(beds))
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_apply=True, export_image_format='WEBP', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_yup=True, export_animations=False)

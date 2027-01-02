@@ -283,6 +283,9 @@
   opacity: 0;
   visibility: hidden;
 }
+.hero[data-near] .scene::after {
+  display: none;
+}
 .hero[data-near] .cafe {
   touch-action: none;
 }

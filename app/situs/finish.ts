@@ -23,10 +23,12 @@ type Finish = {
   boards?: boolean;
   /** Upright planks of wood. */
   planks?: boolean;
+  /** Rain, patches and hairline cracks. */
+  aged?: boolean;
   /** A floor: its edge under the long wall on the right is painted like that wall. */
   floor?: boolean;
 };
-function byHand(m: THREE.MeshToonMaterial, { uneven, worn, boards, planks, floor }: Finish) {
+function byHand(m: THREE.MeshToonMaterial, { uneven, worn, boards, planks, floor, aged }: Finish) {
   plainSurface(m);
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -57,10 +59,27 @@ function byHand(m: THREE.MeshToonMaterial, { uneven, worn, boards, planks, floor
         float broad = hand(vSpot * 0.8) * 0.6 + hand(vSpot * 2.3 + 5.0) * 0.4 - 0.5;
         float fine = hand(vSpot * vec3(9.0, 6.0, 9.0) + 11.0) - 0.5;
         diffuseColor.rgb *= 1.0 + (broad * 0.16 + fine * 0.045) * ${uneven.toFixed(2)};
-        float upright = 1.0 - smoothstep(0.3, 0.8, abs(normalize(vWay + 1e-5).y));
+        vec3 lies = normalize(vWay + 1e-5);
+        // Where hands and shoes pass, the rounded edges wear: pale on dark things, grey on white.
+        float bright = dot(diffuseColor.rgb, vec3(0.333));
+        float rubbed = smoothstep(0.05, 0.4, length(fwidth(lies))) * smoothstep(0.42, 0.7, hand(vSpot * 7.0 + 3.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, bright > 0.45 ? diffuseColor.rgb * 0.86 : diffuseColor.rgb * 1.35 + 0.02, rubbed * 0.7);        float upright = 1.0 - smoothstep(0.3, 0.8, abs(normalize(vWay + 1e-5).y));
         ${floor ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.965, 0.93), upright * smoothstep(4.0, 4.2, vSpot.z));' : ''}
         float low = smoothstep(0.75, 0.0, vSpot.y - hand(vSpot * 3.0) * 0.35);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.79, 0.71), low * upright * ${worn.toFixed(2)});
+        ${
+          aged
+            ? `// Rain has run down here and there, a patch was painted over, a crack as thin as a hair.
+        float side = lies.x * vSpot.z - lies.z * vSpot.x;
+        float run = smoothstep(0.62, 0.86, hand(vec3(side * 6.0, vSpot.y * 0.35, 2.0))) * smoothstep(0.35, 0.7, hand(vec3(side * 1.1, vSpot.y * 0.6, 9.0)));
+        float patched = smoothstep(0.6, 0.63, hand(vSpot * 1.15 + 21.0));
+        float vein = hand(vSpot * vec3(2.6, 1.9, 2.6) + 40.0) * 0.72 + hand(vSpot * 11.0) * 0.28;
+        float crack = (1.0 - smoothstep(0.0, 1.1 * fwidth(vein) + 0.0006, abs(vein - 0.5))) * smoothstep(0.7, 0.8, hand(vSpot * 0.9 + 60.0));
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.925, 0.895), run * upright);
+        diffuseColor.rgb *= 1.0 - 0.028 * patched;
+        diffuseColor.rgb *= 1.0 - 0.16 * crack;`
+            : ''
+        }
         ${
           boards
             ? `vec3 way = abs(normalize(vWay + 1e-5));
@@ -82,7 +101,7 @@ function byHand(m: THREE.MeshToonMaterial, { uneven, worn, boards, planks, floor
       );
   };
   m.customProgramCacheKey = () =>
-    `by-hand-${uneven}-${worn}-${boards ? 1 : 0}${planks ? 1 : 0}${floor ? 1 : 0}`;
+    `by-hand-${uneven}-${worn}-${boards ? 1 : 0}${planks ? 1 : 0}${floor ? 1 : 0}${aged ? 1 : 0}`;
   return m;
 }
 
@@ -100,7 +119,7 @@ export function finish(model: THREE.Object3D) {
         // Every wall is the same white.
         m.map = null;
         m.color.set('#fdfcf8');
-        byHand(m, { uneven: 0.45, worn: 0.5, boards: /Area bar/.test(m.name) });
+        byHand(m, { uneven: 0.45, worn: 0.5, aged: true, boards: /Area bar/.test(m.name) });
       } else if (/Bark_baked_Cube\.?013/.test(m.name)) {
         m.map = null;
         m.color.set('#7d5a43');
@@ -109,8 +128,12 @@ export function finish(model: THREE.Object3D) {
         m.map = null;
         const floor = /floor/.test(m.name);
         m.color.set(floor ? '#8f8b81' : '#cfcbc1');
-        byHand(m, { uneven: 1.3, worn: floor ? 0.1 : 0.5, floor });
-      } else byHand(m, { uneven: m.map ? 0.9 : 0.7, worn: 0.25 });
+        byHand(m, { uneven: 1.3, worn: floor ? 0.1 : 0.5, floor, aged: true });
+      } else {
+        // No two tables are of the same wood.
+        if (m.map) m.color.multiplyScalar(0.9 + ((done.size * 7) % 10) * 0.018);
+        byHand(m, { uneven: m.map ? 1.2 : 0.7, worn: 0.25 });
+      }
     }
   });
 }

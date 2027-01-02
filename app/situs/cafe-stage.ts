@@ -62,7 +62,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   const gltf = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/situs/kafe.glb?v=2'),
+      .loadAsync('/situs/kafe.glb?v=3'),
     model = gltf.scene;
   // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
   model.traverse((node) => {
