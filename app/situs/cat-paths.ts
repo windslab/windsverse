@@ -145,6 +145,13 @@ export async function loadPaths(url: string) {
         ? Math.max(0, ...there.filter((n) => Math.abs(high(n) - p.y) < 0.15).map(room))
         : 0;
     },
+    /** How high the ground is under a foot, if there is any close to `y`. */
+    under(x: number, z: number, y: number) {
+      const there =
+        cells.get(Math.round((x - X0) / STEP) * WIDE + Math.round((-z - Y0) / STEP)) ?? [];
+      const n = there.find((m) => Math.abs(high(m) - y) < 0.09);
+      return n === undefined ? undefined : high(n);
+    },
     /** A spot at random: on something, on the ground, on the pavement or, seldom, indoors. */
     somewhere(near?: number, far = 4) {
       for (let k = 0; ; k++) {

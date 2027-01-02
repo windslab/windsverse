@@ -1,6 +1,8 @@
 // The café's cat. It goes where it likes: over the courtyard, on tables, walls and roofs, and there
 // it sits, washes, sleeps, hunts a butterfly or races about. Its feet stand still on the ground
-// while it walks; every pose is a set of numbers (`Pose`), so that one runs into the next.
+// while it walks; every pose is a set of numbers (`Pose`) that hang on springs, so that one runs into the next.
+// It moves by the old rules of drawn animation: it gathers itself before it acts, starts and stops
+// slowly, goes in bows, and head, ears and tail come after the body.
 // Lengths are metres in the café's own numbers: x to the back, y up, z to the right.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -33,7 +35,7 @@ const SIT = pose({
   y: 0.07, z: -0.1, hips: -52, spine1: -46, spine2: -40, neck: -14, head: 4,
   tail: -12, curl: 2, tailYaw: 25, sway: 5,
   flz: 0.062, frz: 0.062, flx: 0.024, frx: 0.024,
-  hlx: 0.056, hrx: 0.056, hlz: -0.015, hrz: -0.015, hock: 1,
+  hlx: 0.056, hrx: 0.056, hlz: 0.012, hrz: 0.006, hock: 1,
 }); // prettier-ignore
 const LIE = pose({
   y: 0.076, z: -0.1, hips: -4, spine1: -3, spine2: -7, neck: -12, head: 4,
@@ -148,7 +150,7 @@ function furMaterial() {
 }
 
 type Act =
-  | { do: 'hold'; pose: Pose; for: number; with?: 'wash' | 'look' | 'bat' | 'breathe' | 'wiggle' | 'watch'; ease?: number }
+  | { do: 'hold'; pose: Pose; for: number; with?: 'wash' | 'look' | 'bat' | 'breathe' | 'wiggle' | 'watch' | 'strain'; ease?: number }
   | { do: 'go'; legs: Leg[]; fast: boolean }
   | { do: 'pounce'; to: THREE.Vector3 }
   | { do: 'butterfly'; on: boolean }; // prettier-ignore
@@ -164,10 +166,7 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
   body.add(gltf.scene);
   body.scale.setScalar(SIZE);
   parent.add(body);
-  const bones: Record<string, THREE.Object3D> = {},
-    rest: Record<string, THREE.Vector3> = {};
-  gltf.scene.updateMatrixWorld(true);
-  const into = new THREE.Matrix4().copy(gltf.scene.matrixWorld).invert();
+  const bones: Record<string, THREE.Object3D> = {};
   gltf.scene.traverse((node) => {
     const mesh = node as THREE.SkinnedMesh;
     if (mesh.isMesh) {
@@ -183,7 +182,6 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       mesh.raycast = () => {};
     } else if (node.name) {
       bones[node.name] = node;
-      rest[node.name] = node.getWorldPosition(new THREE.Vector3()).applyMatrix4(into);
     }
   });
 
@@ -208,30 +206,72 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
   const fly = butterfly();
   parent.add(fly.group);
 
+  // ---- springs: nothing starts or stops at once, and light parts come after heavy ones ----
+  const now = { ...STAND }, // where the body is,
+    pace = Object.fromEntries(KEYS.map((key) => [key, 0])) as Pose, // how fast it changes,
+    goal = { ...STAND }, // and where it wants to be
+    shown = { ...STAND },
+    from = { ...STAND };
+  /** How quick (swings a second) and how firm each part is: the spine leads, head and ears swing after. */
+  const GIVE: Partial<Record<keyof Pose, [number, number]>> = {
+    y: [3.6, 0.72], z: [3.4, 0.8], roll: [3, 0.75], hips: [3.8, 0.8], spine1: [3.5, 0.78], spine2: [3.3, 0.75],
+    bend: [2.8, 0.8], hipYaw: [4.5, 0.7], neck: [3.1, 0.72], head: [3.6, 0.72], neckYaw: [2.9, 0.85], headYaw: [3.3, 0.8],
+    headRoll: [2.4, 0.65], ears: [5, 0.45], eyes: [5, 1], hock: [3, 1], paw: [5, 1],
+  }; // prettier-ignore
+  const FEET: [keyof Pose, keyof Pose, keyof Pose, number][] = [
+    ['flx', 'fly', 'flz', 1],
+    ['frx', 'fry', 'frz', -1],
+    ['hlx', 'hly', 'hlz', 1],
+    ['hrx', 'hry', 'hrz', -1],
+  ];
+  const follow = (dt: number, quick = 1) => {
+    for (let n = 0; n < 2; n++)
+      for (const key of KEYS) {
+        const [f, firm] = GIVE[key] ?? [3, 1],
+          w = Math.PI * 2 * f * quick;
+        pace[key] += (w * w * (goal[key] - now[key]) - 2 * firm * w * pace[key]) * (dt / 2);
+        now[key] += pace[key] * (dt / 2);
+      }
+    now.y = Math.max(now.y, 0.055);
+  };
+  /** Slow in, slow out, with a small move the other way first. */
+  const anticipate = (k: number, back: number) => {
+    const u = clamp(k, 0, 1);
+    return (
+      THREE.MathUtils.smootherstep(u, 0, 1) -
+      (u < 0.4 ? back * Math.sin((u / 0.4) * Math.PI) ** 2 : 0)
+    );
+  };
+  /** When each part sets off while one pose turns into the next, in shares of the time it takes. */
+  const LATE: Partial<Record<keyof Pose, number>> = {
+    eyes: 0, ears: 0, head: 0, headYaw: 0, headRoll: 0.02, neck: 0.05, neckYaw: 0.03, spine2: 0.1, spine1: 0.15,
+    bend: 0.14, hips: 0.2, y: 0.18, z: 0.18, roll: 0.2, hipYaw: 0.2, hock: 0.25, tail: 0.3, curl: 0.34, tailYaw: 0.34, sway: 0.3,
+  }; // prettier-ignore
+
   // ---- where it is and what it does ----
   const home = paths.nearest(new THREE.Vector3(-1.75, 0.68, -2.3)),
-    at = paths.point(home),
-    now = { ...STAND },
-    from = { ...STAND },
-    goal = { ...STAND },
-    shown = { ...STAND };
+    at = paths.point(home);
   let facing = -Math.PI / 2 - 0.5,
     ground = at.y,
     node = home,
     act: Act | undefined,
     since = 0,
     stride = 0,
+    wantSpeed = 0,
     speed = 0,
-    turning = 0,
+    turnRate = 0,
     slope = 0,
     clock = 0,
     blink = 2,
     earTwitch = 3,
-    gaze = 0,
+    flick = 2,
     wantGaze = 0,
     nod = 0,
     nextGaze = 0,
-    airborne = 0;
+    airborne = 0,
+    stretch = 0,
+    stretchPace = 0,
+    gaitNow = { walk: 0, trot: 0, run: 0, long: 0.19, stays: 0.64, high: 0.03 };
   const plan: Act[] = [];
   const chance = (k: number) => Math.random() < k,
     between = (a: number, b: number) => a + Math.random() * (b - a);
@@ -248,11 +288,11 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       if (goTo(paths.somewhere(near ? node : undefined, near), fast)) return;
   };
   const nap = () => {
-    if (chance(0.5)) plan.push({ do: 'hold', pose: SIT, for: between(3, 5), with: 'wash' });
-    plan.push({ do: 'hold', pose: LIE, for: between(2, 4), with: 'look' });
-    plan.push({ do: 'hold', pose: CURL, for: between(16, 32), with: 'breathe', ease: 1.6 });
-    plan.push({ do: 'hold', pose: LIE, for: 1.6, with: 'look', ease: 1.1 });
-    plan.push({ do: 'hold', pose: STRETCH, for: 2, ease: 0.9 });
+    if (chance(0.5)) plan.push({ do: 'hold', pose: SIT, for: between(4, 7), with: 'wash' });
+    plan.push({ do: 'hold', pose: LIE, for: between(2, 4), with: 'look', ease: 1.3 });
+    plan.push({ do: 'hold', pose: CURL, for: between(16, 32), with: 'breathe', ease: 2.2 });
+    plan.push({ do: 'hold', pose: LIE, for: 1.8, with: 'look', ease: 1.5 });
+    plan.push({ do: 'hold', pose: STRETCH, for: 1.9, with: 'strain', ease: 1.3 });
   };
   const play = () => {
     plan.push({ do: 'butterfly', on: true });
@@ -260,10 +300,11 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
     for (let k = 0; k < 2 + Math.floor(Math.random() * 2); k++) {
       const spot = paths.ahead(node);
       if (spot < 0) break;
-      plan.push({ do: 'hold', pose: LOW, for: between(1.3, 2), with: 'wiggle', ease: 0.5 });
+      plan.push({ do: 'hold', pose: LOW, for: between(1.5, 2.1), with: 'wiggle', ease: 0.7 });
       plan.push({ do: 'pounce', to: paths.point(spot) });
       node = spot;
-      if (chance(0.6)) plan.push({ do: 'hold', pose: REAR, for: 2.2, with: 'bat', ease: 0.45 });
+      plan.push({ do: 'hold', pose: LOW, for: 0.35, with: 'watch', ease: 0.35 });
+      if (chance(0.65)) plan.push({ do: 'hold', pose: REAR, for: 2.6, with: 'bat', ease: 0.7 });
     }
     plan.push({ do: 'butterfly', on: false });
     plan.push({ do: 'hold', pose: SIT, for: 3, with: 'look' });
@@ -277,7 +318,7 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       return;
     }
     if (mood < 0.24 && goTo(paths.nearest(new THREE.Vector3(-3.5, 0, -3.3)), false)) {
-      plan.push({ do: 'hold', pose: LIE, for: between(7, 12), with: 'watch' }); // the fish
+      plan.push({ do: 'hold', pose: LIE, for: between(7, 12), with: 'watch', ease: 1.3 }); // the fish
       return;
     }
     wander(chance(0.2), chance(0.5) ? 4.5 : undefined);
@@ -285,21 +326,165 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       next = Math.random();
     if (next < 0.2 && roomy) nap();
     else if (next < 0.62 && roomy && paths.ahead(node) >= 0) play();
-    else if (next < 0.78) plan.push({ do: 'hold', pose: SIT, for: between(5, 9), with: 'wash' });
+    else if (next < 0.78) plan.push({ do: 'hold', pose: SIT, for: between(6, 10), with: 'wash' });
     else if (next < 0.88)
-      plan.push({ do: 'hold', pose: LOAF, for: between(7, 13), with: 'breathe' });
+      plan.push({ do: 'hold', pose: LOAF, for: between(7, 13), with: 'breathe', ease: 1.4 });
     else plan.push({ do: 'hold', pose: SIT, for: between(3, 7), with: 'look' });
-    if (chance(0.25)) plan.push({ do: 'hold', pose: STRETCH, for: 1.8, ease: 0.8 });
+    if (chance(0.25)) plan.push({ do: 'hold', pose: STRETCH, for: 1.8, with: 'strain', ease: 1.2 });
+  };
+
+  // ---- feet: each one stays where it was put down until it is lifted ----
+  type Foot = {
+    /** Where it is in the café, and in the cat's own space. */
+    w: THREE.Vector3;
+    l: THREE.Vector3;
+    was: THREE.Vector3;
+    v: THREE.Vector3;
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    next: THREE.Vector3;
+    /** How far on its way, or -1 when it stands. */
+    u: number;
+    time: number;
+    high: number;
+    free: boolean;
+    /** How far the paw hangs, rolls off and reaches up: these change softly too. */
+    hang: number;
+    roll: number;
+    tip: number;
+  };
+  const vec = () => new THREE.Vector3(),
+    feet: Foot[] = FEET.map(() => ({ w: vec(), l: vec(), was: vec(), v: vec(), from: vec(), to: vec(), next: vec(), u: -1, time: 0.2, high: 0.02, free: false, hang: 0, roll: 0, tip: 0 })), // prettier-ignore
+    spot = vec(),
+    heading = vec();
+  const wish = (i: number, pose: Pose, to: THREE.Vector3) => {
+    const [x, y, z, sign] = FEET[i];
+    return to.set(pose[x] * sign, pose[y], pose[z]);
+  };
+  const place = () => {
+    body.position.set(at.x, airborne ? at.y : ground, at.z);
+    body.rotation.set(-slope * 0.85, facing, 0, 'YXZ');
+    body.scale.set(SIZE * (1 - stretch * 0.4), SIZE * (1 - stretch * 0.6), SIZE * (1 + stretch));
+    body.updateMatrix();
+  };
+  const toLocal = new THREE.Matrix4();
+  const onGround = (p: THREE.Vector3) => {
+    p.y = paths.under(p.x, p.z, p.y) ?? p.y;
+    return p;
+  };
+  const lift = (foot: Foot, time: number, high: number) => {
+    foot.from.copy(foot.w);
+    foot.u = 0;
+    foot.time = time;
+    foot.high = high;
+    foot.free = false;
+  };
+  /** A new goal for a foot on its way is taken on softly. */
+  const aimFoot = (foot: Foot, dt: number) =>
+    foot.to.lerp(onGround(foot.next), foot.u <= 0 ? 1 : 1 - Math.exp(-dt * 20));
+  /** On its way: off quickly, over in a bow, and set down softly. */
+  const swing = (foot: Foot) => {
+    const k = smoothstep(foot.u, 0.02, 0.98);
+    foot.w.lerpVectors(foot.from, foot.to, k);
+    foot.w.y += Math.pow(Math.sin(Math.PI * Math.pow(foot.u, 0.85)), 1.5) * foot.high * SIZE;
+  };
+  /** When each foot comes down in the round of a step: fore left, fore right, hind left, hind right. */
+  const LATEST = [
+    [0.25, 0.75, 0, 0.5],
+    [0.5, 1, 0, 0.5],
+    [0.45, 0.6, 0, 0.12],
+  ];
+  const walkFeet = (dt: number, rate: number) => {
+    const { trot, run, long, stays, high } = gaitNow;
+    heading.set(Math.sin(facing), 0, Math.cos(facing));
+    feet.forEach((foot, i) => {
+      const late = lerp(lerp(LATEST[0][i], LATEST[1][i], trot), LATEST[2][i], run),
+        phase = stride - late,
+        k = phase - Math.floor(phase),
+        away = k >= stays,
+        // Where the cat will be when this foot comes down.
+        u = away ? (k - stays) / (1 - stays) : 1,
+        takes = (1 - stays) / Math.max(rate, 0.7);
+      if (foot.free) lift(foot, 0.2, 0.01);
+      const behind = wish(i, goal, spot).z - foot.l.z > long * 0.5 + 0.06;
+      if (foot.u < 0 && (away ? u < 0.55 : behind)) {
+        lift(foot, 0, high);
+      }
+      if (foot.u < 0) return;
+      const rest = (1 - foot.u) * takes,
+        turn = facing + turnRate * rest;
+      wish(i, goal, spot).multiplyScalar(SIZE);
+      spot.z += (long * 0.5 - 0.008) * SIZE * Math.min(1, speed / 0.25);
+      foot.next
+        .set(Math.cos(turn) * spot.x + Math.sin(turn) * spot.z, 0, Math.cos(turn) * spot.z - Math.sin(turn) * spot.x)
+        .add(body.position)
+        .addScaledVector(heading, speed * rest); // prettier-ignore
+      foot.next.y = ground + Math.tan(slope) * spot.z;
+      aimFoot(foot, dt);
+      foot.u += dt / (foot.time || takes);
+      if (foot.u >= 1) {
+        foot.w.copy(foot.to);
+        foot.u = -1;
+      } else swing(foot);
+    });
+  };
+  /** On the spot: a foot that is not where the pose wants it takes a step there, one after the other. */
+  const settleFeet = (dt: number, pose: Pose, wait: number) => {
+    let busy = feet.filter((foot) => foot.u >= 0).length;
+    for (const i of [2, 1, 3, 0]) {
+      const foot = feet[i];
+      wish(i, pose, spot);
+      if (spot.y > 0.012) continue;
+      onGround(foot.next.copy(spot).applyMatrix4(body.matrix));
+      const far = foot.w.distanceTo(foot.next) / SIZE;
+      if (foot.free) {
+        lift(foot, 0.2, 0.004);
+        busy++;
+      } else if (foot.u < 0 && far > 0.014 && busy < 2 && since > wait) {
+        lift(foot, 0.17 + Math.min(0.16, far), 0.008 + Math.min(0.03, far * 0.24));
+        busy++;
+      }
+      if (foot.u < 0) continue;
+      aimFoot(foot, dt);
+      foot.u += dt / Math.max(foot.time, 0.12);
+      if (foot.u >= 1) {
+        foot.w.copy(foot.to);
+        foot.u = -1;
+      } else swing(foot);
+    }
+  };
+  /** In the air, or a paw that is held up: it swings after the body. */
+  const freeFoot = (foot: Foot, i: number, pose: Pose, dt: number, f: number) => {
+    if (!foot.free) {
+      // It leaves with the speed it has, seen from the body.
+      foot.free = true;
+      foot.u = -1;
+      foot.l.copy(foot.w).applyMatrix4(toLocal);
+      foot.v.subVectors(foot.l, foot.was).divideScalar(dt).clampLength(0, 2.5);
+    }
+    wish(i, pose, spot);
+    const w = Math.PI * 2 * f;
+    for (let n = 0; n < 2; n++) {
+      foot.v
+        .addScaledVector(spot.clone().sub(foot.l), w * w * (dt / 2))
+        .multiplyScalar(Math.exp(-1.5 * w * (dt / 2)));
+      foot.l.addScaledVector(foot.v, dt / 2);
+    }
+    foot.w.copy(foot.l).applyMatrix4(body.matrix);
   };
 
   // ---- from the pose to the bones ----
-  const one = new THREE.Vector3(),
-    two = new THREE.Vector3(),
-    hip = new THREE.Vector3(),
+  const one = vec(),
+    two = vec(),
+    hip = vec(),
     turnQ = new THREE.Quaternion(),
     X = new THREE.Vector3(1, 0, 0),
-    frames: Record<string, { p: THREE.Vector3; q: THREE.Quaternion }> = {};
-  for (const name in bones) frames[name] = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+    frames: Record<string, { p: THREE.Vector3; q: THREE.Quaternion }> = {},
+    own: Record<string, THREE.Vector3> = {};
+  for (const name in bones) {
+    frames[name] = { p: vec(), q: new THREE.Quaternion() };
+    own[name] = bones[name].position.clone();
+  }
   const parentOf = (name: string) => bones[name].parent!.name;
   /** Turns a bone and works out where it is, in the cat's own space. */
   const set = (name: string, x: number, y = 0, z = 0) => {
@@ -320,32 +505,39 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       bone = bones[name];
     frames[name].p.copy(bone.position).applyQuaternion(before.q).add(before.p);
     one.copy(way).normalize().applyQuaternion(turnQ.copy(before.q).invert());
-    bone.quaternion.setFromUnitVectors(
-      (next === name ? two.set(0, 0, -1) : two.copy(bones[next].position)).normalize(),
-      one,
-    );
+    if (next === name) two.set(0, 0, -1);
+    else two.copy(own[next]).normalize();
+    // Forwards and back first, like a hinge, and only the rest to the side: so no bone ever twists over.
+    turnQ.setFromAxisAngle(X, Math.atan2(one.z, one.y) - Math.atan2(two.z, two.y));
+    two.applyQuaternion(turnQ);
+    bone.quaternion.setFromUnitVectors(two, one).multiply(turnQ);
     frames[name].q.copy(before.q).multiply(bone.quaternion);
   };
-  const bendTo = new THREE.Vector3(),
-    knee = new THREE.Vector3(),
-    way = new THREE.Vector3(),
-    aim = new THREE.Vector3();
+  const bendTo = vec(),
+    knee = vec(),
+    way = vec(),
+    aim = vec();
   /** Two bones reach for `aim`; the joint between them gives way towards `side`. */
   const reach = (upper: string, lower: string, end: string, side: number) => {
     const before = frames[parentOf(upper)];
     hip.copy(bones[upper].position).applyQuaternion(before.q).add(before.p);
-    const a = bones[lower].position.length(),
-      b = bones[end].position.length();
+    const a = own[lower].length(),
+      b = own[end].length();
     way.subVectors(aim, hip);
-    const d = clamp(way.length(), Math.abs(a - b) + 0.004, a + b - 0.0015);
+    // Folded up close the joint still knows which way it points.
+    const close = Math.exp(-way.length() / 0.022) * 0.05;
+    way.y -= close * 0.3;
+    way.z += close;
+    // Near its full length a leg straightens softly instead of snapping.
+    const whole = a + b,
+      raw = way.length(),
+      soft = whole * 0.9,
+      d = Math.max(raw > soft ? soft + (whole - soft) * (1 - Math.exp(-(raw - soft) / (whole - soft))) : raw, Math.abs(a - b) + 0.004); // prettier-ignore
     way.normalize();
     aim.copy(hip).addScaledVector(way, d);
     const k = (a * a - b * b + d * d) / (2 * d),
       out = Math.sqrt(Math.max(0, a * a - k * k));
-    bendTo
-      .set(0, 0.15, side)
-      .addScaledVector(way, -(0.15 * way.y + side * way.z))
-      .normalize();
+    bendTo.crossVectors(X, way).multiplyScalar(-side).normalize();
     knee.copy(hip).addScaledVector(way, k).addScaledVector(bendTo, out);
     point(upper, lower, two.subVectors(knee, hip).clone());
     point(lower, end, two.subVectors(aim, knee).clone());
@@ -357,54 +549,90 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
     frames[name].p.copy(bones[name].position).applyQuaternion(before.q).add(before.p);
     frames[name].q.copy(before.q).multiply(bones[name].quaternion);
   };
-  const apply = (p: Pose) => {
+  /** The tail: every bone follows the one before it, a little later and a little looser. */
+  const tail = Array.from({ length: 7 }, () => ({ up: 30, upPace: 0, side: 0, sidePace: 0 }));
+  const swingTail = (p: Pose, dt: number, turned: number, jolt: number) => {
+    let up = p.tail,
+      side = 0;
+    const mood = 0.65 + 0.35 * Math.sin(clock * 0.37) * Math.sin(clock * 0.23 + 1);
+    tail.forEach((bone, k) => {
+      if (k) up += p.curl;
+      side +=
+        (k ? p.tailYaw : p.tailYaw * 0.5) +
+        Math.sin(clock * 1.55 - k * 0.7) * p.sway * mood * (0.25 + k * 0.17);
+      bone.side -= turned * (0.35 + k * 0.08);
+      bone.upPace -= jolt * 34 * (k + 1);
+      const w = Math.PI * 2 * (3.1 - k * 0.27);
+      for (let n = 0; n < 2; n++) {
+        bone.upPace += (w * w * (up - bone.up) - 1.05 * w * bone.upPace) * (dt / 2);
+        bone.sidePace += (w * w * (side - bone.side) - 1.05 * w * bone.sidePace) * (dt / 2);
+        bone.up += bone.upPace * (dt / 2);
+        bone.side += bone.sidePace * (dt / 2);
+      }
+    });
+  };
+  /** Flesh gives a little: no joint of a leg jumps from one moment to the next. */
+  const joints = Object.keys(bones)
+    .filter((name) => /^(arm|fore|paw|thigh|shin|foot|toe)/.test(name))
+    .map((name) => ({ bone: bones[name], soft: new THREE.Quaternion(), set: false }));
+  const apply = (p: Pose, dt: number) => {
     bones.hips.position.set(0, p.y, p.z);
     set('hips', p.hips, p.hipYaw, p.roll);
     set('spine1', p.spine1 - p.hips, p.bend);
-    set('spine2', p.spine2 - p.spine1, p.bend);
+    set('spine2', p.spine2 - p.spine1, p.bend, -p.roll * 1.5);
     set('neck', p.neck - p.spine2, p.neckYaw);
-    set('head', p.head - p.neck, p.headYaw, p.headRoll);
-    const twitch = earTwitch < 0.16 ? Math.sin((earTwitch / 0.16) * Math.PI) * 24 : 0;
-    set('earL', -p.ears * 50, p.ears * 30 + twitch, -p.ears * 30);
-    set('earR', -p.ears * 50, -p.ears * 30, p.ears * 30);
-    const open = Math.max(0.07, p.eyes * (blink < 0.14 ? Math.abs(blink / 0.07 - 1) : 1));
-    bones.eyeL.scale.y = bones.eyeR.scale.y = open;
-    // The tail bends on from bone to bone, and lies down where it meets the ground.
-    let up = p.tail,
-      aside = 0;
-    for (let k = 0; k < 7; k++) {
+    // A head turns in a bow: it dips on the way and leans into the turn.
+    const quick = pace.headYaw + pace.neckYaw;
+    set(
+      'head',
+      p.head - p.neck + Math.min(7, Math.abs(quick) * 0.028),
+      p.headYaw,
+      p.headRoll + clamp(quick * 0.025, -7, 7),
+    );
+    const twitch = earTwitch < 0.2 ? Math.sin((earTwitch / 0.2) * Math.PI) * 24 : 0,
+      late = clamp(pace.head * 0.05, -9, 9);
+    set(
+      'earL',
+      -p.ears * 50 + late,
+      p.ears * 30 + twitch - clamp(quick * 0.03, -8, 8),
+      -p.ears * 30,
+    );
+    set('earR', -p.ears * 50 + late, -p.ears * 30 - clamp(quick * 0.03, -8, 8), p.ears * 30);
+    const shut = blink < 0.2 ? 1 - Math.abs(blink / 0.1 - 1) : 0;
+    bones.eyeL.scale.y = bones.eyeR.scale.y = Math.max(0.07, clamp(p.eyes, 0, 1.08) * (1 - shut));
+    tail.forEach((bone, k) => {
       const name = 'tail' + k,
-        base = frames[parentOf(name)];
-      if (k) up += p.curl;
-      aside +=
-        (k ? p.tailYaw : p.tailYaw * 0.5) +
-        Math.sin(clock * 1.7 - k * 0.62) * p.sway * (0.25 + k * 0.17);
-      const low = hip.copy(bones[name].position).applyQuaternion(base.q).add(base.p).y,
-        rise = Math.max(Math.sin(up * RAD), clamp((0.018 - low) / 0.042, -1, 0.8)),
-        flat = Math.sqrt(1 - rise * rise) * (Math.cos(up * RAD) < 0 ? -1 : 1);
+        base = frames[parentOf(name)],
+        low = hip.copy(bones[name].position).applyQuaternion(base.q).add(base.p).y,
+        floor = airborne ? -1 : clamp((0.018 - low) / 0.042, -1, 0.8),
+        rise = Math.max(Math.sin(bone.up * RAD), floor),
+        flat = Math.sqrt(1 - rise * rise) * (Math.cos(bone.up * RAD) < 0 ? -1 : 1);
       point(
         name,
         k < 6 ? 'tail' + (k + 1) : name,
-        way.set(-Math.sin(aside * RAD) * flat, rise, -Math.cos(aside * RAD) * flat),
+        way.set(-Math.sin(bone.side * RAD) * flat, rise, -Math.cos(bone.side * RAD) * flat),
       );
-    }
-    for (const s of ['L', 'R'] as const) {
-      const left = s === 'L',
-        sign = left ? 1 : -1,
-        h = p.paw * (left ? p.fly : p.fry) * 5;
-      // Fore leg: the paw first, then the wrist over it.
-      aim.set(
-        (left ? p.flx : p.frx) * sign,
-        (left ? p.fly : p.fry) + 0.03,
-        (left ? p.flz : p.frz) - 0.006,
-      );
+    });
+    (['L', 'R'] as const).forEach((s, i) => {
+      // Fore leg: the shoulder blade goes along, the paw rolls off behind and hangs while it is lifted.
+      const fore = feet[i],
+        ahead = fore.l.z - STAND.flz,
+        { hang, roll: rolls, tip } = fore;
+      bones['arm' + s].position.copy(own['arm' + s]);
+      bones['arm' + s].position.z += clamp(ahead, -0.1, 0.1) * 0.24;
+      bones['arm' + s].position.y += Math.abs(clamp(ahead, -0.1, 0.1)) * -0.06;
+      aim.copy(fore.l);
+      aim.y += 0.03 + rolls * 0.014;
+      aim.z += -0.006 + rolls * 0.01;
       reach('arm' + s, 'fore' + s, 'paw' + s, -1);
-      level('paw' + s, clamp(h, 0, 1) * 62 - 6 * (1 - clamp(h, 0, 1)));
+      level('paw' + s, hang * 58 + rolls * 34 - (5 + 9 * tip) * (1 - hang));
       // Hind leg: the foot stands on its toes or lies flat, and carries the heel.
-      const lift = left ? p.hly : p.hry,
-        lie = lerp(72, 4, p.hock) - clamp(lift * 5, 0, 1) * -24;
-      aim.set((left ? p.hlx : p.hrx) * sign, lift + 0.02, left ? p.hlz : p.hrz);
-      aim.y += Math.sin(lie * RAD) * 0.0595;
+      const hind = feet[i + 2],
+        up = Math.max(0, hind.l.y),
+        back = hind.roll,
+        lie = lerp(72, 4, p.hock) + clamp(up * 5, 0, 1) * 24 + back * 20;
+      aim.copy(hind.l);
+      aim.y += 0.02 + Math.sin(lie * RAD) * 0.0595;
       aim.z -= Math.cos(lie * RAD) * 0.0595;
       reach('thigh' + s, 'shin' + s, 'foot' + s, 1);
       const a = frames['shin' + s];
@@ -412,11 +640,15 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
         .copy(bones['foot' + s].position)
         .applyQuaternion(a.q)
         .add(a.p);
-      way
-        .set((left ? p.hlx : p.hrx) * sign, lift + 0.02, left ? p.hlz : p.hrz)
-        .sub(frames['foot' + s].p);
+      way.copy(hind.l).sub(frames['foot' + s].p);
+      way.y += 0.02;
       point('foot' + s, 'toe' + s, way.clone());
-      level('toe' + s, clamp(lift * 7, 0, 1) * 50);
+      level('toe' + s, hind.hang * 48 + back * 26);
+    });
+    for (const joint of joints) {
+      joint.soft.slerp(joint.bone.quaternion, joint.set ? 1 - Math.exp(-dt * 48) : 1);
+      joint.bone.quaternion.copy(joint.soft);
+      joint.set = true;
     }
   };
 
@@ -424,76 +656,68 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
   let legs: Leg[] = [],
     legIndex = 0,
     done = 0,
-    crouch = 0,
+    stage = 0,
     wasFast = false;
-  const before = new THREE.Vector3(),
-    then = new THREE.Vector3();
+  const before = vec(),
+    then = vec(),
+    reaching = [false, false, false, false];
   const turnBy = (to: number) => Math.atan2(Math.sin(to - facing), Math.cos(to - facing));
-  /** One foot on its way: on the ground it goes straight back as fast as the cat goes on. */
-  const step = (phase: number, stays: number, long: number, high: number): [number, number] => {
-    const k = phase - Math.floor(phase);
-    if (k < stays) return [long * (0.5 - k / stays), 0];
-    const u = (k - stays) / (1 - stays);
-    return [long * (-0.5 + smoothstep(u, 0, 1)), Math.sin(Math.PI * Math.pow(u, 0.85)) * high];
+  /** Turns towards a direction: gathers way, and comes to rest without a jerk. */
+  const turnTo = (off: number, most: number, dt: number) => {
+    turnRate = damp(turnRate, clamp(off * 5.5, -most, most), 10, dt);
+    facing += turnRate * dt;
   };
-  /** Walk, trot and gallop, by how fast it goes (metres a second at its own size). */
-  const gait = (to: Pose, v: number) => {
-    const trot = smoothstep(v, 0.45, 0.75),
-      run = smoothstep(v, 0.9, 1.3),
-      going = smoothstep(v, 0.01, 0.12),
-      stays = lerp(lerp(0.64, 0.5, trot), 0.36, run),
-      high = lerp(lerp(0.026, 0.036, trot), 0.05, run) * going,
-      long = lerp(lerp(0.15, 0.2, trot), 0.28, run) * going,
-      a = stride;
-    // When each foot comes down: hind left, fore left, hind right, fore right.
-    const late = (walk: number, t: number, r: number) => lerp(lerp(walk, t, trot), r, run),
-      [hl, hly] = step(a - late(0, 0, 0), stays, long, high),
-      [fl, fly_] = step(a - late(0.25, 0.5, 0.45), stays, long, high),
-      [hr, hry] = step(a - late(0.5, 0.5, 0.12), stays, long, high),
-      [fr, fry] = step(a - late(0.75, 1, 0.6), stays, long, high),
-      w = Math.PI * 2;
-    Object.assign(to, STAND);
-    to.hlz += hl;
-    to.hly = hly;
-    to.hrz += hr;
-    to.hry = hry; // prettier-ignore
-    to.flz += fl;
-    to.fly = fly_;
-    to.frz += fr;
-    to.fry = fry; // prettier-ignore
-    to.paw = 1;
-    const narrow = 0.011 * going;
-    to.flx -= narrow;
-    to.frx -= narrow;
-    to.hlx -= narrow;
-    to.hrx -= narrow; // prettier-ignore
-    const pulse = Math.sin(a * w * 2) * going;
+  /** Walk, trot and gallop, by how fast it goes (metres a second at its own size). Returns steps a second. */
+  const gait = (v: number, dt: number) => {
+    const trot = smoothstep(v, 0.5, 0.85),
+      run = smoothstep(v, 0.95, 1.35),
+      walk = smoothstep(v, 0.02, 0.3),
+      stays = lerp(lerp(0.64, 0.5, trot), 0.38, run),
+      long = lerp(lerp(lerp(0.11, 0.185, walk), 0.215, trot), 0.27, run),
+      rate = (v * stays) / long;
+    gaitNow = { walk, trot, run, long, stays, high: lerp(lerp(0.024, 0.034, trot), 0.046, run) };
+    stride += rate * dt;
+    // The carriage; what swings with every step is laid over it in `steps`.
+    Object.assign(goal, STAND);
+    goal.y = STAND.y - lerp(0.009 * walk, 0.02, run);
+    goal.flx -= 0.012 * walk;
+    goal.frx -= 0.012 * walk;
+    goal.hlx -= 0.012 * walk;
+    goal.hrx -= 0.012 * walk; // prettier-ignore
+    goal.neck = lerp(5, 12, run) * walk;
+    goal.head = 6 - run * 4;
+    goal.tail = lerp(50, 12, run);
+    goal.curl = lerp(-9, 1, run);
+    goal.sway = lerp(9, 4, run);
+    goal.ears = run * 0.4;
+    return rate;
+  };
+  /** What swings with the steps: weight goes from side to side, and at a gallop the back bends and stretches. */
+  const steps = (to: Pose, much: number) => {
+    const { walk, trot, run } = gaitNow,
+      w = stride * Math.PI * 2,
+      calm = walk * (1 - run) * much,
+      wild = run * much;
     to.y +=
-      pulse * lerp(0.0035, 0.006, trot) * (1 - run) + Math.sin(a * w) * 0.014 * run - 0.004 * going;
-    to.roll = Math.sin(a * w) * 2.6 * going * (1 - run);
-    to.hipYaw = Math.sin(a * w + 0.6) * 4 * going * (1 - run * 0.7);
-    to.bend = -Math.sin(a * w + 0.6) * 3.2 * going * (1 - run * 0.7);
-    // At a gallop the back bends and stretches with every bound.
-    const arch = Math.sin(a * w + 0.9) * run;
-    to.hips = arch * 15;
-    to.spine1 = arch * 3;
-    to.spine2 = -arch * 11; // prettier-ignore
-    to.neck = lerp(6, 10, run) * going;
-    to.head = 6 + pulse * 1.4 - run * 2;
-    to.tail = lerp(46, 14, run);
-    to.curl = lerp(-8, 1, run);
-    to.sway = lerp(8, 4, run); // prettier-ignore
-    to.ears = run * 0.35;
-    return long / stays;
+      Math.sin(w * 2 - 0.5) * lerp(0.003, 0.006, trot) * calm + Math.sin(w + 0.3) * 0.016 * wild;
+    to.roll += Math.sin(w) * 2.4 * calm;
+    to.hipYaw += Math.sin(w + 0.5) * 4.5 * calm;
+    to.bend -= Math.sin(w + 0.1) * 3.4 * calm;
+    to.hips += Math.sin(w * 2 + 0.4) * 1.2 * calm + Math.sin(w + 0.9) * 15 * wild;
+    to.spine1 += Math.sin(w + 0.5) * 3 * wild;
+    to.spine2 += Math.sin(w * 2 - 0.8) * 1.2 * calm - Math.sin(w + 0.6) * 12 * wild;
+    // The head stays quiet over it all, half a beat later.
+    to.neck += Math.sin(w * 2 - 1.6) * 1.4 * calm - Math.sin(w - 0.1) * 5 * wild;
+    to.head -= Math.sin(w * 2 - 1.9) * 1.1 * calm - Math.sin(w - 0.4) * 3 * wild;
   };
 
   const startLeg = () => {
     const leg = legs[legIndex];
     done = 0;
-    crouch = 0;
+    stage = 0;
     if (leg?.jump) before.copy(at);
   };
-  /** The bow of a leap of `far` metres from `a` to `b`, `k` from 0 to 1. */
+  /** The bow of a leap from `a` to `b`, `k` from 0 to 1. */
   const bow = (a: THREE.Vector3, b: THREE.Vector3, k: number, to: THREE.Vector3) => {
     const far = Math.hypot(a.x - b.x, a.z - b.z),
       top = Math.max(a.y, b.y) + 0.1 + far * 0.12,
@@ -504,61 +728,142 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
     to.y = top - ((top - a.y) / (peak * peak)) * (k - peak) ** 2;
     return (p + q) * 0.452; // how long it takes, falling as everything falls
   };
-  /** Leaps on; true when it stands again. */
+  /** Takes aim, gathers itself, pushes off, flies, lands on its fore feet and gives way; true when over. */
   const leap = (a: THREE.Vector3, b: THREE.Vector3, dt: number, quick: boolean) => {
-    const want = Math.atan2(b.x - a.x, b.z - a.z),
-      off = turnBy(want);
-    facing += clamp(off, -dt * 7, dt * 7);
-    const low = Math.abs(b.y - a.y) < 0.3 && a.distanceTo(b) < 0.6,
-      ready = quick ? 0.12 : low ? 0.18 : 0.42;
-    if (crouch < ready) {
-      if (Math.abs(off) < 0.25) crouch += dt;
-      Object.assign(goal, LOW);
-      goal.y = 0.12;
-      goal.head = clamp((a.y - b.y) * 40, -32, 24);
-      goal.sway = 6;
-      ease(dt, 14);
+    const low = Math.abs(b.y - a.y) < 0.3 && a.distanceTo(b) < 0.62,
+      off = turnBy(Math.atan2(b.x - a.x, b.z - a.z)),
+      look = quick ? 0 : low ? 0.06 : 0.42,
+      gather = quick ? 0.15 : low ? 0.2 : 0.34,
+      flat = Math.hypot(b.x - a.x, b.z - a.z);
+    speed = damp(speed, 0, 10, dt);
+    if (!stage) {
+      turnTo(off, 5, dt);
+      slope = damp(slope, 0, 8, dt);
+      if (Math.abs(off) < 0.3 || done > 0.01) done += dt;
+      const crouch = smoothstep(done, look, look + gather),
+        up = clamp((a.y - b.y - 0.1) * 48, -40, 30);
+      mix(goal, STAND, LOW, crouch);
+      // Eyes on the goal first; then the weight sinks back over the hind legs.
+      goal.head = up * lerp(1, 0.7, crouch);
+      goal.neck = up * 0.45 * (1 - crouch * 0.4);
+      goal.y = lerp(STAND.y - 0.004, low ? 0.15 : 0.118, crouch);
+      goal.z = lerp(STAND.z, STAND.z - 0.022, crouch);
+      goal.hips = lerp(0, b.y > a.y + 0.2 ? -9 : 7, crouch);
+      goal.sway = 4;
+      goal.tail = lerp(40, 8, crouch);
+      goal.flz = STAND.flz;
+      goal.frz = STAND.frz;
+      goal.hlz = STAND.hlz + 0.03;
+      goal.hrz = STAND.hrz + 0.03; // prettier-ignore
+      follow(dt, 1.35);
+      place();
+      settleFeet(dt, goal, 0);
+      if (done > look + gather + (low ? 0.02 : 0.07)) {
+        stage = 1;
+        done = 0;
+        airborne = 1e-3;
+        reaching.fill(false);
+      }
       return false;
     }
-    const time = bow(a, b, 0, then) * (low ? 0.9 : 1);
-    done += dt / time;
-    if (done < 1) {
+    if (stage === 1) {
+      // It starts slowly out of the legs, and is free once they are straight.
+      const time = bow(a, b, 0, then) * (low ? 1.05 : 1.1);
+      done = Math.min(1, done + (dt / time) * lerp(0.1, 1, smoothstep(done, 0, 0.17)));
+      facing += clamp(off, -dt * 3, dt * 3);
       bow(a, b, done, at);
-      bow(a, b, Math.min(1, done + 0.06), then);
-      const pitch =
-        (-Math.atan2(then.y - at.y, Math.max(0.05, Math.hypot(then.x - at.x, then.z - at.z))) /
-          RAD) *
-        0.55;
-      if (done < 0.35) mix(goal, LAUNCH, GATHER, smoothstep(done, 0.12, 0.35));
-      else mix(goal, GATHER, REACH, smoothstep(done, 0.45, 0.85));
-      for (const key of ['hips', 'spine1', 'spine2'] as const) goal[key] += clamp(pitch, -48, 42);
-      ease(dt, 20);
-      airborne = Math.sin(done * Math.PI);
+      bow(a, b, Math.min(1, done + 0.05), then);
+      bow(a, b, Math.max(0, done - 0.05), spot);
+      const pitch = clamp(
+        (-Math.atan2(then.y - spot.y, Math.max(0.08, flat * 0.1)) / RAD) * 0.6,
+        -50,
+        40,
+      );
+      if (done < 0.42) mix(goal, LAUNCH, GATHER, smoothstep(done, 0.14, 0.42));
+      else mix(goal, GATHER, REACH, smoothstep(done, 0.5, 0.86));
+      goal.hips += pitch;
+      goal.spine1 += pitch * 0.92;
+      goal.spine2 += pitch * 0.8;
+      goal.neck += pitch * 0.3;
+      // Eyes on where it will land.
+      goal.head += clamp((at.y - b.y) * 30, -6, 26) * smoothstep(done, 0.35, 0.7);
+      airborne = Math.max(1e-3, Math.sin(done * Math.PI));
+      stretchPace +=
+        (0.07 * (1 - smoothstep(done, 0.1, 0.35)) - 0.025 * Math.sin(done * Math.PI)) * dt * 60;
       ground = lerp(a.y, b.y, smoothstep(done, 0.35, 0.65));
+      follow(dt, 1.9);
+      place();
+      toLocal.copy(body.matrix).invert();
+      feet.forEach((foot, i) => {
+        const fore = i < 2,
+          down = fore ? 0.66 : 0.82;
+        foot.l.copy(foot.w).applyMatrix4(toLocal);
+        // The hind feet push until the legs are at their end.
+        if (!fore && !foot.free && done < 0.3 && foot.l.z > -0.25 && foot.l.y > -0.075) return;
+        if (done < down) return freeFoot(foot, i, goal, dt, 4);
+        if (!reaching[i]) {
+          reaching[i] = true;
+          foot.from.copy(foot.w);
+          foot.free = false;
+          foot.u = 0;
+          foot.time = (fore ? 0.31 : 0.36) * time;
+          foot.high = 0;
+        }
+        if (foot.u >= 0) landing(foot, i, b, dt);
+      });
+      if (done >= 1) {
+        stage = 2;
+        done = 0;
+        at.copy(b);
+        ground = b.y;
+        airborne = 0;
+        // All that fell is caught by the legs; the body runs on a little over the feet.
+        const fall = Math.sqrt(Math.max(0.05, a.y - b.y + 0.15 + flat * 0.12));
+        pace.y -= fall * (low ? 1.5 : 2.3);
+        pace.z += clamp(flat, 0.2, 0.9) * (low ? 0.5 : 0.95);
+        pace.head += fall * 190;
+        pace.neck += fall * 120;
+        stretchPace += fall * (low ? 0.5 : 1.1);
+      }
       return false;
     }
-    at.copy(b);
-    ground = b.y;
-    airborne = 0;
-    // The legs give way, more so after a deep fall.
-    const deep = clamp(0.4 + (a.y - b.y) * 0.5, 0.3, 0.9);
+    done += dt;
     Object.assign(goal, STAND);
-    goal.y = lerp(0.2, 0.11, deep);
-    goal.hips = 8;
-    goal.spine1 = 6;
-    goal.spine2 = 4; // prettier-ignore
-    crouch += dt;
-    ease(dt, 24);
-    return crouch > ready + 0.11;
+    goal.y = lerp(0.165, STAND.y - 0.006, smoothstep(done, 0.06, 0.34));
+    goal.hips = 5 * (1 - smoothstep(done, 0.05, 0.3));
+    goal.tail = 52;
+    turnRate = damp(turnRate, 0, 12, dt);
+    follow(dt, 1.15);
+    place();
+    feet.forEach((foot, i) => {
+      if (foot.free) lift(foot, 0.14, 0);
+      if (foot.u >= 0) landing(foot, i, b, dt);
+    });
+    return done > (quick || low ? 0.13 : 0.3);
   };
-  const ease = (dt: number, k: number) => {
-    const by = 1 - Math.exp(-dt * k);
-    for (const key of KEYS) now[key] += (goal[key] - now[key]) * by;
+  const landing = (foot: Foot, i: number, b: THREE.Vector3, dt: number) => {
+    wish(i, STAND, spot);
+    if (i < 2) spot.z += 0.018 - (i % 2) * 0.03;
+    else spot.z += 0.03 - (i % 2) * 0.025;
+    spot.y = 0;
+    spot.multiplyScalar(SIZE);
+    foot.next.set(b.x + Math.cos(facing) * spot.x + Math.sin(facing) * spot.z, b.y, b.z + Math.cos(facing) * spot.z - Math.sin(facing) * spot.x); // prettier-ignore
+    aimFoot(foot, dt);
+    foot.u += dt / Math.max(0.1, foot.time);
+    if (foot.u >= 1) {
+      foot.w.copy(foot.to);
+      foot.u = -1;
+    } else swing(foot);
   };
 
   const begin = () => {
     if (!plan.length) decide();
     act = plan.shift();
+    // Whoever lies or sits gets up first.
+    if ((act?.do === 'go' || act?.do === 'pounce') && now.y < (act.do === 'go' ? 0.165 : 0.1)) {
+      plan.unshift(act);
+      act = { do: 'hold', pose: STAND, for: 0.05, ease: now.y < 0.1 ? 0.85 : 0.5 };
+    }
     since = 0;
     Object.assign(from, now);
     if (act?.do === 'go') {
@@ -568,7 +873,7 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       startLeg();
     } else if (act?.do === 'pounce') {
       before.copy(at);
-      done = crouch = 0;
+      done = stage = 0;
     } else if (act?.do === 'butterfly') {
       fly.show(act.on);
       act = undefined;
@@ -576,49 +881,57 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
   };
   const go = (dt: number) => {
     const leg = legs[legIndex];
-    if (!leg) {
-      speed = damp(speed, 0, 9, dt);
-      gait(goal, speed);
-      ease(dt, 10);
-      return true;
-    }
+    if (!leg) return true;
     if (leg.jump) {
-      speed = wasFast ? 0.9 : 0.2;
       if (leap(before, leg.points[1], dt, wasFast)) {
         legIndex++;
+        wantSpeed = speed = wasFast ? 0.7 : 0.12;
         startLeg();
       }
       return false;
     }
-    const last = legs.length - 1 === legIndex,
+    const stops = legIndex === legs.length - 1 || legs[legIndex + 1]?.jump,
       left = leg.long - done,
-      top = wasFast ? 1.9 : 0.6,
-      slowDown = last || legs[legIndex + 1]?.jump ? Math.sqrt(Math.max(0, left) * 2.2) + 0.06 : top;
-    paths.along(leg, Math.min(leg.long, done + 0.07 + speed * 0.09), then);
-    const want = Math.atan2(then.x - at.x, then.z - at.z),
-      off = left > 0.03 ? turnBy(want) : 0,
-      most = (wasFast ? 7 : 3.6) * dt,
-      turned = clamp(off * Math.min(1, dt * 9), -most, most);
-    facing += turned;
-    turning = damp(turning, turned / Math.max(dt, 1e-3), 6, dt);
-    const goalSpeed = Math.min(top, slowDown) * clamp(Math.cos(off) * 1.25 - 0.15, 0.0, 1);
-    speed = damp(speed, goalSpeed, 6, dt);
+      top = wasFast ? 1.9 : 0.54,
+      // Before it races off it crouches for a moment.
+      ready = wasFast && legIndex === 0 ? smoothstep(since, 0.16, 0.34) : 1;
+    paths.along(leg, Math.min(leg.long, done + 0.1 + speed * 0.16), then);
+    const off = left > 0.04 ? turnBy(Math.atan2(then.x - at.x, then.z - at.z)) : 0;
+    turnTo(off, wasFast ? 6.5 : 3, dt);
+    const slow = stops
+      ? Math.sqrt(Math.max(0, left - speed * 0.16) * (wasFast ? 3.2 : 1.3)) + 0.05
+      : top;
+    wantSpeed = damp(
+      wantSpeed,
+      Math.min(top, slow) * clamp(Math.cos(off) * 1.3 - 0.2, 0, 1) * ready,
+      7,
+      dt,
+    );
+    speed = damp(speed, wantSpeed, 11, dt);
     done += speed * dt;
     paths.along(leg, Math.min(done, leg.long), at);
-    // Turning on the spot it steps as well.
-    const moved = (speed + Math.abs(turned / Math.max(dt, 1e-3)) * 0.05) / SIZE,
-      long = gait(goal, Math.max(moved, 0.02));
-    stride += (moved * dt) / Math.max(long, 0.12);
     paths.along(leg, Math.min(leg.long, done + 0.14), then);
-    const rise =
-      Math.hypot(then.x - at.x, then.z - at.z) > 0.05 ? Math.atan2(then.y - at.y, 0.14) : 0;
-    slope = damp(slope, rise, 6, dt);
-    ground = damp(ground, at.y, 22, dt);
-    goal.bend += clamp(turning * 7, -20, 20);
-    goal.neckYaw += clamp(turning * 6, -22, 22);
-    goal.headYaw += clamp(turning * 5, -18, 18);
-    ease(dt, 30);
-    if (done >= leg.long - 0.004) {
+    const run = Math.hypot(then.x - at.x, then.z - at.z);
+    slope = damp(slope, run > 0.05 ? Math.atan2(then.y - at.y, run) : 0, 6, dt);
+    ground = damp(ground, at.y, 16, dt);
+    // Turning on the spot it steps as well.
+    const rate = gait((speed + Math.abs(turnRate) * 0.06) / SIZE, dt);
+    if (ready < 1) {
+      goal.y -= 0.045 * (1 - ready);
+      goal.z -= 0.02 * (1 - ready);
+    }
+    // The head looks round the corner first, shoulders and hips come after.
+    paths.along(leg, Math.min(leg.long, done + 0.42 + speed * 0.3), then);
+    const corner =
+      left > 0.3 ? clamp(turnBy(Math.atan2(then.x - at.x, then.z - at.z)) / RAD, -75, 75) : 0;
+    goal.neckYaw = corner * 0.34;
+    goal.headYaw = corner * 0.38;
+    goal.bend = clamp(turnRate * 6.5, -17, 17);
+    goal.roll = clamp(-turnRate * speed * 3.4, -9, 9); // leans into it
+    follow(dt, 1.15);
+    place();
+    walkFeet(dt, rate);
+    if (done >= leg.long - 0.006) {
       at.copy(leg.points[leg.points.length - 1]);
       legIndex++;
       startLeg();
@@ -627,75 +940,255 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
     return false;
   };
   const hold = (one: Extract<Act, { do: 'hold' }>, dt: number) => {
-    speed = 0;
+    speed = damp(speed, 0, 9, dt);
+    wantSpeed = 0;
     slope = damp(slope, 0, 5, dt);
-    turning = damp(turning, 0, 6, dt);
-    const time = one.ease ?? 0.75;
-    mix(now, from, one.pose, smoothstep(since / time, 0, 1));
+    ground = damp(ground, at.y, 16, dt);
+    const time = one.ease ?? 0.95;
+    for (const key of KEYS) {
+      const late = LATE[key] ?? 0.1;
+      goal[key] = lerp(
+        from[key],
+        one.pose[key],
+        anticipate((since / time - late) / (1 - 0.34), 0.07),
+      );
+    }
+    for (const [x, y, z] of FEET) for (const key of [x, y, z]) goal[key] = one.pose[key];
+    let off = 0;
     if (one.with === 'watch' || one.with === 'wiggle' || one.with === 'bat') {
       // Eyes on the butterfly, or on what swims there.
       fly.at(then);
       if (!fly.visible()) then.set(-3.9, -0.1, -4.6);
-      const want = turnBy(Math.atan2(then.x - at.x, then.z - at.z));
-      if (Math.abs(want) > 0.5) facing += clamp(want, -dt * 1.6, dt * 1.6);
+      off = turnBy(Math.atan2(then.x - at.x, then.z - at.z));
     }
-    if (since < time) return false;
-    return since > one.for + time;
+    turnTo(Math.abs(off) > 0.55 ? off - Math.sign(off) * 0.35 : 0, 1.8, dt);
+    const t = Math.max(0, since - time * 0.8),
+      end = one.for + time;
+    live(one.with, t, smoothstep(t, 0, 0.6) * (1 - smoothstep(since, end - 0.5, end)), end - since);
+    follow(dt, one.pose === CURL || one.pose === LOAF ? 0.8 : 1);
+    place();
+    toLocal.copy(body.matrix).invert();
+    feet.forEach((foot, i) => {
+      if (wish(i, goal, spot).y > 0.012)
+        freeFoot(foot, i, goal, dt, one.with === 'bat' ? 5.5 : 3.6);
+    });
+    settleFeet(dt, goal, time * 0.12);
+    return since > end;
   };
+
+  /** The small things it does while it sits or lies; `on` fades them in and out, `left` is the time to go. */
+  const live = (what: string | undefined, t: number, on: number, left: number) => {
+    const add = (key: keyof Pose, by: number) => void (goal[key] += by * on),
+      be = (key: keyof Pose, to: number, much = on) => void (goal[key] = lerp(goal[key], to, much));
+    if (what === 'wash') {
+      // A paw to the mouth and some licks: slowly down, quickly up. Then over the ear, and again.
+      const round = (t % 5.2) / 5.2,
+        over = smoothstep(round, 0.46, 0.58) * (1 - smoothstep(round, 0.9, 1)),
+        beat = t * 8.6,
+        lick = Math.sin(beat + 0.7 * Math.sin(beat)) * (1 - over) * smoothstep(round, 0.02, 0.1),
+        rub = Math.sin((round - 0.58) * 5.2 * 5.6) * over;
+      if (on > 0.02) {
+        be('flx', lerp(0.01, 0.038, over));
+        be('fly', lerp(0.218, 0.3, over) + rub * 0.034 + lick * 0.004);
+        be('flz', lerp(0.15, 0.122, over) + rub * 0.02);
+      }
+      be('paw', 0.65);
+      be('head', lerp(25, 31, over) + lick * 6.5 + rub * 8);
+      be('neck', 3 + rub * 3);
+      be('headYaw', lerp(9, 17, over));
+      be('headRoll', lerp(5, -16, over) - rub * 7);
+      be('eyes', 0.1);
+      be('ears', over * 0.3);
+      add('roll', 2.5);
+      add('spine2', 3 + lick * 0.8);
+    } else if (what === 'look' || what === 'breathe') {
+      nextGaze -= 1 / 60;
+      if (nextGaze < 0) {
+        const old = wantGaze;
+        nextGaze = between(1.1, 3.4);
+        wantGaze = chance(0.25) ? 0 : between(-62, 62);
+        nod = between(-9, 8);
+        // One blinks when one looks elsewhere.
+        if (Math.abs(wantGaze - old) > 25) blink = 0.2;
+      }
+      const much = what === 'look' ? 1 : 0;
+      add('neckYaw', wantGaze * 0.4 * much);
+      add('headYaw', wantGaze * 0.55 * much);
+      add('bend', wantGaze * 0.05 * much);
+      add('head', nod * much);
+      if (what === 'breathe') {
+        const breath = Math.sin(clock * 1.5 + 0.5 * Math.sin(clock * 1.5));
+        add('spine1', -breath * 2);
+        add('y', breath * 0.0022);
+        add('head', breath * 0.8);
+      }
+    } else if (what === 'strain') {
+      // The stretch goes through the whole cat, up to a shiver at its end.
+      const full = Math.sin(clamp(t / 1.9, 0, 1) * Math.PI);
+      add('hips', full * 5);
+      add('spine2', full * 4);
+      add('y', full * 0.006);
+      add('head', -full * 8);
+      add('tail', full * 14);
+      add('roll', Math.sin(t * 34) * 0.7 * full * full);
+    } else if (what === 'watch' || what === 'bat' || what === 'wiggle') {
+      const side = clamp(turnBy(Math.atan2(then.x - at.x, then.z - at.z)) / RAD, -70, 70),
+        up =
+          (-Math.atan2(
+            then.y - at.y - 0.34,
+            Math.max(0.15, Math.hypot(then.x - at.x, then.z - at.z)),
+          ) /
+            RAD) *
+          0.9;
+      add('neckYaw', side * 0.4);
+      add('headYaw', side * 0.55);
+      be('head', clamp(up, -46, 38), on * (what === 'wiggle' ? 0.5 : 1));
+      add('ears', -0.06);
+      add('eyes', 0.08);
+      if (what === 'wiggle') {
+        // The hind end goes from side to side, faster and faster; then, for a moment, nothing at all.
+        const near = smoothstep(t, 0.1, 1.2) * smoothstep(left, 0.2, 0.32),
+          w = Math.sin(t * 13 + t * t * 2.4) * near;
+        goal.hipYaw += w * 10;
+        goal.bend -= w * 5;
+        goal.roll += w * 2.5;
+        goal.y -= 0.014 * (1 - smoothstep(left, 0, 0.35)) - Math.abs(w) * 0.004;
+        goal.z -= 0.016 * (1 - smoothstep(left, 0, 0.35));
+      }
+      if (what === 'bat' && on > 0.02) {
+        // Draws back slowly and strikes fast, one paw and then the other.
+        const hit = (x: number) => {
+            const k = x - Math.floor(x);
+            return k < 0.55
+              ? -0.4 * smoothstep(k, 0, 0.5)
+              : k < 0.72
+                ? lerp(-0.4, 1, smoothstep(k, 0.55, 0.7))
+                : 1 - smoothstep(k, 0.72, 1);
+          },
+          a = hit(t * 1.25),
+          b = hit(t * 1.25 + 0.5);
+        add('fly', a * 0.085 + 0.03);
+        add('flz', a * 0.075);
+        add('fry', b * 0.085 + 0.03);
+        add('frz', b * 0.075);
+        add('spine2', -(a + b) * 3);
+        add('hipYaw', (b - a) * 5);
+        add('bend', (b - a) * 3);
+        add('hips', -3);
+      }
+    }
+  };
+
+  let wasFacing = facing,
+    wasHigh = at.y,
+    wasClimb = 0;
+  /** One sixtieth of a second, or less. */
+  const tick = (dt: number) => {
+    clock += dt;
+    blink -= dt;
+    if (blink < 0) blink = between(1.8, 5.5);
+    earTwitch -= dt;
+    if (earTwitch < 0) earTwitch = between(2, 7);
+    flick -= dt;
+    if (flick < 0) {
+      // The tip of the tail has a life of its own.
+      flick = between(1.2, 5);
+      const hard = between(120, 420) * (chance(0.5) ? 1 : -1);
+      if (now.eyes > 0.3) for (let k = 3; k < 7; k++) tail[k].sidePace += hard * (k - 2) * 0.5;
+    }
+    if (!act) begin();
+    since += dt;
+    let over = true;
+    if (act?.do === 'go') over = go(dt);
+    else if (act?.do === 'pounce') over = leap(before, act.to, dt, true);
+    else if (act?.do === 'hold') over = hold(act, dt);
+    Object.assign(shown, now);
+    const striding = act?.do === 'go' && !legs[legIndex]?.jump ? 1 : 0;
+    stepping = damp(stepping, striding * smoothstep(speed, 0.03, 0.25), 9, dt);
+    if (stepping > 0.003) steps(shown, stepping);
+    if (over) act = undefined;
+    // Breath, always; and squash and stretch, which come back by themselves.
+    shown.y += Math.sin(clock * 2.1) * 0.0013;
+    shown.spine2 -= Math.sin(clock * 2.1) * 0.7;
+    const w = Math.PI * 2 * 3.4;
+    stretchPace += (-w * w * stretch - 1.1 * w * stretchPace) * dt;
+    stretch = clamp(stretch + stretchPace * dt, -0.07, 0.1);
+    place();
+    toLocal.copy(body.matrix).invert();
+    feet.forEach((foot, i) => {
+      foot.l.copy(foot.w).applyMatrix4(toLocal);
+      foot.was.copy(foot.l);
+      const u = foot.u,
+        fore = i < 2,
+        back = (fore ? STAND.flz : STAND.hlz) - foot.l.z;
+      foot.hang = damp(
+        foot.hang,
+        u >= 0
+          ? Math.sin(Math.PI * Math.pow(u, 0.55))
+          : foot.free
+            ? fore
+              ? clamp(shown.paw * 1.6, 0, 1)
+              : 0.8
+            : 0,
+        20,
+        dt,
+      );
+      foot.roll = damp(
+        foot.roll,
+        fore
+          ? clamp((back - 0.03) / 0.07, 0, 1) * (1 - shown.paw)
+          : clamp((back - 0.02) / 0.08, 0, 1) * (1 - shown.hock),
+        20,
+        dt,
+      );
+      foot.tip = damp(foot.tip, u > 0.7 ? 1 : 0, 20, dt);
+    });
+    const climb = (body.position.y - wasHigh) / dt + pace.y * SIZE,
+      jolt = clamp(climb - wasClimb, -0.6, 0.6),
+      turned = clamp(
+        Math.atan2(Math.sin(facing - wasFacing), Math.cos(facing - wasFacing)) / RAD,
+        -12,
+        12,
+      );
+    wasHigh = body.position.y;
+    wasClimb = climb;
+    wasFacing = facing;
+    swingTail(shown, dt, turned, jolt);
+  };
+  let stepping = 0;
+  const start = (pose: Pose) => {
+    for (const one of [now, goal, shown, from]) Object.assign(one, pose);
+    place();
+    feet.forEach((foot, i) => {
+      wish(i, pose, foot.l);
+      foot.w.copy(foot.l).applyMatrix4(body.matrix);
+    });
+    tail.forEach((bone, k) => {
+      bone.up = pose.tail + pose.curl * k;
+      bone.side = pose.tailYaw * (k + 0.5);
+    });
+  };
+  if (still) start(CURL);
+  else {
+    // First one sees it sit there and wash itself.
+    start(SIT);
+    plan.push(
+      { do: 'hold', pose: SIT, for: 6, with: 'wash' },
+      { do: 'hold', pose: STRETCH, for: 1.9, with: 'strain', ease: 1.3 },
+    );
+  }
 
   const api = {
     /** Moves it on by `dt` seconds. */
     move(dt: number) {
-      if (still) {
-        Object.assign(now, CURL);
-        body.position.set(at.x, at.y, at.z);
-        body.rotation.y = facing;
-        shade.position.set(at.x, at.y + 0.006, at.z);
-        shade.scale.setScalar(0.5 * SIZE);
-        apply(now);
-        return;
-      }
-      clock += dt;
-      blink -= dt;
-      if (blink < 0) blink = between(1.5, 5);
-      earTwitch -= dt;
-      if (earTwitch < 0) earTwitch = between(2, 7);
-      if (!act) begin();
-      since += dt;
-      if (act) {
-        const over =
-          act.do === 'go'
-            ? go(dt)
-            : act.do === 'pounce'
-              ? leap(before, act.to, dt, true)
-              : act.do === 'hold'
-                ? hold(act, dt)
-                : true;
-        Object.assign(shown, now);
-        if (act.do === 'hold') {
-          const t = Math.max(0, since - (act.ease ?? 0.75)),
-            on =
-              smoothstep(t, 0, 0.5) *
-              (1 -
-                smoothstep(
-                  since,
-                  act.for + (act.ease ?? 0.75) - 0.5,
-                  act.for + (act.ease ?? 0.75),
-                ));
-          live(act.with, t, on, dt);
-        }
-        if (over) act = undefined;
-      }
-      // Breath, always.
-      shown.y += Math.sin(clock * 2.1) * 0.0012;
-      const incline = -slope;
-      body.position.set(at.x, airborne ? at.y : ground, at.z);
-      body.rotation.set(incline * 0.85, facing, 0, 'YXZ');
-      apply(shown);
+      if (!still)
+        for (let left = Math.min(dt, 0.1); left > 1e-5; left -= 1 / 60)
+          tick(Math.min(left, 1 / 60));
+      apply(shown, dt);
       shade.position.set(at.x, ground + 0.006, at.z);
-      shade.rotation.set(incline * 0.85, facing, 0, 'YXZ');
-      const curled = act?.do === 'hold' && act.pose === CURL;
-      shade.scale.set((curled ? 0.44 : 0.3) * SIZE, 1, (curled ? 0.46 : 0.56) * SIZE);
+      shade.rotation.set(-slope * 0.85, facing, 0, 'YXZ');
+      const curled = smoothstep(shown.bend, 15, 40);
+      shade.scale.set(lerp(0.3, 0.44, curled) * SIZE, 1, lerp(0.56, 0.46, curled) * SIZE);
       shade.material.uniforms.dark.value =
         0.5 * (1 - airborne * 0.7) * clamp(0.45 + paths.roomAt(at) * 0.3, 0, 1);
       fly.move(dt, clock, at, facing);
@@ -704,77 +1197,7 @@ export async function createCat(parent: THREE.Object3D, still: boolean) {
       fly.dispose();
     },
   };
-  /** The small things it does while it sits or lies. */
-  const live = (what: string | undefined, t: number, on: number, dt: number) => {
-    if (what === 'wash') {
-      // A paw to the mouth, four licks, then with the paw over the ear, and again.
-      const round = (t % 4.4) / 4.4,
-        over = smoothstep(round, 0.45, 0.55) * (1 - smoothstep(round, 0.9, 1)),
-        lick = Math.sin(t * 11) * (1 - over),
-        rub = Math.sin(t * 7.5) * over,
-        up = on;
-      shown.flx = lerp(shown.flx, lerp(0.012, 0.04, over), up);
-      shown.fly = lerp(shown.fly, lerp(0.222, 0.3, over) + rub * 0.03 + lick * 0.006, up);
-      shown.flz = lerp(shown.flz, lerp(0.15, 0.125, over) + rub * 0.018, up);
-      shown.paw = lerp(shown.paw, 0.6, up);
-      shown.head = lerp(shown.head, lerp(26, 30, over) + lick * 5 + rub * 6, up);
-      shown.neck = lerp(shown.neck, 4, up);
-      shown.headYaw = lerp(shown.headYaw, lerp(10, 16, over), up);
-      shown.headRoll = lerp(shown.headRoll, lerp(4, -14, over) - rub * 5, up);
-      shown.eyes = lerp(shown.eyes, 0.12, up);
-      shown.roll += 2 * up;
-    } else if (what === 'look' || what === 'breathe') {
-      nextGaze -= dt;
-      if (nextGaze < 0) {
-        nextGaze = between(0.9, 2.8);
-        wantGaze = between(-58, 58);
-        nod = between(-9, 9);
-      }
-      gaze = damp(gaze, wantGaze, 7, dt);
-      const much = what === 'look' ? on : 0;
-      shown.neckYaw += gaze * 0.4 * much;
-      shown.headYaw += gaze * 0.6 * much;
-      shown.head += nod * much;
-      if (what === 'breathe') shown.spine1 += Math.sin(clock * 1.5) * 1.6 * on;
-    } else if (what === 'watch' || what === 'bat' || what === 'wiggle') {
-      const off = clamp(turnBy(Math.atan2(then.x - at.x, then.z - at.z)) / RAD, -70, 70),
-        up =
-          (-Math.atan2(
-            then.y - at.y - 0.34,
-            Math.max(0.15, Math.hypot(then.x - at.x, then.z - at.z)),
-          ) /
-            RAD) *
-          0.9;
-      shown.neckYaw += off * 0.4 * on;
-      shown.headYaw += off * 0.6 * on;
-      shown.head = lerp(shown.head, clamp(up, -50, 40), on * (what === 'wiggle' ? 0.5 : 1));
-      if (what === 'wiggle') {
-        // Just before the spring the hind end goes from side to side.
-        const w = Math.sin(t * 19) * on;
-        shown.hipYaw += w * 7;
-        shown.bend -= w * 3.5;
-        shown.y += Math.abs(w) * 0.004;
-      }
-      if (what === 'bat') {
-        const a = Math.max(0, Math.sin(t * 9)),
-          b = Math.max(0, Math.sin(t * 9 + Math.PI));
-        shown.fly += (a * 0.1 + 0.02) * on;
-        shown.flz += a * 0.07 * on;
-        shown.fry += (b * 0.1 + 0.02) * on;
-        shown.frz += b * 0.07 * on;
-        shown.hips -= 4 * on;
-      }
-    }
-  };
-  if (still) act = undefined;
-  else {
-    // First one sees it sit there and wash itself.
-    Object.assign(now, SIT);
-    plan.push(
-      { do: 'hold', pose: SIT, for: 5, with: 'wash' },
-      { do: 'hold', pose: STRETCH, for: 1.8, ease: 0.9 },
-    );
-  }
+
   return api;
 }
 
