@@ -412,14 +412,18 @@ print('PLANTS pasui leaves', count)
 # ---- things made of turned and bent pieces --------------------------------------------------------
 class Kit:
     """A mesh put together from turned parts, each with a material of the model."""
-    def __init__(self): self.v, self.f, self.m, self.mats, self.c, self.coat = [], [], [], [], [], 'Cat'
+    def __init__(self): self.v, self.f, self.m, self.mats, self.c, self.coat, self.u = [], [], [], [], [], 'Cat', []
     def paint(self, mat):
         """The number of a material; '#rrggbb' is paint. Then `dry` after the corners are there."""
         self.wet = rgb(mat[1:]) if mat[0] == '#' else (1, 1, 1)
         if mat[0] == '#': mat = self.coat
         if mat not in self.mats: self.mats.append(mat)
         return self.mats.index(mat)
-    def dry(self): self.c += [(*self.wet, 1)] * (len(self.v) - len(self.c))
+    def dry(self): self.c += [(*self.wet, 1)] * (len(self.v) - len(self.c)); self.u += [(0, 0)] * (len(self.v) - len(self.u))
+    def grained(self, first, axis, one, two):
+        """Metres along the grain and across it, for the relief of wood; every board cut elsewhere."""
+        p = self.v[first]; a, b = p.x * 7.3 + p.y * 3.1 + p.z * 5.7, p.x * 2.9 + p.y * 8.3 + p.z * 4.1
+        for i in range(first, len(self.v)): q = self.v[i] - p; self.u[i] = (q.dot(axis) + a % 1, q.dot(one) + q.dot(two) + b % 1)
     def turned(self, a, way, profile, mat, seg=20, flat=None):
         """`profile`: (along, radius) from `a` in the direction `way`."""
         a, way = Vector(a), Vector(way).normalized()
@@ -462,12 +466,15 @@ class Kit:
                     q = at + axes[0] * (x * half[0]) + axes[1] * (y * half[1]) + axes[2] * (z * half[2])
                     self.v.append(q + Vector((rr(-rough, rough), rr(-rough, rough), rr(-rough, rough) * .5)))
         self.dry()
+        k = max(range(3), key=lambda i: half[i]); self.grained(first, *[Vector(axes[(k + i) % 3]) for i in range(3)])
         for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
             self.f.append(tuple(first + n for n in f)); self.m.append(which)
     def plate(self, points, off, mat):
         """A flat shape of any outline, as thick as `off`."""
         points, off = [Vector(p) for p in points], Vector(off); which, first, n = self.paint(mat), len(self.v), len(points)
         self.v += points + [p + off for p in points]; self.dry()
+        axis = max((b - a for a, b in zip(points, points[1:] + points[:1])), key=lambda d: d.length).normalized(); out = off.normalized()
+        self.grained(first, axis, axis.cross(out), out)
         for f in [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]:
             self.f.append(tuple(first + k for k in f)); self.m.append(which)
     def done(self, name):
@@ -475,6 +482,9 @@ class Kit:
         for m in self.mats: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
         if self.coat in self.mats:
             ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', [x for c in self.c for x in c])
+        if self.coat in ('Cat kayu', 'Cat sirap'):
+            uv = me.uv_layers.new(name='UVMap')
+            for l in me.loops: uv.data[l.index].uv = self.u[l.vertex_index]
         me.polygons.foreach_set('material_index', self.m)
         bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         for f in bm.faces: f.smooth = True
@@ -842,7 +852,7 @@ for y in (-4.77, -1.58, .8): lampshade(kit, (-5.3, y, 1.07), FRONT, .8)
 kit.done('Lampu pagar')
 
 # ---- the pavement: plain square flags, some of them broken, and grass in the joints -----------------------
-kit = Kit()
+kit = Kit(); kit.coat = 'Cat batu'
 walk = surface('trotoar')
 def paved(x, y):
     hit = walk.ray_cast(Vector((x, y, 2)), -Z); return hit[0].z if hit[0] and hit[1].z > .7 else None
@@ -1027,7 +1037,7 @@ for x, y, z in ((-4.33, -4.5, 1.76), (-4.33, -4.0, 1.73), (-4.31, -3.5, 1.77), (
 kit.done('Isi box lantai 1')
 
 # ---- wood and glass on the house ---------------------------------------------------------------------------
-kit = Kit()
+kit, rug = Kit(), Kit(); kit.coat, rug.coat = 'Cat kayu', 'Cat karpet'
 WOOD, DARKER, LEAF_ = ['#8a5f42', '#7d553b', '#946a4b'], '#5a3d2b', '#4c6a59'
 def boards(x0, x1, y0, y1, z, along, wide=.115):
     """Boards on a bench, a finger apart, each cut a little shorter or longer."""
@@ -1045,17 +1055,17 @@ for b in ((-5.07, -4.71, -.58, .99, .385, Y), (-4.7, -3.01, -.58, -.2, .385, X),
 # The two low tables upstairs, each on a rug.
 for x, y, turn, field, line in ((.35, -3.81, .02, '#a4533d', '#e6d3a8'), (2.57, -3.81, -.025, '#3f6a5c', '#e3c98f')):
     u = Vector((math.cos(turn), math.sin(turn), 0)); v = Z.cross(u); c = Vector((x, y, 2.085)); put = lambda a, b, h=0: c + u * a + v * b + Z * h
-    kit.slab(c, (.84, .71, .006), field, (u, v, Z), .003)
+    rug.slab(c, (.84, .71, .006), field, (u, v, Z), .003)
     for a, w, tone in ((.77, .012, line), (.72, .02, '#3a3330'), (.67, .008, line)):
         for e in (-1, 1):
-            kit.slab(put(0, e * (a - .13), .006), (a, w, .002), tone, (u, v, Z), 0); kit.slab(put(e * a, 0, .006), (w, a - .13, .002), tone, (u, v, Z), 0)
+            rug.slab(put(0, e * (a - .13), .006), (a, w, .002), tone, (u, v, Z), 0); rug.slab(put(e * a, 0, .006), (w, a - .13, .002), tone, (u, v, Z), 0)
     for i in range(-2, 3):
         for j in range(-1, 2):
             q = put(i * .25, j * .33, .007); d = .09 if (i + j) % 2 else .06
-            kit.plate([q + u * d, q + v * d * 1.3, q - u * d, q - v * d * 1.3], (0, 0, .002), line if (i + j) % 2 else '#3a3330')
-            if (i + j) % 2: kit.plate([q + Z * .002 + u * d * .5, q + Z * .002 + v * d * .65, q + Z * .002 - u * d * .5, q + Z * .002 - v * d * .65], (0, 0, .002), field)
+            rug.plate([q + u * d, q + v * d * 1.3, q - u * d, q - v * d * 1.3], (0, 0, .002), line if (i + j) % 2 else '#3a3330')
+            if (i + j) % 2: rug.plate([q + Z * .002 + u * d * .5, q + Z * .002 + v * d * .65, q + Z * .002 - u * d * .5, q + Z * .002 - v * d * .65], (0, 0, .002), field)
     for e in (-1, 1):
-        for k in range(34): kit.slab(put(e * .865, -.69 + k * .0418 + rr(-.004, .004), -.003), (.028, .005, .002), tinted(line, .06), (u, v, Z), 0)
+        for k in range(34): rug.slab(put(e * .865, -.69 + k * .0418 + rr(-.004, .004), -.003), (.028, .005, .002), tinted(line, .06), (u, v, Z), 0)
     for k in range(5): kit.slab(put(0, -.372 + k * .186, .345), (.55, .09, .016), tinted(WOOD[k % 3], .05), (u, v, Z), .004)
     for e in (-1, 1):
         kit.slab(put(0, e * .4, .297), (.46, .016, .032), DARKER, (u, v, Z), .003); kit.slab(put(e * .48, 0, .297), (.016, .38, .032), DARKER, (u, v, Z), .003)
@@ -1103,7 +1113,7 @@ for a, b in zip(arc, arc[1:]):
 for y in (lo + .0325, hi - .0325):
     kit.slab((-1.0025, y, (2.45 + spring) / 2), (.0725, .0325, (spring - 2.45) / 2), DARKER, (X, Y, Z), 0); kit.slab((-1.0025, y, 2.5), (.082, .042, .05), DARKER, (X, Y, Z), .003)
 kit.slab((-1.0025, mid_, 2.455), (.08, R_, .012), DARKER, (X, Y, Z), .003)
-kit.done('Benda kayu')
+kit.done('Benda kayu'); rug.done('Benda karpet')
 
 # Glass in every window of the box but the middle one, where one orders.
 kit = Kit()

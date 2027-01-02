@@ -4,12 +4,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createSoftLook, plainSurface, toonify } from '@/lib/toon';
 import { retextureCafe } from '@/lib/cafe-retexture';
 import { prepareCafeBarWorkspace } from '@/lib/cafe-bar-workspace';
 import { dayAt } from './day';
 import { finish, underRoof } from './finish';
 import { mirrors } from './mirror';
+import { loadReliefs } from './pbr';
 import { pondLife } from './pond';
 
 /** The street side, where one starts, and how far one may go to either side of it. */
@@ -42,6 +44,12 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   const paper = new THREE.Color();
   scene.background = paper;
 
+  // What shiny things reflect: a quiet bright room, dimmed with the day.
+  const studio = new THREE.PMREMGenerator(renderer),
+    around = studio.fromScene(new RoomEnvironment(), 0.04);
+  studio.dispose();
+  scene.environment = around.texture;
+
   const ambient = new THREE.HemisphereLight('#fff5e5', '#9b8572', 1.8),
     sun = new THREE.DirectionalLight('#ffe5bb', 2.1),
     fill = new THREE.DirectionalLight('#fff4e6', 0.7),
@@ -59,9 +67,10 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   moon.position.set(-7, 9, 5);
   scene.add(ambient, sun, fill, flank, moon);
 
-  const gltf = await new GLTFLoader()
-      .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/situs/kafe.glb?v=6'),
+  const [gltf, reliefs] = await Promise.all([
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/situs/kafe.glb?v=7'),
+      loadReliefs(),
+    ]),
     model = gltf.scene;
   // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
   model.traverse((node) => {
@@ -77,7 +86,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   });
   toonify(model);
   retextureCafe(model);
-  finish(model);
+  finish(model, reliefs);
   const named = (name: string) =>
     model.getObjectByName(name) ||
     model.getObjectByName(name.replaceAll('.', '').replaceAll(' ', '_'));
@@ -332,7 +341,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     }
   });
   // The box round the logo over the fence is lit from within.
-  const boxes: THREE.MeshToonMaterial[] = [],
+  const boxes: THREE.MeshStandardMaterial[] = [],
     logo = named('Untitled_Artwork.001');
   if (logo) {
     const spot = new THREE.Box3().setFromObject(logo).getCenter(new THREE.Vector3()),
@@ -344,8 +353,9 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       if (box.getSize(v).length() > long * 2.5 || !box.expandByScalar(0.08).containsPoint(spot))
         return;
       const light = (m: THREE.Material) => {
-        const white = m as THREE.MeshToonMaterial;
-        if (!white.isMeshToonMaterial || white.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.4) return m;
+        const white = m as THREE.MeshStandardMaterial;
+        if (!white.isMeshStandardMaterial || white.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.4)
+          return m;
         const lit = white.clone();
         lit.emissive.set('#ffe7bd');
         boxes.push(lit);
@@ -447,7 +457,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       .set(Math.sin(away) * Math.cos(up), Math.sin(up), Math.cos(away) * Math.cos(up))
       .multiplyScalar(20);
     sun.color.set('#fff0d8').lerp(new THREE.Color('#ffb066'), d.warm);
-    sun.intensity = 2.5 * d.sun;
+    sun.intensity = 2.15 * d.sun;
     moon.intensity = 0.55 * d.night;
     const day = 1 - d.night;
     ambient.color
@@ -455,10 +465,11 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       .lerp(new THREE.Color('#fff5e5'), day)
       .lerp(new THREE.Color('#ffd0a4'), d.warm * 0.45);
     ambient.groundColor.set('#3a3d52').lerp(new THREE.Color('#9b8572'), day);
-    ambient.intensity = 0.5 + 1.3 * day - 0.3 * d.warm;
-    fill.intensity = 0.16 + 0.5 * day;
-    flank.intensity = 0.9 * day;
-    for (const { light: one, by } of lights) one.intensity = by * 2.6 * d.lamps;
+    ambient.intensity = 0.5 + 0.55 * day - 0.15 * d.warm;
+    scene.environmentIntensity = 0.06 + 0.24 * day;
+    fill.intensity = 0.14 + 0.3 * day;
+    flank.intensity = 0.75 * day;
+    for (const { light: one, by } of lights) one.intensity = by * 2.3 * d.lamps;
     halo.opacity = 0.9 * d.lamps;
     washes.opacity = 0.5 * d.lamps;
     if (water) water.surface.emissiveIntensity = 0.3 * d.lamps;
@@ -629,6 +640,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
         }
       });
       glass.dispose();
+      around.dispose();
       renderer.dispose();
     },
   };

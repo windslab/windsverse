@@ -1719,3 +1719,4 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 - `public/situs/bar-malam.webp` adalah olahan dari foto jendela bar, bukan foto malam yang sebenarnya.
 - Sampul buku versi kecil dibuat dengan `node scripts/situs/sampul.mjs`; jalankan lagi setelah menambah buku. Buku tanpa versi kecil tetap tampil dengan gambar aslinya.
 - Berkas di `/situs/` memakai `?v=`; naikkan angkanya bila isinya diganti.
+- **Tekstur PBR** (revisi 9): semua permukaan kafe di halaman depan kini punya kekasaran, logam dan relief sendiri; warna dan garis tinta tetap. Lima relief buatan sendiri (plester, beton, kayu, kulit pohon, karpet) digambar oleh `scripts/situs/pbr.mjs` ke `public/situs/pbr/` (sekitar 410 KB); bahan tiap benda diatur di `BODIES` dalam `app/situs/finish.ts`, shadernya di `app/situs/pbr.ts`. Kayu di `kafe.py` mendapat arah serat (uv dalam meter).

@@ -2,6 +2,7 @@
 // and metal, each a little uneven in tone as if laid on by hand, and a little worn near the ground.
 import * as THREE from 'three';
 import { plainSurface } from '@/lib/toon';
+import { bodyKey, giveBody, real, type Body, type Reliefs } from './pbr';
 
 const noise = /* glsl */ `
   varying highp vec3 vSpot;
@@ -38,7 +39,9 @@ type Finish = {
   floor?: boolean;
 };
 function byHand(
-  m: THREE.MeshToonMaterial,
+  m: THREE.MeshStandardMaterial,
+  body: Body,
+  reliefs: Reliefs,
   { uneven, worn, boards, planks, floor, aged, moss = 0, small }: Finish,
 ) {
   plainSurface(m);
@@ -130,61 +133,92 @@ function byHand(
             : ''
         }`,
       );
+    giveBody(shader, body, reliefs, !!moss);
   };
   m.customProgramCacheKey = () =>
-    `by-hand-${uneven}-${worn}-${boards ? 1 : 0}${planks ? 1 : 0}${floor ? 1 : 0}${aged ? 1 : 0}${moss}${small ? 'small' : ''}`;
+    `by-hand-${uneven}-${worn}-${boards ? 1 : 0}${planks ? 1 : 0}${floor ? 1 : 0}${aged ? 1 : 0}${moss}${small ? 'small' : ''}-${bodyKey(body)}`;
   return m;
 }
 
+/** What a thing is made of, by the name of its material. */
+const BODIES: [RegExp, Body][] = [
+  [/^Cat sirap/, { rough: 0.78, relief: 'kayu', grain: 1 }],
+  [/^Cat kayu/, { rough: 0.56, relief: 'kayu', grain: 1 }],
+  [/^Cat batu|^Trotoar/, { rough: 0.84, relief: 'beton' }],
+  [/^Cat karpet/, { rough: 0.96, relief: 'kain' }],
+  // Enamel, glazed cups, painted boxes.
+  [/^Cat\b/, { rough: 0.42 }],
+  [/Bark_baked_Cube\.?013/, { rough: 0.6, relief: 'kayu', grain: 0.45, turned: true }],
+  [/Bark/, { rough: 0.88, relief: 'kulit', grain: 0.45, turned: true }],
+  [/timber/i, { rough: 0.42, relief: 'kayu', grain: 0.8, boards: 0.2 }],
+  [/plywood/i, { rough: 0.55, relief: 'kayu', grain: 0.6 }],
+  [/plaster|concrete_baked_Cube/i, { rough: 0.86, relief: 'plester' }],
+  [/concrete|terracotta|^Material\.0/i, { rough: 0.82, relief: 'beton' }],
+  [/Charcoal_Steel/, { rough: 0.4, metal: 0.45 }],
+  [/Aluminium/, { rough: 0.28, metal: 0.95 }],
+  [/Mirror_Silver/, { rough: 0.06, metal: 1 }],
+  [/Cream_Metal/, { rough: 0.38 }],
+  [/Bulb|Sign_Face/, { rough: 0.25 }],
+  [/^Daun Pasui/, { rough: 0.62 }],
+  [/^Daun/, { rough: 0.6 }],
+];
+const bodyOf = (name: string): Body => BODIES.find(([k]) => k.test(name))?.[1] ?? { rough: 0.65 };
+
 /** Call after toonify and retextureCafe. */
-export function finish(model: THREE.Object3D) {
-  const done = new Set<THREE.Material>();
+export function finish(model: THREE.Object3D, reliefs: Reliefs) {
+  const made = new Map<THREE.Material, THREE.Material>();
+  const convert = (one: THREE.Material) => {
+    const toon = one as THREE.MeshToonMaterial;
+    if (!toon.isMeshToonMaterial) return one;
+    const before = made.get(one);
+    if (before) return before;
+    const body = bodyOf(toon.name),
+      m = real(toon, body),
+      look = (finish: Finish) => byHand(m, body, reliefs, finish);
+    made.set(one, m);
+    if (/Artwork/.test(m.name)) return m;
+    if (/plaster|concrete_baked_Cube/i.test(m.name) || m.name === 'Material.001') {
+      // Every wall is the same white.
+      m.map = null;
+      m.color.set('#fdfcf8');
+      look({
+        uneven: 0.45,
+        worn: 0.8,
+        aged: true,
+        // Nobody sits on moss: the benches are kept clean.
+        moss: /kursi|Cube\.?0(04|06|14)\b/.test(m.name) ? 0 : 0.3,
+        boards: /Area bar/.test(m.name),
+      });
+    } else if (/Bark_baked_Cube\.?013/.test(m.name)) {
+      m.map = null;
+      m.color.set('#7d5a43');
+      look({ uneven: 0.8, worn: 0, planks: true, aged: true, moss: 0.1 });
+    } else if (/concrete/i.test(m.name)) {
+      m.map = null;
+      const floor = /floor/.test(m.name),
+        pavement = /^Trotoar/.test(m.name);
+      m.color.set(floor ? '#8f8b81' : pavement ? '#a39e92' : '#cfcbc1');
+      look({
+        uneven: 1.3,
+        worn: floor ? 0.1 : 0.5,
+        floor,
+        aged: true,
+        moss: floor ? 0.05 : /^Trotoar|kursi/.test(m.name) ? 0 : 0.6,
+      });
+    } else if (/^Cat\b/.test(m.name))
+      look({ uneven: 1.2, worn: 0.3, small: true, moss: /sirap/.test(m.name) ? 0.7 : 0 });
+    else {
+      // No two tables are of the same wood.
+      if (m.map) m.color.multiplyScalar(0.9 + ((made.size * 7) % 10) * 0.018);
+      look({ uneven: m.map ? 1.2 : 0.7, worn: 0.25 });
+    }
+    return m;
+  };
   model.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
-    for (const one of [mesh.material].flat()) {
-      const m = one as THREE.MeshToonMaterial;
-      if (!m.isMeshToonMaterial || done.has(m) || /Artwork/.test(m.name)) continue;
-      done.add(m);
-      if (/plaster|concrete_baked_Cube/i.test(m.name) || m.name === 'Material.001') {
-        // Every wall is the same white.
-        m.map = null;
-        m.color.set('#fdfcf8');
-        byHand(m, {
-          uneven: 0.45,
-          worn: 0.8,
-          aged: true,
-          // Nobody sits on moss: the benches are kept clean.
-          moss: /kursi|Cube\.?0(04|06|14)\b/.test(m.name) ? 0 : 0.3,
-          boards: /Area bar/.test(m.name),
-        });
-      } else if (/Bark_baked_Cube\.?013/.test(m.name)) {
-        m.map = null;
-        m.color.set('#7d5a43');
-        byHand(m, { uneven: 0.8, worn: 0, planks: true, aged: true, moss: 0.1 });
-      } else if (/concrete/i.test(m.name)) {
-        m.map = null;
-        const floor = /floor/.test(m.name);
-        m.color.set(floor ? '#8f8b81' : /^Trotoar/.test(m.name) ? '#a39e92' : '#cfcbc1');
-        byHand(m, {
-          uneven: 1.3,
-          worn: floor ? 0.1 : 0.5,
-          floor,
-          aged: true,
-          moss: floor ? 0.05 : /^Trotoar|kursi/.test(m.name) ? 0 : 0.6,
-        });
-      } else if (/^Cat\b/.test(m.name)) {
-        byHand(m, {
-          uneven: 1.2,
-          worn: 0.3,
-          small: true,
-          moss: /sirap/.test(m.name) ? 0.7 : 0,
-        });
-      } else {
-        // No two tables are of the same wood.
-        if (m.map) m.color.multiplyScalar(0.9 + ((done.size * 7) % 10) * 0.018);
-        byHand(m, { uneven: m.map ? 1.2 : 0.7, worn: 0.25 });
-      }
-    }
+    mesh.material = Array.isArray(mesh.material)
+      ? mesh.material.map(convert)
+      : convert(mesh.material);
   });
 }
