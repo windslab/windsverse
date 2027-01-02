@@ -8,6 +8,7 @@ import { createSoftLook, plainSurface, toonify } from '@/lib/toon';
 import { retextureCafe } from '@/lib/cafe-retexture';
 import { prepareCafeBarWorkspace } from '@/lib/cafe-bar-workspace';
 import { dayAt } from './day';
+import type { Cat } from './cat';
 import { finish, underRoof } from './finish';
 import { mirrors } from './mirror';
 import { pondLife } from './pond';
@@ -37,7 +38,11 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(30, 1, 0.5, 80),
-    look = createSoftLook(renderer, { taps: coarse ? 6 : 10, samples: coarse ? 2 : 4, ink: 1.25 });
+    look = createSoftLook(renderer, {
+      taps: coarse ? 6 : 10,
+      samples: coarse ? 2 : 4,
+      ink: 1.25,
+    });
 
   const paper = new THREE.Color();
   scene.background = paper;
@@ -50,7 +55,14 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     moon = new THREE.DirectionalLight('#aabbd2', 0);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 45 });
+  Object.assign(sun.shadow.camera, {
+    left: -9,
+    right: 9,
+    top: 9,
+    bottom: -9,
+    near: 1,
+    far: 45,
+  });
   sun.shadow.radius = 4;
   sun.shadow.normalBias = 0.022;
   sun.shadow.bias = -0.0004;
@@ -525,6 +537,17 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       .find(({ object }) => object.visible && !/^kaca/i.test(object.name));
     return hit?.point;
   };
+  // The cat comes once the café stands there, so that nobody waits for it.
+  let cat: Cat | undefined;
+  const callCat = () =>
+    import('./cat')
+      .then(({ createCat }) => createCat(model, reduced))
+      .then((one) => {
+        if (dead) one.dispose();
+        else cat = one;
+      })
+      .catch((error) => console.warn('The cat stays away:', error));
+  const waiting = setTimeout(callCat, 600);
   let before = 0;
   const api = {
     /** Draws one picture. `t` in seconds. */
@@ -550,6 +573,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       focus.lerp(wantFocus, ease(7));
       wind.value = reduced ? 0 : t;
       water?.move(wind.value);
+      cat?.move(dt);
       paper.lerp(ground, ease(5));
       glass.next();
       light();
@@ -619,6 +643,8 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     },
     dispose() {
       dead = true;
+      clearTimeout(waiting);
+      cat?.dispose();
       look.dispose();
       scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
