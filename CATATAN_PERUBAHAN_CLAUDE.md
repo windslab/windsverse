@@ -1701,8 +1701,13 @@ Aturan lengkap ada di `RENCANA_MEMBER.md`. Ringkasnya:
 
 - Permintaan pemilik: versi 3D disimpan supaya bisa dipasang lagi kapan saja, dan halaman depan menjadi web yang interaktif dan informatif untuk pengunjung.
 - **winds verse 3D** utuh di `app/gallery/` dan terbuka di `/3d` (tidak ditautkan, tidak diindeks mesin pencari). Keadaan persis saat masih menjadi halaman depan ada di tag git `windsverse-3d`. Memasangnya kembali: isi `app/page.tsx` dengan `export default () => <Gallery />` dari `./gallery/gallery`.
-- Halaman depan baru di `app/situs/`: jam yang bisa digeser (foto bar berubah siang ke malam dan seluruh halaman ikut terang atau gelap), menu lengkap dengan pemilih minuman, puisi dari sampul buku menu, foto suasana, rak buku, contoh kartu stamp, lokasi, jam buka, dan lacak pesanan.
+- Halaman depan baru di `app/situs/`, direvisi pada hari yang sama:
+  - Layar pertama (`hero.tsx`, `cafe-stage.ts`): kafe 3D Windstopia saja, tanpa pulau, gunung, dan padang rumput. Kamera hanya memutar setengah lingkaran dari kiri ke kanan; belakang kafe tidak pernah terlihat. Jam digeser dari 06.00 sampai 24.00, atau diputar otomatis. Cahaya per jam ada di `day.ts`. Tanpa WebGL, foto bar yang tampil.
+  - Buku menu grimoire (`menu-book.tsx`, `book-stage.ts`) memakai buku dari galeri (`app/gallery/menu-book.ts`): terbuka saat digulir, lembarannya dibalik dengan geser, tekan, tombol, atau panah. Isinya dari data menu.
+  - Gerakan saat menggulir ada di `motion.ts`: elemen dengan `data-move` mendapat nilai `--p` dari 0 sampai 1. Bila pengunjung memilih gerakan dikurangi di perangkatnya, semuanya tampil diam.
+  - Kartu WiFi, colokan, dan parkir sesuai keterangan pemilik. Reservasi belum ada.
+  - Warna tombol mode gelap: kuning telur bebek `#f6a72c`, pengganti hijau.
 - Referensi yang dipakai pemilik: pevani-cafe.vercel.app. Yang diambil hanya susunan bagiannya; gambar, teks, warna, huruf, dan kodenya milik sendiri.
 - `public/situs/bar-malam.webp` adalah olahan dari foto jendela bar, bukan foto malam yang sebenarnya.
 - Sampul buku versi kecil dibuat dengan `node scripts/situs/sampul.mjs`; jalankan lagi setelah menambah buku. Buku tanpa versi kecil tetap tampil dengan gambar aslinya.
-- Berkas di `/situs/` memakai `?v=1`; naikkan angkanya bila isinya diganti.
+- Berkas di `/situs/` memakai `?v=`; naikkan angkanya bila isinya diganti.

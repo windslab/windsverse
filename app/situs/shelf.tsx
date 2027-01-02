@@ -5,6 +5,7 @@ import { anyOf } from '@/lib/drink-picker';
 import { availabilityText } from '@/lib/library';
 import type { PublicBook } from '@/lib/public-books';
 import made from './covers.json';
+import { Rise } from './words';
 import styles from './site.module.css';
 
 const SMALL = new Set(made);
@@ -42,8 +43,7 @@ export function Shelf({ books }: { books: PublicBook[] }) {
   return (
     <section className={styles.block} id="buku" aria-labelledby="judul-buku">
       <div className={styles.blockHead}>
-        <h2 id="judul-buku">Buku</h2>
-        <p>{books.length} judul di rak kami, untuk dibaca di kafe.</p>
+        <Rise id="judul-buku" text={books.length + ' buku untuk dibaca di sini'} />
       </div>
       <div className={styles.find}>
         <label>
@@ -60,12 +60,13 @@ export function Shelf({ books }: { books: PublicBook[] }) {
           <Shuffle size={17} aria-hidden /> Ambilkan satu
         </button>
       </div>
-      <div className={styles.shelf} ref={row}>
-        {shown.map((b) => (
+      <div className={styles.shelf} ref={row} data-move="arrive">
+        {shown.map((b, i) => (
           <button
             key={b.id}
             type="button"
             data-id={b.id}
+            style={{ '--i': Math.min(i, 9) / 10 } as React.CSSProperties}
             aria-pressed={b.id === picked}
             aria-label={b.title + (b.author ? ', ' + b.author : '')}
             onClick={() => setPicked(b.id === picked ? null : b.id)}

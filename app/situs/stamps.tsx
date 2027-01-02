@@ -1,8 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { ArrowRight } from 'lucide-react';
+import { useScroll } from './motion';
+import { Rise } from './words';
 import styles from './site.module.css';
 
 const MemberDialog = dynamic(() => import('../member/member-dialog'), { ssr: false });
@@ -22,15 +24,32 @@ const Leaf = () => (
   </svg>
 );
 
+/** The card leans towards the pointer. */
+const tilt = (e: React.PointerEvent<HTMLElement>) => {
+  const box = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--x', ((e.clientX - box.left) / box.width - 0.5).toFixed(3));
+  e.currentTarget.style.setProperty('--y', ((e.clientY - box.top) / box.height - 0.5).toFixed(3));
+};
+const rest = (e: React.PointerEvent<HTMLElement>) => {
+  e.currentTarget.style.setProperty('--x', '0');
+  e.currentTarget.style.setProperty('--y', '0');
+};
+
 /** The stamp card to try out: press a visit and see what it brings. */
 export function Stamps() {
+  const section = useRef<HTMLElement>(null),
+    touched = useRef(false);
   const [count, setCount] = useState(3),
     [card, setCard] = useState(false);
+  // The card is stamped as one scrolls past, until the guest presses a stamp.
+  useScroll(section, 'pass', (p) => {
+    if (!touched.current) setCount(Math.max(1, Math.min(TOTAL, Math.round((p - 0.3) * 26))));
+  });
   const left = (count < 5 ? 5 : TOTAL) - count;
   return (
-    <section className={styles.member} id="member" aria-labelledby="judul-member">
+    <section className={styles.member} id="member" ref={section} aria-labelledby="judul-member">
       <div>
-        <h2 id="judul-member">Kunjungan kesepuluh, minumannya gratis.</h2>
+        <Rise id="judul-member" text="Kunjungan kesepuluh, minumannya gratis." />
         <p>
           Kartu member tidak dipungut biaya. Satu stamp per hari, untuk pembelian minimal satu
           minuman atau makanan mulai Rp15.000.
@@ -45,7 +64,7 @@ export function Stamps() {
           </button>
         </div>
       </div>
-      <div className={styles.card}>
+      <div className={styles.card} data-move="arrive" onPointerMove={tilt} onPointerLeave={rest}>
         <div className={styles.cardTop}>
           <span className={styles.logo} aria-hidden />
           <span>Contoh kartu</span>
@@ -58,7 +77,10 @@ export function Stamps() {
               data-on={n <= count || undefined}
               aria-pressed={n === count}
               aria-label={'Kunjungan ke-' + n}
-              onClick={() => setCount(n)}
+              onClick={() => {
+                touched.current = true;
+                setCount(n);
+              }}
             >
               {n <= count ? <Leaf /> : n === 5 ? 'Rp5rb' : n === TOTAL ? 'Gratis' : n}
             </button>
