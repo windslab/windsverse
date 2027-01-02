@@ -425,6 +425,35 @@ const softFragment = /* glsl */ `
   uniform vec3 gradeLift;
   uniform float gradeSaturation;
   varying vec2 vUv;
+  #ifdef INK
+  uniform mat4 inkWorld; // from the screen back to the world
+  uniform vec3 inkReach; // one pen width across and up, and the angle it covers
+  float inkHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float inkNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(inkHash(i), inkHash(i + vec3(1, 0, 0)), f.x), mix(inkHash(i + vec3(0, 1, 0)), inkHash(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(inkHash(i + vec3(0, 0, 1)), inkHash(i + vec3(1, 0, 1)), f.x), mix(inkHash(i + vec3(0, 1, 1)), inkHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  highp float inkNear(vec2 at) { highp float d = texture2D(tDepth, at).x; return (cameraFar - (cameraFar - cameraNear) * d) / (cameraNear * cameraFar); }
+  /** One over the distance is flat across a flat surface, so it bends only where a pen would go. */
+  float ink(highp float depth, float leaf) {
+    highp float c = inkNear(vUv), bend = 0.0, top = c, low = c;
+    for (int i = 0; i < 4; i++) {
+      vec2 o = inkReach.xy * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(0, 1) : i == 2 ? vec2(0.7, 0.7) : vec2(0.7, -0.7));
+      highp float a = inkNear(vUv + o), b = inkNear(vUv - o);
+      bend = max(bend, abs(a + b - 2.0 * c));
+      top = max(top, max(a, b)); low = min(low, min(a, b));
+    }
+    float edge = smoothstep(0.02, 0.045, (top - low) / top), crease = smoothstep(0.55, 1.3, bend / top / inkReach.z);
+    highp vec4 spot = inkWorld * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec3 at = spot.xyz / spot.w;
+    // The pen is pressed now more, now less, and lifted here and there.
+    float press = inkNoise(at * 2.7) * 0.6 + inkNoise(at * 8.0) * 0.4;
+    float line = max(edge * (0.7 + 0.3 * press), crease * smoothstep(0.2, 0.55, press) * 0.8);
+    return line * mix(1.0, 0.5 * edge, leaf);
+  }
+  #endif
   void main() {
     vec4 base = texture2D(tColor, vUv);
     gl_FragColor = vec4(base.rgb, 1.0);
@@ -450,11 +479,19 @@ const softFragment = /* glsl */ `
       gl_FragColor.rgb = mix(vec3(luma), gl_FragColor.rgb, gradeSaturation) * gradeTint;
       gl_FragColor.rgb += gradeLift * (1.0 - gl_FragColor.rgb);
     } else gl_FragColor.rgb += glow * 0.16;
+    #ifdef INK
+    // Leaves write 0.3: a thinner line, and only round them.
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.022, 0.018, 0.016), ink(d, 1.0 - smoothstep(0.4, 0.75, base.a)) * 0.88);
+    #endif
     #include <colorspace_fragment>
   }`;
 
+/** `ink`: the width of a drawn line round and along things, in thousandths of the picture's height. */
 /** Renders `scene` softly (see the top of this file). Call `render` instead of `renderer.render`. */
-export function createSoftLook(renderer: THREE.WebGLRenderer, { samples = 4, taps = 10 } = {}) {
+export function createSoftLook(
+  renderer: THREE.WebGLRenderer,
+  { samples = 4, taps = 10, ink = 0 } = {},
+) {
   const size = new THREE.Vector2(),
     depthTexture = new THREE.DepthTexture(1, 1);
   depthTexture.type = THREE.UnsignedIntType;
@@ -501,18 +538,24 @@ export function createSoftLook(renderer: THREE.WebGLRenderer, { samples = 4, tap
     shadeBlur = pass(shadeBlurFragment, { tShade: { value: shade.texture }, texel: halfTexel }),
     glowPass = pass(glowFragment, { tColor, tDepth, texel: { value: new THREE.Vector2() } }),
     glowBlur = pass(glowBlurFragment, { tGlow: glowSource, along: { value: new THREE.Vector2() } }),
-    last = pass(softFragment, {
-      tColor,
-      tDepth,
-      tShade: { value: shadeSoft.texture },
-      tGlow: { value: glowA.texture },
-      shadeTexel: halfTexel,
-      cameraNear: near,
-      cameraFar: far,
-      gradeTint: { value: new THREE.Vector3(1, 1, 1) },
-      gradeLift: { value: new THREE.Vector3(0, 0, 0) },
-      gradeSaturation: { value: 1 },
-    }),
+    last = pass(
+      softFragment,
+      {
+        tColor,
+        tDepth,
+        tShade: { value: shadeSoft.texture },
+        tGlow: { value: glowA.texture },
+        shadeTexel: halfTexel,
+        cameraNear: near,
+        cameraFar: far,
+        gradeTint: { value: new THREE.Vector3(1, 1, 1) },
+        gradeLift: { value: new THREE.Vector3(0, 0, 0) },
+        gradeSaturation: { value: 1 },
+        inkWorld: { value: new THREE.Matrix4() },
+        inkReach: { value: new THREE.Vector3() },
+      },
+      ink ? { INK: 1 } : {},
+    ),
     passes = [shadePass, shadeBlur, glowPass, glowBlur, last];
   // The half-size passes are measurements, not pictures: the renderer leaves them as they are.
   passes.slice(0, 4).forEach((m) => (m.toneMapped = false));
@@ -558,6 +601,13 @@ export function createSoftLook(renderer: THREE.WebGLRenderer, { samples = 4, tap
       const previous = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      if (ink) {
+        const wide = Math.max(1, (ink * size.y) / 1000);
+        last.uniforms.inkReach.value.set(wide / size.x, wide / size.y, (2 * up * wide) / size.y);
+        last.uniforms.inkWorld.value
+          .copy(camera.matrixWorld)
+          .multiply(camera.projectionMatrixInverse);
+      }
       draw(shadePass, shade);
       draw(shadeBlur, shadeSoft);
       draw(glowPass, glowA);

@@ -9,7 +9,7 @@ import { retextureCafe } from '@/lib/cafe-retexture';
 import { prepareCafeBarWorkspace } from '@/lib/cafe-bar-workspace';
 import { createBarRig } from '@/lib/bar-rig';
 import { dayAt } from './day';
-import { finish } from './finish';
+import { finish, underRoof } from './finish';
 import { mirrors } from './mirror';
 
 /** The street side, where one starts, and how far one may go to either side of it. */
@@ -38,7 +38,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(30, 1, 0.5, 80),
-    look = createSoftLook(renderer, { taps: coarse ? 6 : 10, samples: coarse ? 2 : 4 });
+    look = createSoftLook(renderer, { taps: coarse ? 6 : 10, samples: coarse ? 2 : 4, ink: 1.25 });
 
   const paper = new THREE.Color();
   scene.background = paper;
@@ -62,7 +62,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   const gltf = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/situs/kafe.glb?v=3'),
+      .loadAsync('/situs/kafe.glb?v=4'),
     model = gltf.scene;
   // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
   model.traverse((node) => {
@@ -89,15 +89,34 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     one.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = wind;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float windTime;')
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float windTime;\nvarying highp vec3 vSpot;',
+        )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           float far = 1.0 - uv.y, own = uv.x * 40.0;
           transformed.x += far * 0.022 * (sin(windTime * 1.5 + own) + 0.4 * sin(windTime * 3.1 + own * 2.0));
           transformed.z += far * 0.018 * cos(windTime * 1.2 + own * 1.7);
+          vSpot = (modelMatrix * vec4(position, 1.0)).xyz;
           transformed.y += far * 0.012 * sin(windTime * 1.9 + own);`,
         );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        '#include <opaque_fragment>\ngl_FragColor.a = 0.3;',
+      );
+      if (!crown)
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying highp vec3 vSpot;' + underRoof)
+          .replace(
+            '#include <lights_fragment_begin>',
+            THREE.ShaderChunk.lights_fragment_begin.replace(
+              'getPointLightInfo( pointLight, geometryPosition, directLight );',
+              `getPointLightInfo( pointLight, geometryPosition, directLight );
+              directLight.color *= underRoof(vSpot);`,
+            ),
+          );
       // The crown of the tree is lit as one round shape, whichever side of a leaf one sees.
       if (crown)
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -420,7 +439,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       .set(0.03, 0.035, 0.04)
       .lerp(target.set(0.05, 0.03, 0.035), d.warm)
       .lerp(target.set(0.012, 0.018, 0.035), d.night);
-    look.setGrade(tint, lift, 1.08 - 0.12 * d.night);
+    look.setGrade(tint, lift, 1.22 - 0.14 * d.night);
     if (Math.abs(hour - shadowHour) > 0.08) {
       shadowHour = hour;
       renderer.shadowMap.needsUpdate = true;
