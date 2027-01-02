@@ -4,11 +4,10 @@ import { ArrowDown, Navigation, Pause, Play, RotateCcw } from 'lucide-react';
 import type { Row } from '@/lib/model';
 import { hoursRange, openDays } from '@/lib/hours';
 import type { CafeStage } from './cafe-stage';
-import { clockText, dayAt, FIRST, isNight, LAST, mood } from './day';
+import { clockText, FIRST, isNight, LAST, mood } from './day';
 import { useScroll, useStage } from './motion';
 import styles from './site.module.css';
 
-const css = (c: number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`;
 const PAPER: Record<string, [number, number, number]> = {
   day: [250 / 255, 249 / 255, 245 / 255],
   night: [18 / 255, 20 / 255, 17 / 255],
@@ -37,7 +36,6 @@ export function Hero({
   const [shown, setShown] = useState<'wait' | 'on' | 'photo'>('wait'),
     [playing, setPlaying] = useState(false);
   const night = isNight(at),
-    d = dayAt(at),
     slid = at < 5.5 ? LAST : Math.max(FIRST, at);
 
   const aim = (stage: CafeStage | null) => {
@@ -98,10 +96,6 @@ export function Hero({
   return (
     <section className={styles.hero} ref={section} aria-labelledby="judul">
       <div className={styles.scene}>
-        <div
-          className={styles.air}
-          style={{ background: `linear-gradient(${css(d.top)}, ${css(d.low)} 62%, var(--ground))` }}
-        />
         <canvas
           ref={canvas}
           className={styles.cafe}

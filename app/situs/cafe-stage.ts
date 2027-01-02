@@ -1,130 +1,22 @@
 // The café from Windstopia on its own: no island, hills or street, only the building and its garden
-// under a sky that follows the hour. One looks at it from the street and sways half a turn round it,
+// on the plain page, in the light of the hour. One looks at it from the street and sways half a turn round it,
 // from the left side to the right; the back is never seen.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createSoftLook, toonify } from '@/lib/toon';
+import { createSoftLook, plainSurface, toonify } from '@/lib/toon';
 import { retextureCafe } from '@/lib/cafe-retexture';
 import { prepareCafeBarWorkspace } from '@/lib/cafe-bar-workspace';
 import { createBarRig } from '@/lib/bar-rig';
 import { dayAt } from './day';
+import { finish } from './finish';
+import { mirrors } from './mirror';
 
 /** The street side, where one starts, and how far one may go to either side of it. */
 const FRONT = (-82 * Math.PI) / 180,
   HALF = Math.PI / 2;
 const { lerp, clamp } = THREE.MathUtils;
 const quiet = () => {};
-
-const skyVertex = /* glsl */ `
-  varying vec2 vUv;
-  void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`;
-const skyFragment = /* glsl */ `
-  uniform vec3 top, low, ground, sunColor;
-  uniform vec2 sun, size;
-  uniform sampler2D tClouds;
-  uniform float night, sunOn, time, seam, turn;
-  varying vec2 vUv;
-  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-  }
-  void main() {
-    float y = smoothstep(seam, 1.0, vUv.y);
-    vec3 c = mix(low, top, pow(y, 0.72));
-    vec2 p = vec2((vUv.x - 0.5) * size.x / size.y, vUv.y);
-    // The sun, or at night the moon: a soft disc in its own haze.
-    float d = distance(p, sun);
-    c = mix(c, sunColor, clamp(exp(-d * 4.6) * 0.4 + smoothstep(0.052, 0.044, d), 0.0, 1.0) * sunOn);
-    float moon = distance(p, vec2(size.x / size.y * 0.5 - 0.2, 0.84));
-    float crater = noise(p * 42.0) * 0.16;
-    c = mix(c, vec3(0.96, 0.93, 0.84) - crater, smoothstep(0.036, 0.0335, moon) * night);
-    c += vec3(0.5, 0.52, 0.62) * exp(-moon * 9.0) * 0.3 * night;
-    // Heaped clouds, lit from above and cool underneath. They drift, and slide as one walks round.
-    vec2 place = vec2(p.x * 0.5 + turn * 0.1, vUv.y);
-    // The edge wavers as if it were laid on with a dry brush.
-    place += (vec2(noise(place * vec2(90.0, 45.0)), noise(place * vec2(90.0, 45.0) + 31.0)) - 0.5) * vec2(0.007, 0.014);
-    place += (vec2(noise(place * vec2(300.0, 150.0)), noise(place * vec2(300.0, 150.0) + 9.0)) - 0.5) * vec2(0.0022, 0.0044);
-    vec4 cloud = texture2D(tClouds, place + vec2(time * 0.0014, 0.0));
-    vec3 lit = mix(vec3(1.0, 0.975, 0.9), low, 0.22), under = mix(top, low, 0.62);
-    c = mix(c, mix(under, lit, cloud.r), cloud.a * 0.96 * (1.0 - night * 0.93));
-    vec2 cell = (p + vec2(turn * 0.12, 0.0)) * 62.0, id = floor(cell);
-    float star = step(0.9, hash(id)), twinkle = 0.65 + 0.35 * sin(time * 1.6 + hash(id + 7.0) * 40.0);
-    vec2 at = fract(cell) - 0.5 - (vec2(hash(id + 1.0), hash(id + 2.0)) - 0.5) * 0.6;
-    c += star * smoothstep(0.1, 0.0, length(at)) * twinkle * night * smoothstep(0.1, 0.45, y) * hash(id + 3.0) * 1.5;
-    // Below, the sky runs out into the paper of the page.
-    c = mix(ground, c, smoothstep(0.0, seam + 0.16, vUv.y));
-    c = clamp(c, 0.0, 1.2);
-    gl_FragColor = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)), 1.0);
-  }`;
-
-/** Cumulus clouds as gouache: heaps of round dabs with a bright top. Red is light, alpha is cloud. */
-function paintClouds() {
-  const wide = 2048,
-    high = 1024,
-    sheet = document.createElement('canvas'),
-    one = document.createElement('canvas');
-  sheet.width = one.width = wide;
-  sheet.height = one.height = high;
-  const all = sheet.getContext('2d')!,
-    g = one.getContext('2d')!;
-  let seed = 11;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  /** Middle, height of the flat base over the bottom, half width and height of the heap. */
-  const heap = (x: number, base: number, half: number, tall: number) => {
-    g.clearRect(0, 0, wide, high);
-    const y0 = high - base,
-      dabs = Math.round(260 + half * 1.4);
-    for (let i = 0; i < dabs; i++) {
-      // From the back and top to the front and bottom.
-      const along = random() + random() - 1,
-        up = (1 - i / dabs) * (0.55 + random() * 0.45),
-        room = Math.pow(1 - Math.abs(along), 0.7) * (0.72 + 0.28 * Math.sin(along * 9 + x)),
-        r = tall * (0.045 + 0.13 * random() * random()) * (0.7 + 0.7 * (1 - up)),
-        cx = wide / 2 + along * half,
-        cy = y0 - up * room * tall,
-        glow = Math.round(
-          Math.min(255, 95 + 150 * Math.pow(up, 0.7) + 45 * random() - 30 * Math.max(0, along)),
-        ),
-        dark = Math.round(glow * (0.74 + 0.16 * up)),
-        dab = g.createRadialGradient(cx - r * 0.35, cy - r * 0.5, r * 0.1, cx, cy, r);
-      dab.addColorStop(0, `rgb(${glow} 0 0)`);
-      dab.addColorStop(0.55, `rgb(${Math.round(glow * 0.92)} 0 0)`);
-      dab.addColorStop(0.9, `rgb(${dark} 0 0 / 0.85)`);
-      dab.addColorStop(1, `rgb(${dark} 0 0 / 0)`);
-      g.fillStyle = dab;
-      g.beginPath();
-      g.arc(cx, cy, r, 0, 7);
-      g.fill();
-    }
-    // The underside thins out into the sky.
-    const thin = g.createLinearGradient(0, y0 - tall * 0.3, 0, y0 + tall * 0.12);
-    thin.addColorStop(0, 'rgb(0 0 0 / 0)');
-    thin.addColorStop(1, 'rgb(0 0 0 / 1)');
-    g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = thin;
-    g.fillRect(0, y0 - tall * 0.3, wide, high);
-    g.globalCompositeOperation = 'source-over';
-    // Once more at either side, so that the sheet can be repeated.
-    for (const shift of [-wide, 0, wide]) all.drawImage(one, x - wide / 2 + shift, 0);
-  };
-  heap(300, 860, 150, 50);
-  heap(1180, 900, 210, 46);
-  heap(1730, 800, 130, 60);
-  heap(820, 560, 300, 250);
-  heap(1560, 500, 380, 300);
-  heap(160, 480, 330, 260);
-  heap(1130, 420, 260, 170);
-  heap(520, 400, 300, 150);
-  heap(1900, 400, 300, 160);
-  const made = new THREE.CanvasTexture(sheet);
-  made.wrapS = THREE.RepeatWrapping;
-  return made;
-}
 
 export type CafeStage = Awaited<ReturnType<typeof cafeStage>>;
 
@@ -143,38 +35,14 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     camera = new THREE.PerspectiveCamera(30, 1, 0.5, 80),
     look = createSoftLook(renderer, { taps: coarse ? 6 : 10, samples: coarse ? 2 : 4 });
 
-  const uniforms = {
-    top: { value: new THREE.Vector3() },
-    low: { value: new THREE.Vector3() },
-    ground: { value: new THREE.Vector3(0.98, 0.976, 0.96) },
-    sunColor: { value: new THREE.Vector3(1, 0.9, 0.66) },
-    sun: { value: new THREE.Vector2() },
-    size: { value: new THREE.Vector2(1, 1) },
-    night: { value: 0 },
-    sunOn: { value: 1 },
-    time: { value: 0 },
-    seam: { value: 0.2 },
-    turn: { value: 0 },
-    tClouds: { value: paintClouds() },
-  };
-  const sky = new THREE.Mesh(
-    new THREE.PlaneGeometry(2, 2),
-    new THREE.ShaderMaterial({
-      vertexShader: skyVertex,
-      fragmentShader: skyFragment,
-      uniforms,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  sky.frustumCulled = false;
-  sky.renderOrder = -1000;
-  scene.add(sky);
+  const paper = new THREE.Color();
+  scene.background = paper;
 
   const ambient = new THREE.HemisphereLight('#fff5e5', '#9b8572', 1.8),
     sun = new THREE.DirectionalLight('#ffe5bb', 2.1),
     fill = new THREE.DirectionalLight('#fff4e6', 0.7),
+    // So that the long wall on the right is as white as the rest.
+    flank = new THREE.DirectionalLight('#fffaf2', 0),
     moon = new THREE.DirectionalLight('#aabbd2', 0);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
@@ -183,43 +51,51 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   sun.shadow.normalBias = 0.022;
   sun.shadow.bias = -0.0004;
   fill.position.set(-8, 7, -6);
+  flank.position.set(1, 3, 10);
   moon.position.set(-7, 9, 5);
-  scene.add(ambient, sun, fill, moon);
+  scene.add(ambient, sun, fill, flank, moon);
 
   const gltf = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('/models/winds-space-new.glb?v=3'),
+      .loadAsync('/situs/kafe.glb?v=1'),
     model = gltf.scene;
+  // The packed numbers are spelled out again: the staff aisle is cut from plain ones.
+  model.traverse((node) => {
+    const shape = (node as THREE.Mesh).geometry;
+    for (const name of ['normal', 'color']) {
+      const packed = shape?.getAttribute(name);
+      if (!packed) continue;
+      const plain = new Float32Array(packed.count * 3);
+      for (let i = 0; i < packed.count; i++)
+        plain.set([packed.getX(i), packed.getY(i), packed.getZ(i)], i * 3);
+      shape.setAttribute(name, new THREE.BufferAttribute(plain, 3));
+    }
+  });
   toonify(model);
   retextureCafe(model);
+  finish(model);
   const named = (name: string) =>
     model.getObjectByName(name) ||
     model.getObjectByName(name.replaceAll('.', '').replaceAll(' ', '_'));
-  for (const name of ['jalan poros']) {
-    const gone = named(name);
-    if (gone) gone.visible = false;
-  }
-  const wind = { value: 0 },
-    windy = new Map<THREE.Material, THREE.Material>();
-  const sway = (material: THREE.Material, amplitude: number) => {
-    let one = windy.get(material);
-    if (one) return one;
-    one = material.clone();
+  const wind = { value: 0 };
+  /** Only leaves stir. Those in pots know how far they are from their root and bend from there. */
+  const sway = (material: THREE.Material, potted: boolean) => {
+    const one = plainSurface(material.clone()),
+      way = potted
+        ? `float far = 1.0 - uv.y, own = uv.x * 40.0;
+          transformed.x += far * 0.022 * (sin(windTime * 1.5 + own) + 0.4 * sin(windTime * 3.1 + own * 2.0));
+          transformed.z += far * 0.018 * cos(windTime * 1.2 + own * 1.7);
+          transformed.y += far * 0.012 * sin(windTime * 1.9 + own);`
+        : `float s = sin(windTime * 1.7 + position.x * 5.0 + position.z * 7.0) + 0.45 * sin(windTime * 3.3 + position.y * 9.0);
+          transformed.x += s * 0.01;
+          transformed.z += 0.008 * cos(windTime * 1.4 + position.z * 6.0);`;
     one.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = wind;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float windTime;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          vec4 w = modelMatrix * vec4(transformed, 1.0);
-          float s = sin(windTime * 1.7 + w.x * 1.9 + w.z * 1.3) + 0.45 * sin(windTime * 3.3 + w.y * 4.0 + w.x * 2.7);
-          transformed.x += s * ${amplitude.toFixed(6)};
-          transformed.z += 0.6 * cos(windTime * 1.4 + w.z * 2.1) * ${amplitude.toFixed(6)};`,
-        );
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + way);
     };
-    one.customProgramCacheKey = () => 'situs-wind' + amplitude.toFixed(6);
-    windy.set(material, one);
+    one.customProgramCacheKey = () => 'situs-wind-' + potted;
     return one;
   };
   model.updateMatrixWorld(true);
@@ -246,13 +122,11 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       [mesh.material].flat().forEach(clear);
       mesh.castShadow = false;
     }
-    if (/^ws_cup(\d{3})?$/.test(label)) mesh.visible = false;
-    if (/string_cable/.test(label)) mesh.visible = false;
-    if (/leaves|daun|undergrowth|tree_base_plant/.test(label)) {
-      const by = 0.014 / Math.max(mesh.getWorldScale(new THREE.Vector3()).x, 1e-4);
+    if (/^(tanaman|pasui)/.test(label) || /^pasui/.test(mesh.parent?.name.toLowerCase() ?? '')) {
+      const potted = label.startsWith('tanaman');
       mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map((m) => sway(m, by))
-        : sway(mesh.material, by);
+        ? mesh.material.map((m) => sway(m, potted))
+        : sway(mesh.material, potted);
     }
   });
   // The same size and place as in the game: ten across, the middle of its floors at the origin.
@@ -290,12 +164,12 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
   } as unknown as Parameters<typeof createBarRig>[1]);
   toonify(bar.group, (_, m) => !!m.userData.live);
 
-  // Mirrors would draw everything twice; here they are a pale silver.
-  const silver = new THREE.MeshStandardMaterial({ color: '#b9c8c6', roughness: 0.2 });
-  for (const name of ['cermin1', 'cermin2']) {
-    const mirror = named(name) as THREE.Mesh | undefined;
-    if (mirror?.isMesh) mirror.material = silver;
-  }
+  const glass = mirrors(
+    scene,
+    camera,
+    ['cermin1', 'cermin2'].map((name) => named(name) as THREE.Mesh | undefined),
+    coarse,
+  );
   const pond = named('Kolam ikan') as THREE.Mesh | undefined;
   if (pond?.isMesh)
     pond.material = new THREE.MeshPhysicalMaterial({
@@ -453,7 +327,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     aside = 1,
     wantAside = 1,
     dead = false;
-  const ground = new THREE.Vector3(0.98, 0.976, 0.96),
+  const ground = new THREE.Color(0xfaf9f5),
     tint = new THREE.Vector3(),
     lift = new THREE.Vector3(),
     target = new THREE.Vector3(),
@@ -461,13 +335,6 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
 
   const light = () => {
     const d = dayAt(hour);
-    uniforms.top.value.set(...d.top);
-    uniforms.low.value.set(...d.low);
-    uniforms.night.value = d.night;
-    uniforms.sunOn.value = d.sun;
-    uniforms.sunColor.value.set(1, lerp(0.975, 0.66, d.warm), lerp(0.88, 0.36, d.warm));
-    const aspect = width / height;
-    uniforms.sun.value.set(lerp(-0.4, 0.42, d.round) * aspect, 0.36 + d.height * 0.52);
     // It rises at the left of the street front and sets at the right, always a little before it.
     const away = FRONT + lerp(-1.25, 1.25, d.round),
       up = 0.2 + d.height * 1.0;
@@ -485,6 +352,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
     ambient.groundColor.set('#3a3d52').lerp(new THREE.Color('#9b8572'), day);
     ambient.intensity = 0.5 + 1.3 * day - 0.3 * d.warm;
     fill.intensity = 0.16 + 0.5 * day;
+    flank.intensity = 0.9 * day;
     for (const { light: one, by } of lights) one.intensity = by * 2.6 * d.lamps;
     halo.opacity = 0.9 * d.lamps;
     for (const m of signs) m.opacity = d.lamps;
@@ -543,9 +411,8 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       turn += (wantTurn - turn) * ease(6);
       aside += (wantAside - aside) * ease(6);
       wind.value = reduced ? 0 : t;
-      uniforms.time.value = reduced ? 0 : t;
-      uniforms.turn.value = turn;
-      uniforms.ground.value.lerp(ground, ease(6));
+      paper.lerp(ground, ease(5));
+      glass.next();
       light();
       frame();
       look.render(scene, camera);
@@ -562,7 +429,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
       wantHour = to < 5 ? 24 : to;
     },
     setGround([r, g, b]: [number, number, number]) {
-      ground.set(r, g, b);
+      ground.setRGB(r, g, b, THREE.SRGBColorSpace);
     },
     resize() {
       width = canvas.clientWidth || 1;
@@ -572,7 +439,6 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
         Math.min(devicePixelRatio || 1, coarse ? 1.6 : 1.75, Math.sqrt(budget / (width * height))),
       );
       renderer.setSize(width, height, false);
-      uniforms.size.value.set(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     },
@@ -587,7 +453,7 @@ export async function cafeStage(canvas: HTMLCanvasElement, reduced: boolean) {
           m.dispose();
         }
       });
-      uniforms.tClouds.value.dispose();
+      glass.dispose();
       renderer.dispose();
     },
   };
